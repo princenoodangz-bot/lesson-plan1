@@ -1,6 +1,7 @@
 const DEMO = new URLSearchParams(location.search).has("demo");
 const { createClient } = await import(DEMO ? "./demo.js" : "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
 import { traitFormBody } from "./traits.js";
+import { parseAttachment as parseAtt } from "./template.js";
 import {
   withMaterial, stripQA, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
   emptySections, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptField, promptAttachments,
@@ -739,6 +740,10 @@ function wsPanel(a, i) {
 const RUB_NAMES = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์"];
 const rubName = (sec, i) => sec.assessment?.[i]?.item || RUB_NAMES[i] || `รายการที่ ${i + 1}`;
 const rubTitle = (sec, i) => `เกณฑ์การประเมิน${rubName(sec, i)}`;
+const rubTable = (body) => {
+  const bl = parseAtt(body).filter((b) => b.t === "tbl" || b.t === "p");
+  return bl.map((b) => b.t === "tbl" ? `<div class="tablewrap"><table><tr>${b.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>` : `<div class="muted small">${esc(b.text)}</div>`).join("") || '<div class="muted small">(ยังไม่มีตาราง)</div>';
+};
 const isTraitItem = (sec, i) => /คุณลักษณะ/.test(rubName(sec, i));
 function rubricSection(sec, i) {
   sec.rubric ??= []; sec.rubric[i] ??= ""; const att = (sec.attachments ?? []).some((a) => a.title === rubTitle(sec, i)), as = sec.assessment?.[i] ?? {}, tr = isTraitItem(sec, i);
@@ -748,13 +753,14 @@ function rubricSection(sec, i) {
   return `<details class="sec" ${sec.rubric[i] ? "open" : ""}><summary>${14 + i}. ${tr ? "แบบประเมิน" : "เกณฑ์การประเมิน"}: ${esc(rubName(sec, i))} ${pill}</summary><div class="body">
     <div class="muted small">วิธีวัด: ${esc(as.method || "-")} · เครื่องมือ: ${esc(as.tool || "-")}</div>
     ${tr ? '<div class="muted small">แบบประเมินสร้างจากคุณลักษณะที่เลือกในข้อ 5 ตามแนวทางของ สพฐ. (ตัวชี้วัด/พฤติกรรมบ่งชี้ + ระดับ 0–3)</div>' : ""}
-    <label>${tr ? "แบบประเมิน" : "ตารางเกณฑ์"} (คั่นช่องด้วย | บรรทัดแรกเป็นหัวตาราง)<textarea data-p="rubric.${i}" rows="9" placeholder="${tr ? "กดปุ่มสร้างแบบประเมินจากข้อ 5 หรือพิมพ์เอง" : "กด AI เขียนเกณฑ์ หรือพิมพ์เอง"}">${esc(sec.rubric[i])}</textarea></label>
+    <div id="rubTbl${i}">${rubTable(sec.rubric[i])}</div>
+    <label>${tr ? "แก้ไขข้อความ" : "แก้ไขข้อความ"} (คั่นช่องด้วย | บรรทัดแรกเป็นหัวตาราง)<textarea data-p="rubric.${i}" rows="9" placeholder="${tr ? "กดปุ่มสร้างแบบประเมินจากข้อ 5 หรือพิมพ์เอง" : "กด AI เขียนเกณฑ์ หรือพิมพ์เอง"}">${esc(sec.rubric[i])}</textarea></label>
     <div class="row">${aiBtn}<button type="button" class="btn small ${att ? "green" : "danger"}" data-act="t4-rub-att" data-i="${i}">${att ? "✔ แนบแล้ว (กดเพื่ออัปเดตใน Word)" : "＋ แนบต่อท้ายไฟล์ Word"}</button></div>
     <div class="muted small">แก้แล้วกด "แนบ" อีกครั้งเพื่ออัปเดตในไฟล์ Word</div></div></details>`;
 }
 function mediaKitPanel(sec) {
   const kit = sec.media_kit ?? []; if (!kit.length) return "";
-  return `<div class="card" style="padding:10px;background:var(--panel2);margin-top:8px"><b class="small">พร้อมสร้าง — คัดลอกคำสั่งไปวางใน ChatGPT / Gemini</b>${kit.map((k, i) => `<div style="margin-top:8px;border-top:1px dashed var(--line,#d9d0b8);padding-top:6px"><b>${i + 1}. ${esc(k.name)}</b> <span class="pill ok">${esc(k.type)}</span>
+  return `<div class="tablewrap" style="margin-top:8px"><table><tr><th>#</th><th>ชื่อสื่อ</th><th>ชนิด</th><th>สถานะ</th></tr>${kit.map((k, i) => `<tr><td>${i + 1}</td><td>${esc(k.name)}</td><td>${esc(k.type)}</td><td>${(k.images ?? []).length ? "มีรูปแล้ว" : "รอสร้างรูป/คัดลอกคำสั่ง"}</td></tr>`).join("")}</table></div><div class="card" style="padding:10px;background:var(--panel2);margin-top:8px"><b class="small">พร้อมสร้าง — คัดลอกคำสั่งไปวางใน ChatGPT / Gemini</b>${kit.map((k, i) => `<div style="margin-top:8px;border-top:1px dashed var(--line,#d9d0b8);padding-top:6px"><b>${i + 1}. ${esc(k.name)}</b> <span class="pill ok">${esc(k.type)}</span>
     <label>คำสั่งสร้างสื่อ<textarea id="mkP${i}" rows="4" readonly>${esc(k.prompt)}</textarea></label>
     <div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="mkP${i}">📋 คัดลอกคำสั่ง</button></div>
     <label class="small">ได้รูปจาก ChatGPT/Gemini แล้ว? แนบรูปที่นี่ จะต่อท้ายไฟล์ Word เป็นหน้าสุดท้าย<input type="file" accept="image/*" multiple data-mkimg="${i}"></label>${k.content ? `<label>เนื้อหาพร้อมใช้<textarea id="mkC${i}" rows="5" readonly>${esc(k.content)}</textarea></label><div class="row"><button type="button" class="btn small" data-act="copy-text" data-t="mkC${i}">📋 คัดลอกเนื้อหา</button><button type="button" class="btn small" data-act="t4-media-att" data-i="${i}">＋ ใส่เป็นเอกสารแนบท้ายแผน</button></div>` : ""}</div>`).join("")}</div>`;
@@ -1825,6 +1831,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("input", (e) => {
   const t = e.target;
+  if (t.dataset?.p?.startsWith("rubric.")) { const el = document.getElementById("rubTbl" + t.dataset.p.split(".")[1]); if (el) el.innerHTML = rubTable(t.value); }
   if (t.dataset.row !== undefined && t.dataset.f) { const r = S.rows[Number(t.dataset.row)]; r[t.dataset.f] = t.type === "number" ? num(t.value) : t.value; if (t.dataset.f === "hours" || t.dataset.f === "score_weight") debounceCheck(); }
   if (t.dataset.u !== undefined && t.dataset.f) { const u = S.units[Number(t.dataset.u)]; u[t.dataset.f] = t.type === "number" ? num(t.value) : t.value; }
 });
