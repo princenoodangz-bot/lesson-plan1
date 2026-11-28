@@ -741,9 +741,11 @@ const RUB_NAMES = ["พุทธิพิสัย (K)", "ทักษะ/กร
 const rubName = (sec, i) => sec.assessment?.[i]?.item || RUB_NAMES[i] || `รายการที่ ${i + 1}`;
 const rubTitle = (sec, i) => `เกณฑ์การประเมิน${rubName(sec, i)}`;
 const rubTable = (body) => {
+  const ce = ' contenteditable="true" data-rc="1"';
   const bl = parseAtt(body).filter((b) => b.t === "tbl" || b.t === "p");
-  return bl.map((b) => b.t === "tbl" ? `<div class="tablewrap"><table><tr>${b.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>` : `<div class="muted small">${esc(b.text)}</div>`).join("") || '<div class="muted small">(ยังไม่มีตาราง)</div>';
+  return bl.map((b) => b.t === "tbl" ? `<div class="tablewrap"><table><tr>${b.head.map((h) => `<th${ce}>${esc(h)}</th>`).join("")}</tr>${b.rows.map((r) => `<tr>${r.map((c) => `<td${ce}>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>` : `<div class="small" data-rt="1"${ce}>${esc(b.text)}</div>`).join("") || '<div class="muted small">(ยังไม่มีตาราง — กดปุ่มสร้างด้านล่าง)</div>';
 };
+const rubFromDom = (el) => [...el.children].map((n) => n.matches(".tablewrap") ? [...n.querySelectorAll("tr")].map((tr) => [...tr.children].map((c) => c.textContent.replace(/\|/g, "/").trim()).join(" | ")).join("\n") : n.textContent.trim()).filter(Boolean).join("\n");
 const isTraitItem = (sec, i) => /คุณลักษณะ/.test(rubName(sec, i));
 function rubricSection(sec, i) {
   sec.rubric ??= []; sec.rubric[i] ??= ""; const att = (sec.attachments ?? []).some((a) => a.title === rubTitle(sec, i)), as = sec.assessment?.[i] ?? {}, tr = isTraitItem(sec, i);
@@ -753,8 +755,7 @@ function rubricSection(sec, i) {
   return `<details class="sec" ${sec.rubric[i] ? "open" : ""}><summary>${14 + i}. ${tr ? "แบบประเมิน" : "เกณฑ์การประเมิน"}: ${esc(rubName(sec, i))} ${pill}</summary><div class="body">
     <div class="muted small">วิธีวัด: ${esc(as.method || "-")} · เครื่องมือ: ${esc(as.tool || "-")}</div>
     ${tr ? '<div class="muted small">แบบประเมินสร้างจากคุณลักษณะที่เลือกในข้อ 5 ตามแนวทางของ สพฐ. (ตัวชี้วัด/พฤติกรรมบ่งชี้ + ระดับ 0–3)</div>' : ""}
-    <div id="rubTbl${i}">${rubTable(sec.rubric[i])}</div>
-    <label>${tr ? "แก้ไขข้อความ" : "แก้ไขข้อความ"} (คั่นช่องด้วย | บรรทัดแรกเป็นหัวตาราง)<textarea data-p="rubric.${i}" rows="9" placeholder="${tr ? "กดปุ่มสร้างแบบประเมินจากข้อ 5 หรือพิมพ์เอง" : "กด AI เขียนเกณฑ์ หรือพิมพ์เอง"}">${esc(sec.rubric[i])}</textarea></label>
+    <div class="muted small">แตะที่ช่องในตารางเพื่อแก้ไขได้</div><div id="rubTbl${i}" data-rubbox="${i}">${rubTable(sec.rubric[i])}</div>
     <div class="row">${aiBtn}<button type="button" class="btn small ${att ? "green" : "danger"}" data-act="t4-rub-att" data-i="${i}">${att ? "✔ แนบแล้ว (กดเพื่ออัปเดตใน Word)" : "＋ แนบต่อท้ายไฟล์ Word"}</button></div>
     <div class="muted small">แก้แล้วกด "แนบ" อีกครั้งเพื่ออัปเดตในไฟล์ Word</div></div></details>`;
 }
@@ -1831,7 +1832,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("input", (e) => {
   const t = e.target;
-  if (t.dataset?.p?.startsWith("rubric.")) { const el = document.getElementById("rubTbl" + t.dataset.p.split(".")[1]); if (el) el.innerHTML = rubTable(t.value); }
+  const rb = t.closest?.("[data-rubbox]"); if (rb && S.plan) { (S.plan.sections.rubric ??= [])[Number(rb.dataset.rubbox)] = rubFromDom(rb); }
   if (t.dataset.row !== undefined && t.dataset.f) { const r = S.rows[Number(t.dataset.row)]; r[t.dataset.f] = t.type === "number" ? num(t.value) : t.value; if (t.dataset.f === "hours" || t.dataset.f === "score_weight") debounceCheck(); }
   if (t.dataset.u !== undefined && t.dataset.f) { const u = S.units[Number(t.dataset.u)]; u[t.dataset.f] = t.type === "number" ? num(t.value) : t.value; }
 });
