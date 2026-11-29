@@ -1099,7 +1099,18 @@ document.addEventListener("change", async (e) => {
 });
 
 // ---------- tab 8: downloads ----------
-const T8 = { sel: new Set() };
+const planState = (p) => {
+  const x = p.sections ?? {}, T = (v) => !!String(v ?? "").trim(), miss = [];
+  if (!T(x.objectives?.K) && !T(x.objectives?.P)) miss.push("จุดประสงค์");
+  if (!T(x.content)) miss.push("สาระการเรียนรู้");
+  PROCESS_STEPS.forEach((st, i) => { if (!T(x.process?.[i])) miss.push(`ขั้นที่ ${i + 1}`); });
+  if (!(x.assessment ?? []).some((a) => T(a.method) || T(a.criteria))) miss.push("การวัดผล");
+  const empty = miss.length >= 8;
+  return { done: !miss.length, empty, miss };
+};
+const planPill = (p) => { const st = planState(p); return st.done ? '<span class="pill ok">✅ สร้างเสร็จแล้ว</span>' : st.empty ? '<span class="pill bad">⬜ ยังไม่ได้เขียนแผน</span>' : `<span class="pill warn">⏳ ยังไม่เสร็จ — ขาด: ${esc(st.miss.slice(0, 4).join(", "))}${st.miss.length > 4 ? " …" : ""}</span>`; };
+const t8Name = (p) => { const u = S.units.find((x) => x.id === p.unit_id); return `${S.course?.course_code || "แผน"}_หน่วย${u?.seq ?? ""}_แผน${p.seq}_${String(p.title ?? "").trim().slice(0, 40)}`.replace(/[\\/:*?"<>|\n]/g, "_"); };
+const T8 = { sel: new Set(), names: {} };
 const safeName = (x) => String(x).replace(/[\\/:*?"<>|]/g, "_").trim();
 // =====================================================================
 // TAB 8 — indicator usage check
@@ -1144,11 +1155,13 @@ async function render8() {
   const body = S.units.map((u) => {
     const ps = plans.filter((p) => p.unit_id === u.id);
     return `<div class="card"><div class="row"><label style="flex-direction:row;gap:8px;color:var(--text)"><input type="checkbox" data-t8u="${u.id}"> <b>หน่วยที่ ${u.seq} ${esc(u.name)}</b></label><span class="muted small">${ps.length} แผน</span><button class="btn small" data-act="t8-unit" data-id="${u.id}" ${ps.length ? "" : "disabled"}>โหลดทั้งหน่วย (1 ไฟล์)</button></div>
-      ${ps.map((p) => `<div class="row" style="margin-top:6px"><label style="flex:1;flex-direction:row;gap:8px;color:var(--text)"><input type="checkbox" data-t8p="${p.id}" data-u="${u.id}" ${T8.sel.has(p.id) ? "checked" : ""}> แผนที่ ${p.seq} ${esc(p.title)}</label><button class="btn small" data-act="t8-one" data-id="${p.id}">โหลด</button></div>`).join("") || '<div class="muted small">ยังไม่มีแผน</div>'}</div>`;
+      ${ps.map((p) => `<div class="row" style="margin-top:6px"><label style="flex:1;flex-direction:row;gap:8px;color:var(--text)"><input type="checkbox" data-t8p="${p.id}" data-u="${u.id}" ${T8.sel.has(p.id) ? "checked" : ""}> แผนที่ ${p.seq} ${esc(p.title)} ${planPill(p)}</label><button class="btn small" data-act="t8-prev" data-id="${p.id}">👁 พรีวิว</button><button class="btn small" data-act="t8-one" data-id="${p.id}">โหลด</button></div>
+      <div class="row small" style="margin:2px 0 4px 26px"><label style="flex:1;flex-direction:row;gap:6px;align-items:center">ชื่อไฟล์<input data-t8name="${p.id}" value="${esc(T8.names[p.id] ?? t8Name(p))}" style="flex:1;min-width:160px"></label></div>
+      <div id="t8pv-${p.id}" class="hidden"></div>`).join("") || '<div class="muted small">ยังไม่มีแผน</div>'}</div>`;
   }).join("") || '<div class="muted">ยังไม่มีหน่วยการเรียนรู้</div>';
   el.innerHTML = `<div class="card accent"><h2>9 · ดาวน์โหลด <span class="muted small">— เลือกแล้วโหลดเป็นไฟล์ Word แยกรายแผน</span></h2>
     <div class="row"><button class="btn small" data-act="t8-all">เลือกทั้งหมด</button><button class="btn small" data-act="t8-none">ล้างที่เลือก</button><button class="btn small primary" data-act="t8-zip">โหลดที่เลือก (ZIP แยกไฟล์)</button><button class="btn small accent" data-act="t8-each">โหลดที่เลือกทีละไฟล์</button></div>
-    <div class="muted small" id="t8n" style="margin-top:6px">เลือก 0 แผน</div></div>
+    <div class="muted small" id="t8n" style="margin-top:6px">เลือก 0 แผน</div><div class="small" style="margin-top:6px"><b>สร้างเสร็จแล้ว ${plans.filter((p) => planState(p).done).length} / ${plans.length} แผน</b>${plans.filter((p) => !planState(p).done).length ? ` · ยังไม่เสร็จ: ${plans.filter((p) => !planState(p).done).map((p) => "แผนที่ " + p.seq).join(", ")}` : ""}</div></div>
     ${body}
     <div class="card"><h3>ข้อมูลหลักสูตรของรายวิชานี้</h3><p class="muted small">มาตรฐานและตัวชี้วัดที่ใช้อยู่ในรายวิชา</p><div class="row"><button class="btn small" data-act="t8-csv">โหลดตัวชี้วัด (CSV)</button><button class="btn small" data-act="t8-json">โหลดข้อมูลทั้งหมด (JSON)</button></div></div>`;
   t8Count();
@@ -1156,12 +1169,13 @@ async function render8() {
 function t8Count() { const n = $("#t8n"); if (n) n.textContent = `เลือก ${T8.sel.size} แผน`; $$("[data-t8u]").forEach((c) => { const ps = (T8.plans ?? []).filter((p) => p.unit_id === c.dataset.t8u); c.checked = ps.length > 0 && ps.every((p) => T8.sel.has(p.id)); }); }
 document.addEventListener("change", (e) => {
   const t = e.target;
+  if (t.dataset?.t8name) { T8.names[t.dataset.t8name] = t.value.trim(); }
   if (t.dataset?.t8p) { t.checked ? T8.sel.add(t.dataset.t8p) : T8.sel.delete(t.dataset.t8p); t8Count(); }
   if (t.dataset?.t8u) { (T8.plans ?? []).filter((p) => p.unit_id === t.dataset.t8u).forEach((p) => { t.checked ? T8.sel.add(p.id) : T8.sel.delete(p.id); $(`[data-t8p="${p.id}"]`).checked = t.checked; }); t8Count(); }
 });
 async function t8Files(list) {
   const m = await import("./export.js"); const out = [];
-  for (const p of list) { const u = S.units.find((x) => x.id === p.unit_id); const { blob, name } = await m.planBlob(await exportCtx(u), [{ ...p, indicator_codes: p.indicator_codes ?? [], sections: p.sections ?? {} }]); out.push({ blob, name }); }
+  for (const p of list) { const u = S.units.find((x) => x.id === p.unit_id); const { blob, name } = await m.planBlob(await exportCtx(u), [{ ...p, indicator_codes: p.indicator_codes ?? [], sections: p.sections ?? {} }]); out.push({ blob, name: (T8.names[p.id] || t8Name(p)).replace(/\.docx$/i, "").replace(/[\\/:*?"<>|]/g, "_") + ".docx" }); }
   return out;
 }
 const t8Chosen = () => (T8.plans ?? []).filter((p) => T8.sel.has(p.id));
@@ -1874,6 +1888,12 @@ function pickIndicators(all, current, onOk) {
 Object.assign(actions, {
   "t8-all": () => { (T8.plans ?? []).forEach((p) => T8.sel.add(p.id)); render8(); },
   "t8-none": () => { T8.sel.clear(); render8(); },
+  "t8-prev": (b) => busy(b, async () => {
+    const box = document.getElementById("t8pv-" + b.dataset.id); if (!box) return;
+    if (!box.classList.contains("hidden")) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+    const p = T8.plans.find((x) => x.id === b.dataset.id), u = S.units.find((x) => x.id === p.unit_id), { planPreviewHtml } = await import("./preview.js");
+    const ctx = await exportCtx(u); box.innerHTML = `<div class="small muted">พรีวิว — กด 👁 อีกครั้งเพื่อปิด</div>` + planPreviewHtml(ctx, { ...p, indicator_codes: p.indicator_codes ?? [], sections: p.sections ?? {} }); box.classList.remove("hidden");
+  }),
   "t8-one": (b) => busy(b, async () => { const p = T8.plans.find((x) => x.id === b.dataset.id); const [f] = await t8Files([p]); await t8Download(f.blob, f.name); }),
   "t8-unit": (b) => busy(b, async () => { const u = S.units.find((x) => x.id === b.dataset.id); const m = await import("./export.js"); const { blob, name } = await m.planBlob(await exportCtx(u), T8.plans.filter((p) => p.unit_id === u.id)); await t8Download(blob, name); }),
   "t8-each": (b) => busy(b, async () => { const l = t8Chosen(); if (!l.length) return toast("ยังไม่ได้เลือกแผน", "err"); for (const f of await t8Files(l)) { await t8Download(f.blob, f.name); await new Promise((r) => setTimeout(r, 600)); } }),
