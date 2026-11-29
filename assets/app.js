@@ -895,7 +895,7 @@ async function renderPlanEditor() {
   p.sections = sec; if (!(sec.assessment ?? []).some((a) => /เศรษฐกิจพอเพียง/.test(a.item))) (sec.assessment ??= []).push({ item: "เศรษฐกิจพอเพียง (S)", method: "สังเกตพฤติกรรม", tool: "แบบประเมินเศรษฐกิจพอเพียง", criteria: "ผ่านระดับ 2 ขึ้นไป" }); sec.objectives = { S: "", ...sec.objectives }; syncMediaKit(sec); if (cleanQA(sec)) { toast("ลบบรรทัดครูถาม/ตัวอย่างคำตอบที่อยู่นอกขั้นการสอนออกแล้ว (บันทึกเมื่อกดบันทึก)"); }
   const allInds = await courseIndicators();
   const sel = allInds.filter((i) => p.indicator_codes.includes(i.code));
-  const AIF = ["objectives.K", "objectives.P", "objectives.A", "objectives.S", "content", "key_idea", "media", "process.0", "process.1", "process.2", "process.3", "process.4"];
+  const AIF = ["objectives.K", "objectives.P", "objectives.A", "content", "key_idea", "media", "process.0", "process.1", "process.2", "process.3", "process.4"];
   const ta = (path, label, rows = 3) => `<label>${label}<textarea data-p="${path}" rows="${rows}">${esc(path.split(".").reduce((o, k) => o?.[k], sec) ?? "")}</textarea></label>${AIF.includes(path) ? `<button type="button" class="btn small" data-act="t4-ai-field" data-path="${path}" data-label="${esc(label)}">✨ AI เขียนหัวข้อนี้ใหม่</button>` : ""}${path.startsWith("process.") ? `<button type="button" class="btn small" data-act="t5-qa" data-path="${path}">＋ ครูถาม/นักเรียนตอบ</button><button type="button" class="btn small accent" data-act="t5-act" data-path="${path}" data-label="${esc(label)}">＋ เพิ่มกิจกรรม (AI)</button>` : ""}`;
   const inp = (path, label) => `<label>${label}<input data-p="${path}" value="${esc(path.split(".").reduce((o, k) => o?.[k], sec) ?? "")}"></label>`;
   const chk = (path, list) => list.map((t, i) => `<label style="flex-direction:row;gap:8px;align-items:flex-start;color:var(--text)"><input type="checkbox" data-pc="${path}" value="${esc(t)}" ${(path.split(".").reduce((o, k) => o?.[k], sec) ?? []).includes(t) ? "checked" : ""}> ${esc(t)}</label>`).join("");
@@ -916,7 +916,7 @@ async function renderPlanEditor() {
       <div class="chips">${p.indicator_codes.map((c) => `<span class="chip">${esc(c)}</span>`).join("") || '<span class="muted">ยังไม่ได้เลือกตัวชี้วัด</span>'}</div>
       <div class="autotext">${esc(sel.map((i) => `${i.code} ${i.description}`).join("\n"))}</div>
       <button class="btn small" data-act="t4-ind">เลือกตัวชี้วัดของแผนนี้ (จากหน่วย)</button></div></details>
-    <details class="sec"><summary>2. ${SECTIONS[1].title}</summary><div class="body">${ta("objectives.K", "ด้านความรู้ ความเข้าใจ (K)", 2)}${ta("objectives.P", "ด้านทักษะกระบวนการ (P)", 2)}${ta("objectives.A", "ด้านคุณลักษณะ (A)", 2)}${ta("objectives.S", "ด้านเศรษฐกิจพอเพียง (S) — สิ่งที่นักเรียนแสดงออกตามหลัก 3 ห่วง 2 เงื่อนไข", 2)}</div></details>
+    <details class="sec"><summary>2. ${SECTIONS[1].title}</summary><div class="body">${ta("objectives.K", "ด้านความรู้ ความเข้าใจ (K)", 2)}${ta("objectives.P", "ด้านทักษะกระบวนการ (P)", 2)}${ta("objectives.A", "ด้านคุณลักษณะ (A)", 2)}</div></details>
     <details class="sec"><summary>3. ${SECTIONS[2].title}${hideBtn(sec, 3)}</summary><div class="body">${ta("content", "สาระการเรียนรู้ (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
     <details class="sec"><summary>4. ${SECTIONS[3].title}${hideBtn(sec, 4)}</summary><div class="body">${ta("key_idea", "สาระสำคัญ", 4)}</div></details>
     <details class="sec"><summary>5. ${SECTIONS[4].title}${hideBtn(sec, 5)}</summary><div class="body">${chk("traits", TRAITS)}</div></details>
@@ -1314,8 +1314,10 @@ const actions = {
     if (!Array.isArray(out.rubrics) || !out.rubrics.length) throw new Error("AI ตอบไม่ครบ ลองใหม่");
     sec.rubric ??= []; let n = 0;
     out.rubrics.forEach((r) => { const k = Number(r.index); if (!which.includes(k)) return;
-      const its = (Array.isArray(r.items) ? r.items : []).map((x) => stripQA(String(x ?? "")).trim()).filter(Boolean);
-      if (its.length) { sec.rubric[k] = rubricFormBody({ title: rubHeading(sec, k), rows: its, kind: /\(K\)/.test(rubName(sec, k)) ? "K" : /\(P\)/.test(rubName(sec, k)) ? "P" : "A" }); n++; }
+      const raw = Array.isArray(r.items) ? r.items : [];
+      const its = raw.map((x) => stripQA(String(typeof x === "object" && x ? x.item ?? "" : x ?? "")).trim()).filter(Boolean);
+      const levels = raw.filter((x) => x && typeof x === "object" && x.item).map((x) => ({ item: stripQA(String(x.item)).trim(), l3: String(x.l3 ?? "").trim(), l2: String(x.l2 ?? "").trim(), l1: String(x.l1 ?? "").trim() }));
+      if (its.length) { sec.rubric[k] = rubricFormBody({ title: rubHeading(sec, k), levels, rows: its, kind: /\(K\)/.test(rubName(sec, k)) ? "K" : /\(P\)/.test(rubName(sec, k)) ? "P" : "A" }); n++; }
       else if (r.table) { sec.rubric[k] = stripQA(Array.isArray(r.table) ? r.table.join("\n") : r.table); n++; } });
     if (!n) throw new Error("AI ตอบไม่ตรงรายการ ลองใหม่"); await savePlan(); renderPlanEditor(); toast(`AI เขียนเกณฑ์ ${n} รายการแล้ว ตรวจแล้วกด "แนบต่อท้ายไฟล์ Word"`, "ok");
   }),

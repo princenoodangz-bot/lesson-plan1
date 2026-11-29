@@ -34,7 +34,7 @@ export function planPreviewHtml(ctx, plan) {
   if (!inds.length) out.push(`<p class="ph ind1">(ยังไม่ได้เลือกตัวชี้วัด)</p>`);
 
   out.push(H(2, SECTIONS[1].title));
-  [["2.1 ด้านความรู้ ความเข้าใจ (K)", "K"], ["2.2 ด้านทักษะกระบวนการ (P)", "P"], ["2.3 ด้านคุณลักษณะ (A)", "A"], ["2.4 ด้านเศรษฐกิจพอเพียง (S)", "S"]].forEach(([t, k]) => {
+  [["2.1 ด้านความรู้ ความเข้าใจ (K)", "K"], ["2.2 ด้านทักษะกระบวนการ (P)", "P"], ["2.3 ด้านคุณลักษณะ (A)", "A"]].forEach(([t, k]) => {
     out.push(P(t, "ind1")); out.push(L(sec.objectives?.[k]) || `<p class="ph ind2">(ว่าง)</p>`);
   });
 

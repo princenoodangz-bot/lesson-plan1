@@ -71,7 +71,7 @@ export async function buildDoc(ctx, plans) {
 
     // 2
     out.push(head(2, SECTIONS[1].title));
-    [["2.1 ด้านความรู้ ความเข้าใจ (K)", "K"], ["2.2 ด้านทักษะกระบวนการ (P)", "P"], ["2.3 ด้านคุณลักษณะ (A)", "A"], ["2.4 ด้านเศรษฐกิจพอเพียง (S)", "S"]].forEach(([t, k]) => {
+    [["2.1 ด้านความรู้ ความเข้าใจ (K)", "K"], ["2.2 ด้านทักษะกระบวนการ (P)", "P"], ["2.3 ด้านคุณลักษณะ (A)", "A"]].forEach(([t, k]) => {
       out.push(para(t, { indent: { left: cm(1.2) }, keepNext: true }));
       lines(sec.objectives?.[k]).forEach((l) => out.push(body(l, { left: cm(1.8) })));
     });
