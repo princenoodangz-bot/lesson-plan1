@@ -1610,8 +1610,8 @@ const actions = {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/openai-image`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY }, body: JSON.stringify({ ping: true }) });
     const o = await res.json().catch(() => ({}));
     if (/NO_KEY/.test(o.error ?? "")) throw new Error("ยังไม่ได้ตั้งคีย์ OPENAI_API_KEY ใน Supabase");
-    if (!o.ok) throw new Error(`คีย์ใช้ไม่ได้ (${o.status ?? res.status}): ${o.error ?? ""}`);
-    toast("✓ คีย์ ChatGPT ใช้ได้ พร้อมสร้างรูป", "ok");
+    if (!o.ok) throw new Error(`ใช้สร้างรูปไม่ได้ (${o.status ?? res.status}): ${o.error ?? ""}`);
+    toast(`✓ คีย์ ChatGPT ใช้ได้ พร้อมสร้างรูป (โมเดลที่ใช้: ${o.model})`, "ok");
   }),
   "t4-ws-gpt": (b) => busy(b, async () => {
     collectPlan(); const list = S.plan.sections.attachments, idx = Number(b.dataset.i), a = list[idx];
