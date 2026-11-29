@@ -733,6 +733,7 @@ function wsPanel(a, i) {
   return `<div class="card" style="padding:10px;background:var(--panel2)"><b class="small">พร้อมใช้งาน</b>
     <label>คำสั่งสร้างรูปใบงาน (วางใน ChatGPT)<textarea id="wsPr${i}" rows="5" readonly>${esc(prompt)}</textarea></label>
     <div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="wsPr${i}">📋 คัดลอกคำสั่ง</button>
+      <button type="button" class="btn small accent" data-act="open-chatgpt" data-t="wsPr${i}">💬 คัดลอกแล้วเปิด ChatGPT</button>
       <button type="button" class="btn small" data-act="t4-ws-card" data-i="${i}">🎨 วาดรูปแบบการ์ดให้เลย</button>
       <button type="button" class="btn small" data-act="t4-ws-gem" data-i="${i}">🖼 สร้างรูปด้วย Gemini</button></div>
     <label style="margin-top:8px">เฉลยใบงาน (สำหรับครู)<textarea id="wsKey${i}" rows="5" readonly>${esc(wsKey(a.ws))}</textarea></label>
@@ -1484,6 +1485,12 @@ const actions = {
     a.ws = ws; a.theme ??= "blue"; a.sub = `${subjName(c.subject_id)} ป.${c.grade} · หน่วยที่ ${S.unit.seq} ${S.unit.name}`;
     await savePlan(); renderPlanEditor(); toast("พร้อมแล้ว — เลื่อนดูกรอบ \"พร้อมใช้งาน\" ใต้ใบงาน", "ok");
   }),
+  "open-chatgpt": async (b) => {
+    const t = document.getElementById(b.dataset.t); if (!t) return; const txt = t.value;
+    window.open("https://chatgpt.com/" + (txt.length < 1500 ? "?q=" + encodeURIComponent(txt) : ""), "_blank");
+    try { await navigator.clipboard.writeText(txt); } catch { t.select(); document.execCommand?.("copy"); }
+    toast("คัดลอกคำสั่งแล้ว ถ้า ChatGPT ช่องว่างให้กดวาง", "ok");
+  },
   "copy-text": async (b) => { const t = document.getElementById(b.dataset.t); if (!t) return; try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand?.("copy"); } toast("คัดลอกแล้ว", "ok"); },
   "t4-ws-card": (b) => busy(b, async () => {
     collectPlan(); const a = S.plan.sections.attachments[Number(b.dataset.i)], m = await import("./worksheet.js");
