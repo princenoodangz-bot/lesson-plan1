@@ -278,13 +278,27 @@ async function callAI(prompt, { json = true, system = SYSTEM_PROMPT, files, grou
   try { return JSON.parse(clean); } catch { throw new Error("AI ตอบไม่เป็น JSON ลองกดอีกครั้ง"); }
 }
 
+async function mkGenerate(sec, i, ask) {
+  const k = sec.media_kit?.[i]; if (!k) return; const old = mkAtt(sec, k);
+  if (ask && !confirm(old ? `สร้างรูป "${k.name}" ใหม่ รูปเดิมจะถูกแทนที่ และใช้เครดิต OpenAI 1 รูป ดำเนินการต่อ?` : `สร้างรูป "${k.name}" ด้วย ChatGPT API 1 รูป จะใช้เครดิต OpenAI ของคุณ ดำเนินการต่อ?`)) return;
+  if (ask) toast("ChatGPT กำลังวาดรูป อาจใช้เวลา 30-90 วินาที ห้ามปิดหน้าเว็บ...");
+  const img = await callOpenAIImage(mkFullPrompt(k)), atts = sec.attachments ??= [];
+  const data = await imgToData(new File([b64Blob(img)], "media.png", { type: "image/png" }), 1800);
+  let a = mkAtt(sec, k); if (!a) { a = { title: k.name, body: "", images: [] }; atts.push(a); }
+  a.hidden = false; a.images = [data];
+  await savePlan(); if (ask) { renderPlanEditor(); toast(`✔ สร้างรูป "${k.name}" และแนบท้ายแผนแล้ว ตรวจคำสะกดก่อนใช้`, "ok"); }
+}
 async function callOpenAIImage(prompt, refB64) {
   const { data: { session } } = await sb.auth.getSession();
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/openai-image`, {
-    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY },
-    body: JSON.stringify({ prompt, image_b64: refB64 || undefined, quality: "medium" }),
-  });
-  const out = await res.json().catch(() => ({}));
+  S.genN = (S.genN ?? 0) + 1; window.onbeforeunload = () => "กำลังสร้างรูปอยู่ ถ้าออกตอนนี้รูปจะไม่ถูกแนบ";
+  let res, out;
+  try {
+    res = await fetch(`${SUPABASE_URL}/functions/v1/openai-image`, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY },
+      body: JSON.stringify({ prompt, image_b64: refB64 || undefined, quality: "medium" }),
+    });
+    out = await res.json().catch(() => ({}));
+  } finally { if (--S.genN <= 0) window.onbeforeunload = null; }
   if (res.ok) { try { await saveWallet({ images: (S.wallet?.images ?? 0) + 1 }); } catch {} }
   if (!res.ok) throw new Error(/NO_KEY/.test(out.error ?? "") ? "ยังไม่ได้ตั้งคีย์ OPENAI_API_KEY ใน Supabase" : (out.error || "สร้างรูปด้วย ChatGPT ไม่สำเร็จ"));
   return out.image.data;
@@ -838,12 +852,14 @@ LAYOUT (important):
   Line 2: ประเภท: [write the equipment/media category in Thai, e.g. อุปกรณ์กีฬา, อุปกรณ์ฝึกทักษะ, อุปกรณ์สร้างแรงจูงใจ]
   Line 3: สื่อประกอบการสอนเรื่อง ${topic}`;
 };
+const mkAtt = (sec, k) => (sec.attachments ?? []).find((x) => x.title === k.name && (x.images ?? []).length);
 function mediaKitPanel(sec) {
   const kit = sec.media_kit ?? []; if (!kit.length) return "";
-  return `<div class="tablewrap" style="margin-top:8px"><table><tr><th>#</th><th>ชื่อสื่อ</th><th>ชนิด</th><th>สถานะ</th></tr>${kit.map((k, i) => `<tr style="background:${MK_COL[i % MK_COL.length][0]}"><td><b style="color:${MK_COL[i % MK_COL.length][1]}">${i + 1}</b></td><td>${esc(k.name)}</td><td>${esc(k.type)}</td><td>${(k.images ?? []).length ? "มีรูปแล้ว" : "รอสร้างรูป/คัดลอกคำสั่ง"}</td></tr>`).join("")}</table></div><div class="card" style="padding:10px;background:var(--panel2);margin-top:8px"><b class="small">พร้อมสร้าง — คัดลอกคำสั่งไปวางใน ChatGPT / Gemini</b>${kit.map((k, i) => `<div style="margin-top:10px;padding:10px;border-radius:10px;background:${MK_COL[i % MK_COL.length][0]};border:2px solid ${MK_COL[i % MK_COL.length][1]};border-left:10px solid ${MK_COL[i % MK_COL.length][1]}"><b style="background:${MK_COL[i % MK_COL.length][1]};color:#fff;border-radius:999px;padding:2px 10px">${i + 1}</b> <b>${esc(k.name)}</b> <span class="pill ok">${esc(k.type)}</span>
+  return `<div class="row" style="margin-top:8px"><button type="button" class="btn small accent" data-act="t4-mk-gpt-all" style="font-size:15px;padding:10px 14px">🖼 สร้างรูปด้วย ChatGPT ทุกชิ้นที่ยังไม่มีรูป</button></div><div class="tablewrap" style="margin-top:8px"><table><tr><th>#</th><th>ชื่อสื่อ</th><th>ชนิด</th><th>สถานะ</th></tr>${kit.map((k, i) => `<tr style="background:${MK_COL[i % MK_COL.length][0]}"><td><b style="color:${MK_COL[i % MK_COL.length][1]}">${i + 1}</b></td><td>${esc(k.name)}</td><td>${esc(k.type)}</td><td>${mkAtt(sec, k) ? `<b style="color:#1f9d63">✔ แนบรูปแล้ว (${mkAtt(sec, k).images.length})</b>` : "รอสร้างรูป"}</td></tr>`).join("")}</table></div><div class="card" style="padding:10px;background:var(--panel2);margin-top:8px"><b class="small">พร้อมสร้าง — คัดลอกคำสั่งไปวางใน ChatGPT / Gemini</b>${kit.map((k, i) => `<div style="margin-top:10px;padding:10px;border-radius:10px;background:${MK_COL[i % MK_COL.length][0]};border:2px solid ${MK_COL[i % MK_COL.length][1]};border-left:10px solid ${MK_COL[i % MK_COL.length][1]}"><b style="background:${MK_COL[i % MK_COL.length][1]};color:#fff;border-radius:999px;padding:2px 10px">${i + 1}</b> <b>${esc(k.name)}</b> <span class="pill ok">${esc(k.type)}</span>
     <label>คำสั่งสร้างสื่อ<textarea id="mkP${i}" rows="9" readonly>${esc(mkFullPrompt(k))}</textarea></label>
     <div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="mkP${i}">📋 คัดลอกคำสั่ง</button></div>
-    <div class="row"><button type="button" class="btn small accent" data-act="t4-mk-gpt" data-i="${i}" style="font-size:15px;padding:10px 14px">🖼 สร้างรูปด้วย ChatGPT เลย (แนบให้อัตโนมัติ)</button><button type="button" class="btn small" data-act="t4-gpt-ping">🔑 ทดสอบคีย์</button></div><div>${wLine()}</div>
+    ${mkAtt(sec, k) ? `<div class="row">${mkAtt(sec, k).images.map((m, n) => `<div style="position:relative"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t4-att-imgdel" data-i="${sec.attachments.indexOf(mkAtt(sec, k))}" data-k="${n}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button></div>`).join("")}</div><div class="small" style="color:#1f9d63"><b>✔ แนบท้ายแผนแล้ว</b> — ไม่ชอบรูป: กด × ลบ หรือกดสร้างใหม่ด้านล่าง</div>` : ""}
+    <div class="row"><button type="button" class="btn small accent" data-act="t4-mk-gpt" data-i="${i}" style="font-size:15px;padding:10px 14px">${mkAtt(sec, k) ? "🔄 สร้างรูปใหม่ด้วย ChatGPT (แทนรูปเดิม)" : "🖼 สร้างรูปด้วย ChatGPT เลย (แนบให้อัตโนมัติ)"}</button><button type="button" class="btn small" data-act="t4-gpt-ping">🔑 ทดสอบคีย์</button></div><div>${wLine()}</div>
     <div class="row"><button type="button" class="btn small accent" data-act="open-chatgpt" data-t="mkP${i}" style="font-size:15px;padding:10px 14px">💬 คัดลอก + เปิด ChatGPT</button><button type="button" class="btn small accent" data-act="open-chatgpt" data-u="https://gemini.google.com/app" data-t="mkP${i}" style="font-size:15px;padding:10px 14px">✨ คัดลอก + เปิด Gemini</button><button type="button" class="btn small" data-act="open-chatgpt" data-u="https://copilot.microsoft.com/" data-t="mkP${i}" style="font-size:15px;padding:10px 14px">🪟 คัดลอก + เปิด Copilot</button></div>
     <label class="small">ได้รูปจาก ChatGPT/Gemini แล้ว? แนบรูปที่นี่ จะต่อท้ายไฟล์ Word เป็นหน้าสุดท้าย<input type="file" accept="image/*" multiple data-mkimg="${i}"></label>${k.content ? `<label>เนื้อหาพร้อมใช้<textarea id="mkC${i}" rows="5" readonly>${esc(k.content)}</textarea></label><div class="row"><button type="button" class="btn small" data-act="copy-text" data-t="mkC${i}">📋 คัดลอกเนื้อหา</button><button type="button" class="btn small" data-act="t4-media-att" data-i="${i}">＋ ใส่เป็นเอกสารแนบท้ายแผน</button></div>` : ""}</div>`).join("")}</div>`;
 }
@@ -1596,14 +1612,14 @@ const actions = {
   "w-save": async () => { await saveWallet({ currency: $("#wCur").value, thb_rate: Math.max(1, Number($("#wRate").value) || 35), per_image_usd: Math.max(0.001, Number($("#wPer").value) || 0.063) }); render7(); toast("บันทึกแล้ว", "ok"); },
   "w-topup": async () => { const a = Number($("#wAmt").value); if (!(a > 0)) return toast("ใส่จำนวนเงินก่อน", "err"); const w = S.wallet ?? WDEF, usd = $("#wAmtCur").value === "THB" ? a / w.thb_rate : a; await saveWallet({ topup_usd: w.topup_usd + usd }); render7(); toast(`เติมเครดิต ${wMoney(usd)} แล้ว`, "ok"); },
   "w-reset": async () => { if (!confirm("รีเซ็ตเครดิตและจำนวนรูปเป็น 0?")) return; await saveWallet({ topup_usd: 0, images: 0 }); render7(); },
-  "t4-mk-gpt": (b) => busy(b, async () => {
-    collectPlan(); const sec = S.plan.sections, k = sec.media_kit?.[Number(b.dataset.i)]; if (!k) return;
-    if (!confirm(`สร้างรูป "${k.name}" ด้วย ChatGPT API 1 รูป จะใช้เครดิต OpenAI ของคุณ ดำเนินการต่อ?`)) return;
-    toast("ChatGPT กำลังวาดรูป อาจใช้เวลา 30-90 วินาที...");
-    const img = await callOpenAIImage(mkFullPrompt(k)), atts = sec.attachments ??= [];
-    let a = atts.find((x) => x.title === k.name && (x.images ?? []).length); if (!a) { a = { title: k.name, body: "", images: [] }; atts.push(a); }
-    a.hidden = false; a.images.push(await imgToData(new File([b64Blob(img)], "media.png", { type: "image/png" }), 1800));
-    await savePlan(); renderPlanEditor(); toast(`สร้างรูป "${k.name}" และแนบท้ายแผนแล้ว ตรวจคำสะกดก่อนใช้`, "ok");
+  "t4-mk-gpt": (b) => busy(b, async () => { collectPlan(); await mkGenerate(S.plan.sections, Number(b.dataset.i), true); }),
+  "t4-mk-gpt-all": (b) => busy(b, async () => {
+    collectPlan(); const sec = S.plan.sections, todo = (sec.media_kit ?? []).map((k, i) => ({ k, i })).filter(({ k }) => !mkAtt(sec, k));
+    if (!todo.length) return toast("ทุกชิ้นมีรูปแล้ว", "ok");
+    if (!confirm(`สร้างรูป ${todo.length} ชิ้น ด้วย ChatGPT API จะใช้เครดิต OpenAI ${todo.length} รูป (ประมาณ ${todo.length * 1.5} นาที) ห้ามปิดหน้าเว็บ ดำเนินการต่อ?`)) return;
+    let ok = 0, fail = [];
+    for (const { k, i } of todo) { try { toast(`กำลังสร้าง ${ok + fail.length + 1}/${todo.length}: ${k.name}`); await mkGenerate(sec, i, false); ok++; } catch (e) { fail.push(`${k.name}: ${e.message}`); } }
+    renderPlanEditor(); toast(`เสร็จ ${ok}/${todo.length} ชิ้น${fail.length ? " — ไม่สำเร็จ: " + fail.join("; ") : ""}`, fail.length ? "err" : "ok");
   }),
   "t4-gpt-ping": (b) => busy(b, async () => {
     const { data: { session } } = await sb.auth.getSession();
@@ -1638,7 +1654,7 @@ const actions = {
     await savePlan(); renderPlanEditor(); toast("เพิ่มเฉลยเป็นเอกสารแนบแล้ว", "ok");
   }),
   "t4-att-hide": async (b) => { collectPlan(); const a = S.plan.sections.attachments[Number(b.dataset.i)]; a.hidden = !a.hidden; await savePlan(); renderPlanEditor(); toast(a.hidden ? "ซ่อนเอกสารนี้จากไฟล์ Word แล้ว" : "เอากลับมาแล้ว", "ok"); },
-  "t4-att-imgdel": (b) => { collectPlan(); S.plan.sections.attachments[Number(b.dataset.i)].images.splice(Number(b.dataset.k), 1); renderPlanEditor(); },
+  "t4-att-imgdel": async (b) => { collectPlan(); S.plan.sections.attachments[Number(b.dataset.i)].images.splice(Number(b.dataset.k), 1); await savePlan(); renderPlanEditor(); toast("ลบรูปแล้ว", "ok"); },
   "t4-att-del": (b) => { collectPlan(); S.plan.sections.attachments.splice(Number(b.dataset.i), 1); renderPlanEditor(); },
   "t4-att-ai": (b) => busy(b, async () => {
     collectPlan(); const all = await courseIndicators(), c = S.course;
