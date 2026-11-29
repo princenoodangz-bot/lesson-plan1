@@ -278,6 +278,17 @@ async function callAI(prompt, { json = true, system = SYSTEM_PROMPT, files, grou
   try { return JSON.parse(clean); } catch { throw new Error("AI ตอบไม่เป็น JSON ลองกดอีกครั้ง"); }
 }
 
+async function callOpenAIImage(prompt, refB64) {
+  const { data: { session } } = await sb.auth.getSession();
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/openai-image`, {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY },
+    body: JSON.stringify({ prompt, image_b64: refB64 || undefined, quality: "medium" }),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(/NO_KEY/.test(out.error ?? "") ? "ยังไม่ได้ตั้งคีย์ OPENAI_API_KEY ใน Supabase" : (out.error || "สร้างรูปด้วย ChatGPT ไม่สำเร็จ"));
+  return out.image.data;
+}
+const b64Blob = (b64, mime = "image/png") => new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: mime });
 async function callImage(prompt, { aspect = "3:4" } = {}) {
   const { data: { session } } = await sb.auth.getSession();
   const res = await fetch(`${SUPABASE_URL}/functions/v1/ai-generate`, {
@@ -756,6 +767,7 @@ ${wsKey(a.ws)}`;
     <div class="row"><button type="button" class="btn small accent" data-act="open-chatgpt" data-t="wsPr${i}" style="font-size:15px;padding:10px 14px">💬 คัดลอก + เปิด ChatGPT</button><button type="button" class="btn small accent" data-act="open-chatgpt" data-u="https://gemini.google.com/app" data-t="wsPr${i}" style="font-size:15px;padding:10px 14px">✨ คัดลอก + เปิด Gemini</button><button type="button" class="btn small" data-act="open-chatgpt" data-u="https://copilot.microsoft.com/" data-t="wsPr${i}" style="font-size:15px;padding:10px 14px">🪟 คัดลอก + เปิด Copilot</button></div>
     <div class="row"><button type="button" class="btn small" data-act="t4-ws-card" data-i="${i}">🎨 วาดรูปแบบการ์ดให้เลย</button>
       <button type="button" class="btn small" data-act="t4-ws-gem" data-i="${i}">🖼 สร้างรูปด้วย Gemini</button></div>
+    <div class="row"><button type="button" class="btn small accent" data-act="t4-ws-gpt" data-i="${i}" style="font-size:15px;padding:10px 14px">🖼 สร้างรูปด้วย ChatGPT (ใบงาน + เฉลย ตรงกัน)</button><button type="button" class="btn small" data-act="t4-gpt-ping">🔑 ทดสอบคีย์ ChatGPT</button></div>
     <label style="margin-top:8px">เฉลยใบงาน (สำหรับครู)<textarea id="wsKey${i}" rows="5" readonly>${esc(wsKey(a.ws))}</textarea></label>
     <div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="wsKey${i}">📋 คัดลอกเฉลย</button>
       <button type="button" class="btn small" data-act="t4-ws-key" data-i="${i}">＋ ใส่เฉลยเป็นเอกสารแนบท้ายแผน</button></div>
@@ -1551,6 +1563,27 @@ const actions = {
     collectPlan(); const a = S.plan.sections.attachments[Number(b.dataset.i)], m = await import("./worksheet.js");
     a.images = await m.renderWorksheet(a.ws, { theme: a.theme, meta: { sub: a.sub } }); a.body = "";
     await savePlan(); renderPlanEditor(); toast("วาดรูปใบงานแล้ว", "ok");
+  }),
+  "t4-gpt-ping": (b) => busy(b, async () => {
+    const { data: { session } } = await sb.auth.getSession();
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/openai-image`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY }, body: JSON.stringify({ ping: true }) });
+    const o = await res.json().catch(() => ({}));
+    if (/NO_KEY/.test(o.error ?? "")) throw new Error("ยังไม่ได้ตั้งคีย์ OPENAI_API_KEY ใน Supabase");
+    if (!o.ok) throw new Error(`คีย์ใช้ไม่ได้ (${o.status ?? res.status}): ${o.error ?? ""}`);
+    toast("✓ คีย์ ChatGPT ใช้ได้ พร้อมสร้างรูป", "ok");
+  }),
+  "t4-ws-gpt": (b) => busy(b, async () => {
+    collectPlan(); const list = S.plan.sections.attachments, idx = Number(b.dataset.i), a = list[idx];
+    if (!confirm("สร้างรูป 2 รูป (ใบงาน + เฉลย) ด้วย ChatGPT API จะใช้เครดิต OpenAI ของคุณ ดำเนินการต่อ?")) return;
+    toast("ChatGPT กำลังวาดใบงาน อาจใช้เวลา 30-90 วินาที...");
+    const base = promptWorksheetImage(a.ws, { theme: wsThemeName(a), grade: S.course?.grade ?? "", sub: a.sub ?? "" });
+    const w = await callOpenAIImage(base);
+    a.images ??= []; a.images.push(await imgToData(new File([b64Blob(w)], "ws.png", { type: "image/png" }))); await savePlan(); renderPlanEditor();
+    toast("ใบงานเสร็จแล้ว กำลังสร้างเฉลยให้เหมือนกัน... (อีก 30-90 วินาที)");
+    const k = await callOpenAIImage(`Edit this worksheet image into its ANSWER KEY. Keep the design, layout, illustrations, colours, fonts and ALL printed Thai text EXACTLY the same, do not redesign anything. Only add the correct answers on the answer lines in red handwriting-style Thai, and add a small badge "เฉลย" at the top corner. Answers (copy exactly):\n${wsKey(a.ws)}`, w);
+    const t = "เฉลย " + a.title; let ka = list.find((x) => x.title === t); if (!ka) { ka = { title: t, body: "", images: [] }; list.splice(idx + 1, 0, ka); }
+    ka.images ??= []; ka.hidden = false; ka.images.push(await imgToData(new File([b64Blob(k)], "key.png", { type: "image/png" })));
+    await savePlan(); renderPlanEditor(); toast("เสร็จแล้ว ได้ใบงาน + เฉลย ตรวจคำสะกดในรูปก่อนใช้", "ok");
   }),
   "t4-ws-gem": (b) => busy(b, async () => {
     collectPlan(); const a = S.plan.sections.attachments[Number(b.dataset.i)]; toast("Gemini กำลังวาดรูปใบงาน อาจใช้เวลา 20-60 วินาที...");
