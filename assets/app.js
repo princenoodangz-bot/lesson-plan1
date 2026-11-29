@@ -744,16 +744,22 @@ ${a.body}`;
   return `<div class="card" style="padding:10px;background:var(--panel2)"><b class="small">คำสั่งสร้างรูปใบงานนี้ (ส่งไป AI ได้ทันที)</b><textarea id="attP${i}" rows="4" readonly>${esc(pr)}</textarea><div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="attP${i}">📋 คัดลอกคำสั่ง</button></div>${aiBtns("attP" + i)}</div>`;
 }
 function wsPanel(a, i) {
-  const prompt = promptWorksheetImage(a.ws, { theme: wsThemeName(a), grade: S.course?.grade ?? "", sub: a.sub ?? "" });
+  const prompt = promptWorksheetImage(a.ws, { theme: wsThemeName(a), grade: S.course?.grade ?? "", sub: a.sub ?? "" }) + `
+
+IMPORTANT: create TWO separate images in this one reply, using the SAME design:
+IMAGE 1 = the blank worksheet exactly as described above (empty answer lines).
+IMAGE 2 = the ANSWER KEY: identical layout, illustrations, colours, fonts and wording as image 1 (copy it exactly, do not redesign), but with the correct answers written on the answer lines in red handwriting-style Thai, and a small badge "เฉลย" at the top corner. Answers (copy exactly):
+${wsKey(a.ws)}`;
   return `<div class="card" style="padding:10px;background:var(--panel2)"><b class="small">พร้อมใช้งาน</b>
-    <label>คำสั่งสร้างรูปใบงาน (วางใน ChatGPT)<textarea id="wsPr${i}" rows="5" readonly>${esc(prompt)}</textarea></label>
+    <label>คำสั่งสร้างรูป ใบงาน + เฉลย พร้อมกัน 2 รูป (วางใน ChatGPT/Gemini)<textarea id="wsPr${i}" rows="5" readonly>${esc(prompt)}</textarea></label>
     <div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="wsPr${i}">📋 คัดลอกคำสั่ง</button></div>
     <div class="row"><button type="button" class="btn small accent" data-act="open-chatgpt" data-t="wsPr${i}" style="font-size:15px;padding:10px 14px">💬 คัดลอก + เปิด ChatGPT</button><button type="button" class="btn small accent" data-act="open-chatgpt" data-u="https://gemini.google.com/app" data-t="wsPr${i}" style="font-size:15px;padding:10px 14px">✨ คัดลอก + เปิด Gemini</button><button type="button" class="btn small" data-act="open-chatgpt" data-u="https://copilot.microsoft.com/" data-t="wsPr${i}" style="font-size:15px;padding:10px 14px">🪟 คัดลอก + เปิด Copilot</button></div>
     <div class="row"><button type="button" class="btn small" data-act="t4-ws-card" data-i="${i}">🎨 วาดรูปแบบการ์ดให้เลย</button>
       <button type="button" class="btn small" data-act="t4-ws-gem" data-i="${i}">🖼 สร้างรูปด้วย Gemini</button></div>
     <label style="margin-top:8px">เฉลยใบงาน (สำหรับครู)<textarea id="wsKey${i}" rows="5" readonly>${esc(wsKey(a.ws))}</textarea></label>
     <div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="wsKey${i}">📋 คัดลอกเฉลย</button>
-      <button type="button" class="btn small" data-act="t4-ws-key" data-i="${i}">＋ ใส่เฉลยเป็นเอกสารแนบท้ายแผน</button></div></div>`;
+      <button type="button" class="btn small" data-act="t4-ws-key" data-i="${i}">＋ ใส่เฉลยเป็นเอกสารแนบท้ายแผน</button></div>
+    <label class="small">🖼 ได้รูป "เฉลย" จาก AI แล้ว? แนบที่นี่ (ไปเป็นหน้าเฉลยแยกต่อจากใบงาน) <input type="file" accept="image/*" multiple data-keyimg="${i}"></label></div>`;
 }
 const RUB_NAMES = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์", "เศรษฐกิจพอเพียง (S)"];
 const rubName = (sec, i) => sec.assessment?.[i]?.item || RUB_NAMES[i] || `รายการที่ ${i + 1}`;
@@ -868,7 +874,7 @@ async function renderPlanEditor() {
     <details class="sec"><summary>12. ${SECTIONS[11].title}</summary><div class="body"><div class="tablewrap"><table><tr><th>รายการประเมิน</th><th>วิธีการวัด</th><th>เครื่องมือวัด</th><th>เกณฑ์การประเมินผล</th><th></th></tr>
       ${sec.assessment.map((a, i) => `<tr><td><input data-p="assessment.${i}.item" value="${esc(a.item)}"></td><td><textarea data-p="assessment.${i}.method" rows="2">${esc(a.method)}</textarea></td><td><textarea data-p="assessment.${i}.tool" rows="2">${esc(a.tool)}</textarea></td><td><textarea data-p="assessment.${i}.criteria" rows="2">${esc(a.criteria)}</textarea></td><td><button class="btn small danger" data-act="t4-as-del" data-i="${i}">✕</button></td></tr>`).join("")}</table></div><button class="btn small" data-act="t4-as-add">+ เพิ่มรายการประเมิน</button></div></details>
     <details class="sec"><summary>13. เอกสารแนบ (ใบงาน / เกณฑ์รูบริก) <span class="muted small">— ต่อท้ายไฟล์ Word</span></summary><div class="body">
-      ${(sec.attachments ?? []).map((a, i) => `<div class="card" style="padding:10px"><label>ชื่อเอกสาร<input data-p="attachments.${i}.title" value="${esc(a.title)}"></label><label>เนื้อหา<textarea data-p="attachments.${i}.body" rows="8">${esc(a.body)}</textarea></label>
+      ${(sec.attachments ?? []).map((a, i) => `<div class="card" style="padding:10px">${a.hidden ? '<div><span class="pill warn">ไม่ใส่ใน Word</span> ' : "<div>"}<button type="button" class="btn small ${a.hidden ? "" : "ghost"}" data-act="t4-att-hide" data-i="${i}">${a.hidden ? "👁 เอากลับมาใส่ใน Word" : "🚫 ไม่ใส่เอกสารนี้ใน Word"}</button></div><label>ชื่อเอกสาร<input data-p="attachments.${i}.title" value="${esc(a.title)}"></label><label>เนื้อหา<textarea data-p="attachments.${i}.body" rows="8">${esc(a.body)}</textarea></label>
         ${a.ws ? wsPanel(a, i) : quickPanel(a, i) + `<button type="button" class="btn small accent" data-act="t4-ws-prep" data-i="${i}">📋 เตรียมคำสั่งสร้างรูป + เฉลย จากใบงานนี้</button>`}
         <div class="small muted" style="margin-top:6px">🖼 รูปใบงาน/รูปประกอบ (เช่น รูปที่ ChatGPT สร้าง) — เมื่อแนบรูปแล้ว จะแสดงเฉพาะรูปเต็มความกว้างหน้ากระดาษ ไม่แสดงข้อความเนื้อหาของเอกสารนี้</div>
         <div class="row">${(a.images ?? []).map((m, k) => `<div style="position:relative"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t4-att-imgdel" data-i="${i}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button></div>`).join("")}</div>
@@ -1557,6 +1563,7 @@ const actions = {
     S.plan.sections.attachments.push({ title: "เฉลย " + a.title, body: wsKey(a.ws) });
     await savePlan(); renderPlanEditor(); toast("เพิ่มเฉลยเป็นเอกสารแนบแล้ว", "ok");
   }),
+  "t4-att-hide": async (b) => { collectPlan(); const a = S.plan.sections.attachments[Number(b.dataset.i)]; a.hidden = !a.hidden; await savePlan(); renderPlanEditor(); toast(a.hidden ? "ซ่อนเอกสารนี้จากไฟล์ Word แล้ว" : "เอากลับมาแล้ว", "ok"); },
   "t4-att-imgdel": (b) => { collectPlan(); S.plan.sections.attachments[Number(b.dataset.i)].images.splice(Number(b.dataset.k), 1); renderPlanEditor(); },
   "t4-att-del": (b) => { collectPlan(); S.plan.sections.attachments.splice(Number(b.dataset.i), 1); renderPlanEditor(); },
   "t4-att-ai": (b) => busy(b, async () => {
@@ -2011,6 +2018,16 @@ async function imgToData(file, max = 1500) {
   const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
   return { name: file.name, data: c.toDataURL("image/jpeg", 0.82), w: c.width, h: c.height };
 }
+document.addEventListener("change", async (e) => {
+  const inp = e.target.closest?.("[data-keyimg]"); if (!inp || !S.plan) return;
+  try {
+    collectPlan(); const list = S.plan.sections.attachments, a = list[Number(inp.dataset.keyimg)], t = "เฉลย " + a.title;
+    let k = list.find((x) => x.title === t); if (!k) { k = { title: t, body: "", images: [] }; list.splice(Number(inp.dataset.keyimg) + 1, 0, k); }
+    k.images ??= []; k.hidden = false;
+    for (const f of [...inp.files]) k.images.push(await imgToData(f));
+    await savePlan(); renderPlanEditor(); toast(`แนบรูปเฉลยแล้ว ${inp.files.length} รูป (หน้าเฉลยแยก)`, "ok");
+  } catch (err) { toast(err.message ?? String(err), "err"); }
+});
 document.addEventListener("change", async (e) => {
   const inp = e.target.closest?.("[data-attimg]"); if (!inp || !S.plan) return;
   try {

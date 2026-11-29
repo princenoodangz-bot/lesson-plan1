@@ -449,6 +449,7 @@ ${nextNo}. ชื่อกิจกรรมสั้น ๆ: ครูทำ...
 export function attachmentSheets(list) {
   const out = [];
   (list ?? []).forEach((a) => {
+    if (a.hidden) return;
     if (!String(a.title ?? "").trim() && !String(a.body ?? "").trim() && !(a.images ?? []).length) return;
     const L = String(a.body ?? "").split(/\r?\n/), k = L.findIndex((l, i) => i > 0 && /^\s*(เฉลย|แนวคำตอบ)/.test(l)) ;
     if (k > 0 && L.slice(0, k).join("").trim() && !(a.images ?? []).length && !/^เฉลย/.test(a.title ?? "")) {
