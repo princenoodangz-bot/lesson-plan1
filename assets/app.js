@@ -494,6 +494,7 @@ function renderSchool() {
   schTotals();
 }
 document.addEventListener("change", (e) => {
+  if (e.target?.dataset?.p === "media" && S.plan) { const sec = S.plan.sections; sec.media = e.target.value; if (syncMediaKit(sec)) { const el = document.getElementById("mkPanel"); if (el) el.innerHTML = mediaKitPanel(sec); toast("อัปเดตรายการสื่อในข้อ 18 แล้ว", "ok"); } }
   if (e.target?.dataset?.pc === "traits") { const v = [...document.querySelectorAll('[data-pc="traits"]')].filter((x) => x.checked).map((x) => x.value); const el = document.getElementById("traitsInfo"); if (el) el.textContent = "คุณลักษณะอันพึงประสงค์ (จากข้อ 5): " + (v.join(", ") || "ยังไม่ได้เลือก"); }
   const t = e.target; if (!t?.dataset?.sch || !SCH.data) return; const D = SCH.data, d = t.dataset, i = Number(d.i), v = t.value; D.draft = false;
   if (d.sch === "t") (D.time[d.s] ??= [0, 0, 0, 0, 0, 0])[Number(d.g)] = Number(v) || 0;
@@ -759,6 +760,18 @@ function rubricSection(sec, i) {
     <div class="row">${aiBtn}<button type="button" class="btn small ${att ? "green" : "danger"}" data-act="t4-rub-att" data-i="${i}">${att ? "✔ แนบแล้ว (กดเพื่ออัปเดตใน Word)" : "＋ แนบต่อท้ายไฟล์ Word"}</button></div>
     <div class="muted small">แก้แล้วกด "แนบ" อีกครั้งเพื่ออัปเดตในไฟล์ Word</div></div></details>`;
 }
+const mkNorm = (t) => String(t ?? "").replace(/^\s*(\d+[.)]|[-•])\s*/, "").replace(/\s+/g, " ").trim();
+function syncMediaKit(sec) {
+  const names = String(sec.media ?? "").split(/\r?\n/).map(mkNorm).filter(Boolean), old = sec.media_kit ?? [], used = new Set();
+  const subj = S.course ? subjName(S.course.subject_id) : "", gr = S.course?.grade ?? "", un = S.unit?.name ?? "", tt = S.plan?.title ?? "";
+  const next = names.map((n) => {
+    const k = old.findIndex((x, j) => !used.has(j) && mkNorm(x.name) === n); if (k >= 0) { used.add(k); return old[k]; }
+    const type = /ใบงาน/.test(n) ? "ใบงาน" : /ใบความรู้/.test(n) ? "ใบความรู้" : /ภาพ|รูป|โปสเตอร์|แผนภาพ|แผนผัง|บัตร/.test(n) ? "ภาพประกอบ" : "อื่นๆ";
+    return { name: n, type, content: "", prompt: `ช่วยสร้าง "${n}" สำหรับการสอนวิชา${subj} ชั้นประถมศึกษาปีที่ ${gr} หน่วย "${un}" เรื่อง "${tt}"\nภาษาไทย ตัวอักษรอ่านง่าย เหมาะกับเด็กประถม ออกแบบสวยงาม สีสดใส พิมพ์ลงกระดาษ A4 ได้${type === "ใบงาน" ? " มีช่องให้เขียนตอบและชื่อ-ชั้น-เลขที่ด้านบน" : ""}` };
+  });
+  old.forEach((x, j) => { if (!used.has(j) && ((x.images ?? []).length || String(x.content ?? "").trim())) next.push(x); });
+  const changed = JSON.stringify(next.map((x) => x.name)) !== JSON.stringify(old.map((x) => x.name)); sec.media_kit = next; return changed;
+}
 function mediaKitPanel(sec) {
   const kit = sec.media_kit ?? []; if (!kit.length) return "";
   return `<div class="tablewrap" style="margin-top:8px"><table><tr><th>#</th><th>ชื่อสื่อ</th><th>ชนิด</th><th>สถานะ</th></tr>${kit.map((k, i) => `<tr><td>${i + 1}</td><td>${esc(k.name)}</td><td>${esc(k.type)}</td><td>${(k.images ?? []).length ? "มีรูปแล้ว" : "รอสร้างรูป/คัดลอกคำสั่ง"}</td></tr>`).join("")}</table></div><div class="card" style="padding:10px;background:var(--panel2);margin-top:8px"><b class="small">พร้อมสร้าง — คัดลอกคำสั่งไปวางใน ChatGPT / Gemini</b>${kit.map((k, i) => `<div style="margin-top:8px;border-top:1px dashed var(--line,#d9d0b8);padding-top:6px"><b>${i + 1}. ${esc(k.name)}</b> <span class="pill ok">${esc(k.type)}</span>
@@ -770,7 +783,7 @@ async function renderPlanEditor() {
   const box = $("#t4edit"); if (!box) return;
   if (!S.plan) { box.innerHTML = '<div class="card muted">เลือกหรือเพิ่มแผนทางซ้าย</div>'; return; }
   const p = S.plan, sec = { ...emptySections(), ...p.sections };
-  p.sections = sec; if (cleanQA(sec)) { toast("ลบบรรทัดครูถาม/ตัวอย่างคำตอบที่อยู่นอกขั้นการสอนออกแล้ว (บันทึกเมื่อกดบันทึก)"); }
+  p.sections = sec; syncMediaKit(sec); if (cleanQA(sec)) { toast("ลบบรรทัดครูถาม/ตัวอย่างคำตอบที่อยู่นอกขั้นการสอนออกแล้ว (บันทึกเมื่อกดบันทึก)"); }
   const allInds = await courseIndicators();
   const sel = allInds.filter((i) => p.indicator_codes.includes(i.code));
   const AIF = ["objectives.K", "objectives.P", "objectives.A", "content", "key_idea", "media", "process.0", "process.1", "process.2", "process.3", "process.4"];
@@ -818,7 +831,7 @@ async function renderPlanEditor() {
     ${(sec.assessment ?? []).map((_, i) => rubricSection(sec, i)).join("")}
     <details class="sec" ${(sec.media_kit ?? []).length ? "open" : ""}><summary>${14 + (sec.assessment ?? []).length}. พร้อมสร้างสื่อการสอน <span class="muted small">— คำสั่งคัดลอกไปสร้างสื่อ + แนบรูปที่ได้ต่อท้าย Word</span></summary><div class="body">
       <p class="muted small">ระบบอ่านรายการสื่อในข้อ 10 แล้วเตรียมคำสั่งให้ทีละชิ้น คัดลอกไปสร้างใน ChatGPT/Gemini แล้วนำรูปที่ได้มาแนบกลับที่นี่</p>
-      <div class="row"><button type="button" class="btn small accent" data-act="t4-media-kit">📋 เตรียมคำสั่งสร้างสื่อทุกชิ้น (คัดลอกไปสร้าง)</button></div>${mediaKitPanel(sec)}</div></details>
+      <div class="row"><button type="button" class="btn small accent" data-act="t4-media-kit">📋 เตรียมคำสั่งสร้างสื่อทุกชิ้น (คัดลอกไปสร้าง)</button></div><div id="mkPanel">${mediaKitPanel(sec)}</div></div></details>
     <div class="card" style="padding:10px;margin-top:10px;background:var(--panel2)"><b>⬇ ดาวน์โหลดแผนนี้ (รวมเอกสารแนบทุกแผ่น)</b>
       <div class="row" style="margin-top:6px"><button type="button" class="btn small primary" data-act="t4-export">📄 ดาวน์โหลด Word (.docx)</button><button type="button" class="btn small accent" data-act="t4-pdf">📕 ดาวน์โหลด PDF</button></div>
       <div class="muted small">PDF: จะเปิดหน้าต่างพิมพ์ เลือก "บันทึกเป็น PDF" (iPad: กดปุ่มแชร์ → บันทึกลงไฟล์)</div></div>
