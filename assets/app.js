@@ -1202,6 +1202,9 @@ function walletCard() {
     <div class="row" style="margin-top:8px"><label class="small">เติมเครดิต<input id="wAmt" type="number" placeholder="จำนวนเงิน" style="width:120px"></label>
     <label class="small">สกุล<select id="wAmtCur"><option value="THB">บาท</option><option value="USD">ดอลลาร์</option></select></label>
     <button class="btn small accent" data-act="w-topup">＋ เติมเครดิต</button></div>
+    <div class="row" style="margin-top:8px"><label class="small">ยอดคงเหลือตามหน้า Billing<input id="wSync" type="number" step="0.01" placeholder="เช่น 9.89" style="width:120px"></label>
+    <label class="small">สกุล<select id="wSyncCur"><option value="USD">ดอลลาร์</option><option value="THB">บาท</option></select></label>
+    <button class="btn small accent" data-act="w-sync">⟳ ตั้งให้ตรงกับ Billing</button><a class="btn small" href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener">เปิดหน้า Billing ↗</a></div>
     <div style="margin:10px 0">${qBar(t.used, w.topup_usd || 1, 12)}</div>
     <div class="small">เติมรวม <b>${wMoney(w.topup_usd)}</b> · ใช้ไปประมาณ <b>${wMoney(t.used)}</b> (${w.images} รูป · ${pct}%) · เหลือประมาณ <b>${wMoney(t.left)}</b> ≈ ${t.imgsLeft} รูป</div>
     <div class="row" style="margin-top:8px"><button class="btn small danger" data-act="w-reset">รีเซ็ตตัวนับ</button></div></div>`;
@@ -1624,6 +1627,7 @@ const actions = {
     await savePlan(); renderPlanEditor(); toast("วาดรูปใบงานแล้ว", "ok");
   }),
   "w-save": async () => { await saveWallet({ currency: $("#wCur").value, thb_rate: Math.max(1, Number($("#wRate").value) || 35), per_image_usd: Math.max(0.001, Number($("#wPer").value) || 0.063) }); render7(); toast("บันทึกแล้ว", "ok"); },
+  "w-sync": async () => { const a = Number($("#wSync").value); if (!(a >= 0) || $("#wSync").value === "") return toast("ใส่ยอดคงเหลือก่อน", "err"); const w = S.wallet ?? WDEF, usd = $("#wSyncCur").value === "THB" ? a / w.thb_rate : a; await saveWallet({ topup_usd: usd, images: 0 }); render7(); toast(`ตั้งยอดคงเหลือ ${wMoney(usd)} แล้ว จากนี้ตัวนับจะหักตามรูปที่สร้าง`, "ok"); },
   "w-topup": async () => { const a = Number($("#wAmt").value); if (!(a > 0)) return toast("ใส่จำนวนเงินก่อน", "err"); const w = S.wallet ?? WDEF, usd = $("#wAmtCur").value === "THB" ? a / w.thb_rate : a; await saveWallet({ topup_usd: w.topup_usd + usd }); render7(); toast(`เติมเครดิต ${wMoney(usd)} แล้ว`, "ok"); },
   "w-reset": async () => { if (!confirm("รีเซ็ตเครดิตและจำนวนรูปเป็น 0?")) return; await saveWallet({ topup_usd: 0, images: 0 }); render7(); },
   "t4-mk-gpt": (b) => busy(b, async () => { collectPlan(); await mkGenerate(S.plan.sections, Number(b.dataset.i), true); }),
