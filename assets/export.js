@@ -23,7 +23,7 @@ export async function buildDoc(ctx, plans) {
   const para = (children, o = {}) => new Paragraph({
     children: typeof children === "string" ? [run(children, o)] : children,
     alignment: o.align ?? AlignmentType.LEFT,
-    indent: o.indent, spacing: { line: o.line ?? 250, lineRule: LineRuleType.AUTO, before: o.before ?? 0, after: o.after ?? 0 },
+    indent: o.indent, spacing: { line: o.line ?? 250, lineRule: o.rule ?? LineRuleType.AUTO, before: o.before ?? 0, after: o.after ?? 0 },
     heading: o.heading, keepNext: o.keepNext, pageBreakBefore: o.pageBreakBefore,
   });
   const head = (n, title, o = {}) => para(`${n}. ${title}`, { bold: true, before: 80, keepNext: true, ...o });
@@ -165,7 +165,7 @@ export async function buildDoc(ctx, plans) {
     // attachments (worksheets / rubric)
     attachmentSheets(sec.attachments).forEach((a, ai) => {
       const zs = a.compact ? (String(a.body ?? "").split("\n").length > 20 ? 21 : 24) : undefined;
-      out.push(para(`เอกสารแนบที่ ${ai + 1}  ${a.title ?? ""}`, { bold: true, align: AlignmentType.CENTER, pageBreakBefore: true, line: 240, size: zs }));
+      out.push(para("", { pageBreakBefore: true, line: 20, rule: LineRuleType.EXACT, size: 2 }));
       ((a.images ?? []).length ? [] : parseAttachment(a.body)).forEach((b) => {
         if (b.t === "dots") return out.push(dl());
         if (b.t === "p") return out.push(para(b.text, { indent: { left: cm(0.6) }, size: zs, line: a.compact ? 230 : undefined }));
