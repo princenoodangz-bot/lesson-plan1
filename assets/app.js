@@ -892,7 +892,8 @@ async function renderPlanEditor() {
   const box = $("#t4edit"); if (!box) return;
   if (!S.plan) { box.innerHTML = '<div class="card muted">เลือกหรือเพิ่มแผนทางซ้าย</div>'; return; }
   const p = S.plan, sec = { ...emptySections(), ...p.sections };
-  p.sections = sec; if (!(sec.assessment ?? []).some((a) => /เศรษฐกิจพอเพียง/.test(a.item))) (sec.assessment ??= []).push({ item: "เศรษฐกิจพอเพียง (S)", method: "สังเกตพฤติกรรม", tool: "แบบประเมินเศรษฐกิจพอเพียง", criteria: "ผ่านระดับ 2 ขึ้นไป" }); sec.objectives = { S: "", ...sec.objectives }; syncMediaKit(sec); if (cleanQA(sec)) { toast("ลบบรรทัดครูถาม/ตัวอย่างคำตอบที่อยู่นอกขั้นการสอนออกแล้ว (บันทึกเมื่อกดบันทึก)"); }
+  sec.process = (sec.process ?? []).map((t) => String(t ?? "").replace(/ครูถามว่า\s*([:：])/g, "คำถาม$1"));
+  p.sections = sec; syncTraitRubric(sec); if (!(sec.assessment ?? []).some((a) => /เศรษฐกิจพอเพียง/.test(a.item))) (sec.assessment ??= []).push({ item: "เศรษฐกิจพอเพียง (S)", method: "สังเกตพฤติกรรม", tool: "แบบประเมินเศรษฐกิจพอเพียง", criteria: "ผ่านระดับ 2 ขึ้นไป" }); sec.objectives = { S: "", ...sec.objectives }; syncMediaKit(sec); if (cleanQA(sec)) { toast("ลบบรรทัดครูถาม/ตัวอย่างคำตอบที่อยู่นอกขั้นการสอนออกแล้ว (บันทึกเมื่อกดบันทึก)"); }
   const allInds = await courseIndicators();
   const sel = allInds.filter((i) => p.indicator_codes.includes(i.code));
   const AIF = ["objectives.K", "objectives.P", "objectives.A", "content", "key_idea", "media", "process.0", "process.1", "process.2", "process.3", "process.4"];
@@ -1738,7 +1739,7 @@ const actions = {
     const row = must(await sb.from("lesson_plans").insert({ unit_id: S.unit.id, seq, title: "แผนใหม่", hours: 1, indicator_codes: S.unit.indicator_codes, sections: emptySections() }).select().single());
     await loadPlans(); S.plan = S.plans.find((p) => p.id === row.id); render4();
   }),
-  "t5-qa": (b) => { const t = document.querySelector(`[data-p="${b.dataset.path}"]`); if (!t) return; t.value = (t.value.replace(/\s+$/, "") + '\n- ครูถามว่า: ""\n- ตัวอย่างคำตอบของนักเรียน: ""').replace(/^\n/, ""); t.focus(); },
+  "t5-qa": (b) => { const t = document.querySelector(`[data-p="${b.dataset.path}"]`); if (!t) return; t.value = (t.value.replace(/\s+$/, "") + '\n- คำถาม: ""\n- ตัวอย่างคำตอบของนักเรียน: ""').replace(/^\n/, ""); t.focus(); },
   "t10-refresh": () => render10(),
   "t4-ind-rm": async (b, e) => { e?.preventDefault?.(); const p = S.plans.find((x) => x.id === b.dataset.id); if (!p) return;
     must(await sb.from("lesson_plans").update({ indicator_codes: p.indicator_codes.filter((c) => c !== b.dataset.code) }).eq("id", p.id)); await loadPlans(); render4(); },
@@ -1848,6 +1849,16 @@ async function drawDiagrams(which) {
   if (!n) throw new Error("AI ตอบไม่ครบ ลองใหม่");
   await savePlan(); renderPlanEditor(); toast(`วาดรูปประกอบ ${n} ขั้นแล้ว ปรับได้ที่ใต้แต่ละขั้น`, "ok");
 }
+// แบบประเมินคุณลักษณะ (ข้อ 17) ต้องตามคุณลักษณะที่ติ๊กในข้อ 5 เสมอ — สร้าง/ปรับใหม่อัตโนมัติเมื่อรายการในข้อ 5 เปลี่ยน
+function syncTraitRubric(sec) {
+  const i = (sec.assessment ?? []).findIndex((_, k) => isTraitItem(sec, k)), tr = (sec.traits ?? []).filter((t) => TRAITS.includes(t));
+  if (i < 0 || !tr.length) return -1;
+  const key = tr.join("|"); if (sec.rubric_traits === key && String(sec.rubric?.[i] ?? "").trim()) return -1;
+  const body = traitFormBody(tr, rubHeading(sec, i)); if (!body) return -1;
+  sec.rubric ??= []; sec.rubric[i] = body; sec.rubric_traits = key;
+  const ex = (sec.attachments ?? []).find((a) => a.title === rubTitle(sec, i)); if (ex) { ex.body = body; ex.compact = true; }
+  return i;
+}
 function collectPlan() {
   const p = S.plan; if (!p || !$("#pTitle")) return;
   p.title = $("#pTitle").value.trim() || p.title; p.hours = Math.max(1, num($("#pHours").value)); p.status = $("#pStatus").value;
@@ -1858,10 +1869,11 @@ function collectPlan() {
   const groups = {};
   $$("#t4edit [data-pc]").forEach((el) => { (groups[el.dataset.pc] ??= []); if (el.checked) groups[el.dataset.pc].push(el.value); });
   Object.entries(groups).forEach(([path, v]) => setPath(p.sections, path, v));
+  syncTraitRubric(p.sections);
 }
 
 const QA_PATHS = ["objectives.K", "objectives.P", "objectives.A", "objectives.S", "content", "key_idea", "media", "competencies.local", "competencies.key", "sufficiency.moderation", "sufficiency.reason", "sufficiency.immunity", "sufficiency.knowledge", "sufficiency.morality", "resources.inside", "resources.outside", "resources.local"];
-function cleanQA(sec) { let n = 0; const fix = (path) => { const v = pGet(sec, path); if (typeof v === "string" && /ครูถามว่า|ตัวอย่างคำตอบ/.test(v)) { pSet(sec, path, stripQA(v)); n++; } }; QA_PATHS.forEach(fix); (sec.assessment ?? []).forEach((a) => ["method", "tool", "criteria"].forEach((k) => { if (typeof a[k] === "string" && /ครูถามว่า|ตัวอย่างคำตอบ/.test(a[k])) { a[k] = stripQA(a[k]); n++; } })); return n; }
+function cleanQA(sec) { let n = 0; const fix = (path) => { const v = pGet(sec, path); if (typeof v === "string" && /ครูถามว่า|^[\s\-•]*คำถาม\s*[:：]|ตัวอย่างคำตอบ/.test(v)) { pSet(sec, path, stripQA(v)); n++; } }; QA_PATHS.forEach(fix); (sec.assessment ?? []).forEach((a) => ["method", "tool", "criteria"].forEach((k) => { if (typeof a[k] === "string" && /ครูถามว่า|ตัวอย่างคำตอบ/.test(a[k])) { a[k] = stripQA(a[k]); n++; } })); return n; }
 function planFromOut(out, prev) {
   const base = emptySections(), lines = (v) => Array.isArray(v) ? v.join("\n") : String(v ?? "");
   const r = planFromOut0(out, prev, base, lines); cleanQA(r); return r;
@@ -2208,4 +2220,15 @@ document.addEventListener("change", async (e) => {
 document.addEventListener("change", async (e) => {
   const el = e.target; if (!el.matches?.("[data-dg],[data-dgeq]") || !S.plan) return;
   collectPlan(); await savePlan(); renderPlanEditor();
+});
+
+document.addEventListener("change", async (e) => {
+  const el = e.target; if (el?.dataset?.pc !== "traits" || !S.plan) return;
+  const sec = S.plan.sections, before = sec.rubric_traits; collectPlan();
+  if (sec.rubric_traits !== before) {
+    const i = (sec.assessment ?? []).findIndex((_, k) => isTraitItem(sec, k)), box = document.getElementById("rubTbl" + i);
+    if (box) box.innerHTML = rubTable(sec.rubric[i]);
+    try { await savePlan(); } catch {}
+    toast("ปรับแบบประเมินคุณลักษณะ (ข้อ 17) ตามข้อ 5 แล้ว", "ok");
+  }
 });

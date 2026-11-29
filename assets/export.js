@@ -113,7 +113,7 @@ export async function buildDoc(ctx, plans) {
     out.push(head(9, SECTIONS[8].title));
     PROCESS_STEPS.forEach((st, i) => {
       out.push(para(st, { bold: true, underline: true, keepNext: true }));
-      lines(sec.process?.[i]).forEach((l) => out.push(lineKind(l) === "ans" ? body(l, { left: cm(1.2), italics: true, color: "D6336C" }) : lineKind(l) === "qst" ? body(l, { left: cm(0.9), color: "1F5FBF" }) : body(l, { left: cm(0.6) })));
+      lines(String(sec.process?.[i] ?? "").replace(/ครูถามว่า\s*([:：])/g, "คำถาม$1")).forEach((l) => out.push(lineKind(l) === "ans" ? body(l, { left: cm(1.2), italics: true, color: "D6336C" }) : lineKind(l) === "qst" ? body(l, { left: cm(0.9), color: "1F5FBF" }) : body(l, { left: cm(0.6) })));
       const dg = sec.diagrams?.[i], png = dg && dpng.get(dg);
       if (png) {
         const wpx = Math.round(cm(11) / 15), hpx = Math.round(wpx * DIAG_SIZE.h / DIAG_SIZE.w);
