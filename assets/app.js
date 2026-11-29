@@ -257,7 +257,7 @@ async function callAI(prompt, { json = true, system = SYSTEM_PROMPT, files, grou
   const res = await fetch(`${SUPABASE_URL}/functions/v1/ai-generate`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY },
-    body: JSON.stringify({ prompt, system, json: grounding ? false : json, files, grounding: grounding || undefined }),
+    body: JSON.stringify({ prompt, system: system === SYSTEM_PROMPT && !grounding ? system + knowledgeFor(prompt) : system, json: grounding ? false : json, files, grounding: grounding || undefined }),
   });
   const out = await res.json().catch(() => ({}));
   if (!res.ok) {
