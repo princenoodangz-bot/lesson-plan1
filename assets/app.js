@@ -732,9 +732,9 @@ function wsPanel(a, i) {
   const prompt = promptWorksheetImage(a.ws, { theme: wsThemeName(a), grade: S.course?.grade ?? "", sub: a.sub ?? "" });
   return `<div class="card" style="padding:10px;background:var(--panel2)"><b class="small">พร้อมใช้งาน</b>
     <label>คำสั่งสร้างรูปใบงาน (วางใน ChatGPT)<textarea id="wsPr${i}" rows="5" readonly>${esc(prompt)}</textarea></label>
-    <div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="wsPr${i}">📋 คัดลอกคำสั่ง</button>
-      <button type="button" class="btn small accent" data-act="open-chatgpt" data-t="wsPr${i}">💬 คัดลอกแล้วเปิด ChatGPT</button>
-      <button type="button" class="btn small" data-act="t4-ws-card" data-i="${i}">🎨 วาดรูปแบบการ์ดให้เลย</button>
+    <div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="wsPr${i}">📋 คัดลอกคำสั่ง</button></div>
+    <div class="row"><button type="button" class="btn small accent" data-act="open-chatgpt" data-t="wsPr${i}" style="font-size:15px;padding:10px 14px">💬 คัดลอก + เปิด ChatGPT</button></div>
+    <div class="row"><button type="button" class="btn small" data-act="t4-ws-card" data-i="${i}">🎨 วาดรูปแบบการ์ดให้เลย</button>
       <button type="button" class="btn small" data-act="t4-ws-gem" data-i="${i}">🖼 สร้างรูปด้วย Gemini</button></div>
     <label style="margin-top:8px">เฉลยใบงาน (สำหรับครู)<textarea id="wsKey${i}" rows="5" readonly>${esc(wsKey(a.ws))}</textarea></label>
     <div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="wsKey${i}">📋 คัดลอกเฉลย</button>
