@@ -1,6 +1,7 @@
 const DEMO = new URLSearchParams(location.search).has("demo");
 const { createClient } = await import(DEMO ? "./demo.js" : "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
 import { traitFormBody, rubricFormBody } from "./traits.js";
+import { knowledgeFor } from "./knowledge.js";
 import { parseAttachment as parseAtt } from "./template.js";
 import {
   withMaterial, stripQA, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
