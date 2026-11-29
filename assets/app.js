@@ -1,6 +1,6 @@
 const DEMO = new URLSearchParams(location.search).has("demo");
 const { createClient } = await import(DEMO ? "./demo.js" : "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
-import { traitFormBody } from "./traits.js";
+import { traitFormBody, rubricFormBody } from "./traits.js";
 import { parseAttachment as parseAtt } from "./template.js";
 import {
   withMaterial, stripQA, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
@@ -739,7 +739,7 @@ function wsPanel(a, i) {
 }
 const RUB_NAMES = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์", "เศรษฐกิจพอเพียง (S)"];
 const rubName = (sec, i) => sec.assessment?.[i]?.item || RUB_NAMES[i] || `รายการที่ ${i + 1}`;
-const rubTitle = (sec, i) => `เกณฑ์การประเมิน${rubName(sec, i)}`;
+const rubTitle = (sec, i) => `แบบประเมิน${rubName(sec, i)}`;
 const rubTable = (body) => {
   const ce = ' contenteditable="true" data-rc="1"';
   const bl = parseAtt(body).filter((b) => b.t === "tbl" || b.t === "p");
@@ -752,7 +752,7 @@ function rubricSection(sec, i) {
   const pill = att ? '<span class="pill ok">แนบ Word แล้ว</span>' : '<span class="pill bad">ยังไม่แนบ Word</span>';
   const aiBtn = tr ? '<button type="button" class="btn small accent" data-act="t4-trait-form">📝 สร้างแบบประเมินจากข้อ 5 (1 หน้า A4)</button>'
     : `<button type="button" class="btn small accent" data-act="t4-rub-ai" data-i="${i}">✨ AI เขียนเกณฑ์ข้อนี้</button>${i === 0 ? '<button type="button" class="btn small accent" data-act="t4-rub-ai" data-i="all">✨ AI เขียนทุกรายการ</button>' : ""}`;
-  return `<details class="sec" ${sec.rubric[i] ? "open" : ""}><summary>${14 + i}. ${tr ? "แบบประเมิน" : "เกณฑ์การประเมิน"}: ${esc(rubName(sec, i))} ${pill}</summary><div class="body">
+  return `<details class="sec" ${sec.rubric[i] ? "open" : ""}><summary>${14 + i}. แบบประเมิน: ${esc(rubName(sec, i))} ${pill}</summary><div class="body">
     <div class="muted small">วิธีวัด: ${esc(as.method || "-")} · เครื่องมือ: ${esc(as.tool || "-")}</div>
     ${tr ? '<div class="muted small">แบบประเมินสร้างจากคุณลักษณะที่เลือกในข้อ 5 ตามแนวทางของ สพฐ. (ตัวชี้วัด/พฤติกรรมบ่งชี้ + ระดับ 0–3)</div>' : ""}
     <div class="muted small">แตะที่ช่องในตารางเพื่อแก้ไขได้</div><div id="rubTbl${i}" data-rubbox="${i}">${rubTable(sec.rubric[i])}</div>
@@ -1138,7 +1138,10 @@ const actions = {
     const out = await callAI(promptRubric({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: S.plan, indicators: all.filter((i) => S.plan.indicator_codes.includes(i.code)), assessment: sec.assessment, which }));
     if (!Array.isArray(out.rubrics) || !out.rubrics.length) throw new Error("AI ตอบไม่ครบ ลองใหม่");
     sec.rubric ??= []; let n = 0;
-    out.rubrics.forEach((r) => { const k = Number(r.index); if (which.includes(k) && r.table) { sec.rubric[k] = stripQA(Array.isArray(r.table) ? r.table.join("\n") : r.table); n++; } });
+    out.rubrics.forEach((r) => { const k = Number(r.index); if (!which.includes(k)) return;
+      const its = (Array.isArray(r.items) ? r.items : []).map((x) => stripQA(String(x ?? "")).trim()).filter(Boolean);
+      if (its.length) { sec.rubric[k] = rubricFormBody({ rows: its, kind: /\(K\)/.test(rubName(sec, k)) ? "K" : /\(P\)/.test(rubName(sec, k)) ? "P" : "A" }); n++; }
+      else if (r.table) { sec.rubric[k] = stripQA(Array.isArray(r.table) ? r.table.join("\n") : r.table); n++; } });
     if (!n) throw new Error("AI ตอบไม่ตรงรายการ ลองใหม่"); await savePlan(); renderPlanEditor(); toast(`AI เขียนเกณฑ์ ${n} รายการแล้ว ตรวจแล้วกด "แนบต่อท้ายไฟล์ Word"`, "ok");
   }),
   "t4-trait-form": (b) => busy(b, async () => {
@@ -1150,7 +1153,7 @@ const actions = {
   "t4-rub-att": (b) => busy(b, async () => {
     collectPlan(); const sec = S.plan.sections, i = Number(b.dataset.i), body = String(sec.rubric?.[i] ?? "").trim();
     if (!body) throw new Error("ยังไม่มีเกณฑ์ในข้อนี้ กด AI เขียนเกณฑ์ก่อน"); const title = rubTitle(sec, i), ex = sec.attachments.find((a) => a.title === title);
-    const cp = isTraitItem(sec, i); if (ex) { ex.body = body; ex.images = ex.images ?? []; ex.compact = cp; } else sec.attachments.push({ title, body, compact: cp });
+    const cp = true; if (ex) { ex.body = body; ex.images = ex.images ?? []; ex.compact = cp; } else sec.attachments.push({ title, body, compact: cp });
     await savePlan(); renderPlanEditor(); toast("แนบเกณฑ์ต่อท้ายไฟล์ Word แล้ว (ดูที่ข้อ 13 และพรีวิว)", "ok");
   }),
   "t4-media-kit": (b) => busy(b, async () => {
