@@ -776,11 +776,27 @@ function syncMediaKit(sec) {
   const changed = JSON.stringify(next.map((x) => x.name)) !== JSON.stringify(old.map((x) => x.name)); sec.media_kit = next; return changed;
 }
 const MK_COL = [["#ffe3ec", "#e0457b"], ["#d9f5e6", "#1f9d63"], ["#dcecff", "#2f7fe0"], ["#e8defa", "#7b4fd0"], ["#fff0d1", "#e08a00"], ["#d6f5f2", "#0f9d95"]];
+const mkFullPrompt = (k) => {
+  let base = String(k.prompt ?? "").replace(/No (Thai|English)( or (Thai|English))? text( in the image)?\.?/gi, "").replace(/ไม่ต้องมีตัวอักษร[^\n.]*\.?/g, "").trim();
+  if (k.type === "ใบงาน" || k.type === "ใบความรู้") return base;
+  const topic = S.plan?.title ?? "";
+  return `${base}
+
+LAYOUT (important):
+- Portrait A4 page, plain white or very light background with generous empty margins (at least 15% on every side).
+- Place the illustrated object(s) in the CENTER of the page. Keep them MEDIUM sized: the whole picture should take only about 50-60% of the page width and about 40% of the page height. Do NOT enlarge the object to fill the A4 page.
+- Real-world proportions, clean flat vector style, bright colors suitable for primary school children, no background clutter.
+- Under the picture, centered, add a short Thai caption in clear large letters (spell Thai exactly as written, do not add other text):
+  Line 1: ${k.name}
+  Line 2: ประเภท: [write the equipment/media category in Thai, e.g. อุปกรณ์กีฬา, อุปกรณ์ฝึกทักษะ, อุปกรณ์สร้างแรงจูงใจ]
+  Line 3: สื่อประกอบการสอนเรื่อง ${topic}`;
+};
 function mediaKitPanel(sec) {
   const kit = sec.media_kit ?? []; if (!kit.length) return "";
   return `<div class="tablewrap" style="margin-top:8px"><table><tr><th>#</th><th>ชื่อสื่อ</th><th>ชนิด</th><th>สถานะ</th></tr>${kit.map((k, i) => `<tr style="background:${MK_COL[i % MK_COL.length][0]}"><td><b style="color:${MK_COL[i % MK_COL.length][1]}">${i + 1}</b></td><td>${esc(k.name)}</td><td>${esc(k.type)}</td><td>${(k.images ?? []).length ? "มีรูปแล้ว" : "รอสร้างรูป/คัดลอกคำสั่ง"}</td></tr>`).join("")}</table></div><div class="card" style="padding:10px;background:var(--panel2);margin-top:8px"><b class="small">พร้อมสร้าง — คัดลอกคำสั่งไปวางใน ChatGPT / Gemini</b>${kit.map((k, i) => `<div style="margin-top:10px;padding:10px;border-radius:10px;background:${MK_COL[i % MK_COL.length][0]};border:2px solid ${MK_COL[i % MK_COL.length][1]};border-left:10px solid ${MK_COL[i % MK_COL.length][1]}"><b style="background:${MK_COL[i % MK_COL.length][1]};color:#fff;border-radius:999px;padding:2px 10px">${i + 1}</b> <b>${esc(k.name)}</b> <span class="pill ok">${esc(k.type)}</span>
-    <label>คำสั่งสร้างสื่อ<textarea id="mkP${i}" rows="4" readonly>${esc(k.prompt)}</textarea></label>
+    <label>คำสั่งสร้างสื่อ<textarea id="mkP${i}" rows="9" readonly>${esc(mkFullPrompt(k))}</textarea></label>
     <div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="mkP${i}">📋 คัดลอกคำสั่ง</button></div>
+    <div class="row"><button type="button" class="btn small accent" data-act="open-chatgpt" data-t="mkP${i}" style="font-size:15px;padding:10px 14px">💬 คัดลอก + เปิด ChatGPT</button></div>
     <label class="small">ได้รูปจาก ChatGPT/Gemini แล้ว? แนบรูปที่นี่ จะต่อท้ายไฟล์ Word เป็นหน้าสุดท้าย<input type="file" accept="image/*" multiple data-mkimg="${i}"></label>${k.content ? `<label>เนื้อหาพร้อมใช้<textarea id="mkC${i}" rows="5" readonly>${esc(k.content)}</textarea></label><div class="row"><button type="button" class="btn small" data-act="copy-text" data-t="mkC${i}">📋 คัดลอกเนื้อหา</button><button type="button" class="btn small" data-act="t4-media-att" data-i="${i}">＋ ใส่เป็นเอกสารแนบท้ายแผน</button></div>` : ""}</div>`).join("")}</div>`;
 }
 async function renderPlanEditor() {
