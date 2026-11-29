@@ -746,6 +746,7 @@ const rubTable = (body) => {
   return bl.map((b) => b.t === "tbl" ? `<div class="tablewrap"><table><tr>${b.head.map((h) => `<th${ce}>${esc(h)}</th>`).join("")}</tr>${b.rows.map((r) => `<tr>${r.map((c) => `<td${ce}>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>` : `<div class="small" data-rt="1"${ce}>${esc(b.text)}</div>`).join("") || '<div class="muted small">(ยังไม่มีตาราง — กดปุ่มสร้างด้านล่าง)</div>';
 };
 const rubFromDom = (el) => [...el.children].map((n) => n.matches(".tablewrap") ? [...n.querySelectorAll("tr")].map((tr) => [...tr.children].map((c) => c.textContent.replace(/\|/g, "/").trim()).join(" | ")).join("\n") : n.textContent.trim()).filter(Boolean).join("\n");
+const hideBtn = (sec, n) => sec.hide?.[n] ? ` <span class="pill warn">ไม่ใส่ใน Word</span> <button type="button" class="btn small" data-act="t4-hide" data-n="${n}">👁 เอากลับมา</button>` : ` <button type="button" class="btn small ghost" data-act="t4-hide" data-n="${n}">🚫 ไม่ใส่ใน Word</button>`;
 const isTraitItem = (sec, i) => /คุณลักษณะ/.test(rubName(sec, i));
 function rubricSection(sec, i) {
   sec.rubric ??= []; sec.rubric[i] ??= ""; const att = (sec.attachments ?? []).some((a) => a.title === rubTitle(sec, i)), as = sec.assessment?.[i] ?? {}, tr = isTraitItem(sec, i);
@@ -808,15 +809,15 @@ async function renderPlanEditor() {
       <div class="autotext">${esc(sel.map((i) => `${i.code} ${i.description}`).join("\n"))}</div>
       <button class="btn small" data-act="t4-ind">เลือกตัวชี้วัดของแผนนี้ (จากหน่วย)</button></div></details>
     <details class="sec"><summary>2. ${SECTIONS[1].title}</summary><div class="body">${ta("objectives.K", "ด้านความรู้ ความเข้าใจ (K)", 2)}${ta("objectives.P", "ด้านทักษะกระบวนการ (P)", 2)}${ta("objectives.A", "ด้านคุณลักษณะ (A)", 2)}${ta("objectives.S", "ด้านเศรษฐกิจพอเพียง (S) — สิ่งที่นักเรียนแสดงออกตามหลัก 3 ห่วง 2 เงื่อนไข", 2)}</div></details>
-    <details class="sec"><summary>3. ${SECTIONS[2].title}</summary><div class="body">${ta("content", "สาระการเรียนรู้ (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
-    <details class="sec"><summary>4. ${SECTIONS[3].title}</summary><div class="body">${ta("key_idea", "สาระสำคัญ", 4)}</div></details>
-    <details class="sec"><summary>5. ${SECTIONS[4].title}</summary><div class="body">${chk("traits", TRAITS)}</div></details>
-    <details class="sec"><summary>6. ${SECTIONS[5].title}</summary><div class="body">${ta("competencies.local", "สมรรถนะภูเก็ต (หนึ่งบรรทัดต่อหนึ่งข้อ)", 4)}${ta("competencies.key", "สมรรถนะสำคัญของผู้เรียน (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
-    <details class="sec"><summary>7. ${SECTIONS[6].title}</summary><div class="body">${SUFFICIENCY.map(([k, l]) => ta("sufficiency." + k, l, 2)).join("")}</div></details>
-    <details class="sec"><summary>8. ${SECTIONS[7].title}</summary><div class="body"><b>3Rs</b>${chk("focus.r3", R3)}<b>8Cs</b>${chk("focus.c8", C8)}</div></details>
-    <details class="sec"><summary>9. ${SECTIONS[8].title}</summary><div class="body">${PROCESS_STEPS.map((s, i) => ta("process." + i, s, 6)).join("")}</div></details>
-    <details class="sec"><summary>10. ${SECTIONS[9].title}</summary><div class="body">${ta("media", "สื่อการเรียนการสอน (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
-    <details class="sec"><summary>11. ${SECTIONS[10].title}</summary><div class="body">${ta("resources.inside", "แหล่งเรียนรู้ภายในโรงเรียน", 2)}${ta("resources.outside", "แหล่งเรียนรู้ภายนอกห้องเรียน", 2)}${ta("resources.local", "ภูมิปัญญาท้องถิ่น", 2)}</div></details>
+    <details class="sec"><summary>3. ${SECTIONS[2].title}${hideBtn(sec, 3)}</summary><div class="body">${ta("content", "สาระการเรียนรู้ (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
+    <details class="sec"><summary>4. ${SECTIONS[3].title}${hideBtn(sec, 4)}</summary><div class="body">${ta("key_idea", "สาระสำคัญ", 4)}</div></details>
+    <details class="sec"><summary>5. ${SECTIONS[4].title}${hideBtn(sec, 5)}</summary><div class="body">${chk("traits", TRAITS)}</div></details>
+    <details class="sec"><summary>6. ${SECTIONS[5].title}${hideBtn(sec, 6)}</summary><div class="body">${ta("competencies.local", "สมรรถนะภูเก็ต (หนึ่งบรรทัดต่อหนึ่งข้อ)", 4)}${ta("competencies.key", "สมรรถนะสำคัญของผู้เรียน (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
+    <details class="sec"><summary>7. ${SECTIONS[6].title}${hideBtn(sec, 7)}</summary><div class="body">${SUFFICIENCY.map(([k, l]) => ta("sufficiency." + k, l, 2)).join("")}</div></details>
+    <details class="sec"><summary>8. ${SECTIONS[7].title}${hideBtn(sec, 8)}</summary><div class="body"><b>3Rs</b>${chk("focus.r3", R3)}<b>8Cs</b>${chk("focus.c8", C8)}</div></details>
+    <details class="sec"><summary>9. ${SECTIONS[8].title}${hideBtn(sec, 9)}</summary><div class="body">${PROCESS_STEPS.map((s, i) => ta("process." + i, s, 6)).join("")}</div></details>
+    <details class="sec"><summary>10. ${SECTIONS[9].title}${hideBtn(sec, 10)}</summary><div class="body">${ta("media", "สื่อการเรียนการสอน (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
+    <details class="sec"><summary>11. ${SECTIONS[10].title}${hideBtn(sec, 11)}</summary><div class="body">${ta("resources.inside", "แหล่งเรียนรู้ภายในโรงเรียน", 2)}${ta("resources.outside", "แหล่งเรียนรู้ภายนอกห้องเรียน", 2)}${ta("resources.local", "ภูมิปัญญาท้องถิ่น", 2)}</div></details>
     <details class="sec"><summary>12. ${SECTIONS[11].title}</summary><div class="body"><div class="tablewrap"><table><tr><th>รายการประเมิน</th><th>วิธีการวัด</th><th>เครื่องมือวัด</th><th>เกณฑ์การประเมินผล</th><th></th></tr>
       ${sec.assessment.map((a, i) => `<tr><td><input data-p="assessment.${i}.item" value="${esc(a.item)}"></td><td><textarea data-p="assessment.${i}.method" rows="2">${esc(a.method)}</textarea></td><td><textarea data-p="assessment.${i}.tool" rows="2">${esc(a.tool)}</textarea></td><td><textarea data-p="assessment.${i}.criteria" rows="2">${esc(a.criteria)}</textarea></td><td><button class="btn small danger" data-act="t4-as-del" data-i="${i}">✕</button></td></tr>`).join("")}</table></div><button class="btn small" data-act="t4-as-add">+ เพิ่มรายการประเมิน</button></div></details>
     <details class="sec"><summary>13. เอกสารแนบ (ใบงาน / เกณฑ์รูบริก) <span class="muted small">— ต่อท้ายไฟล์ Word</span></summary><div class="body">
@@ -1144,6 +1145,10 @@ const actions = {
       else if (r.table) { sec.rubric[k] = stripQA(Array.isArray(r.table) ? r.table.join("\n") : r.table); n++; } });
     if (!n) throw new Error("AI ตอบไม่ตรงรายการ ลองใหม่"); await savePlan(); renderPlanEditor(); toast(`AI เขียนเกณฑ์ ${n} รายการแล้ว ตรวจแล้วกด "แนบต่อท้ายไฟล์ Word"`, "ok");
   }),
+  "t4-hide": async (b) => {
+    collectPlan(); const sec = S.plan.sections, n = Number(b.dataset.n); sec.hide = { ...(sec.hide ?? {}), [n]: !sec.hide?.[n] };
+    await savePlan(); renderPlanEditor(); toast(sec.hide[n] ? `ซ่อนข้อ ${n} จากไฟล์ Word แล้ว ข้อถัดไปเลื่อนเลขขึ้นมา (ข้อมูลยังอยู่ครบ)` : `ใส่ข้อ ${n} กลับในไฟล์ Word แล้ว`, "ok");
+  },
   "t4-trait-form": (b) => busy(b, async () => {
     collectPlan(); const sec = S.plan.sections, i = (sec.assessment ?? []).findIndex((_, k) => isTraitItem(sec, k));
     if (i < 0) throw new Error("ไม่พบรายการคุณลักษณะในตารางข้อ 12"); const body = traitFormBody(sec.traits);

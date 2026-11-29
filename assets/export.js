@@ -11,6 +11,8 @@ const SZ_S = 32; // 16 pt
 async function getDocx() {
   return globalThis.__docx ?? (await import(DOCX_CDN));
 }
+export const HIDEABLE = [3, 4, 5, 6, 7, 8, 9, 10, 11];
+export const hiddenSecs = (sec) => new Set(HIDEABLE.filter((n) => sec?.hide?.[n]));
 const lines = (s) => String(s ?? "").split(/\r?\n/).map((x) => x.replace(/\s+$/, "")).filter((x) => x.trim() !== "");
 const stripNum = (s) => s.replace(/^\s*(\d+[.)]|[-•])\s*/, "");
 
@@ -26,7 +28,8 @@ export async function buildDoc(ctx, plans) {
     indent: o.indent, spacing: { line: o.line ?? 250, lineRule: o.rule ?? LineRuleType.AUTO, before: o.before ?? 0, after: o.after ?? 0 },
     heading: o.heading, keepNext: o.keepNext, pageBreakBefore: o.pageBreakBefore,
   });
-  const head = (n, title, o = {}) => para(`${n}. ${title}`, { bold: true, before: 80, keepNext: true, ...o });
+  let dn = (n) => n;
+  const head = (n, title, o = {}) => { const h = para(`${dn(n)}. ${title}`, { bold: true, before: 80, keepNext: true, ...o }); h._secN = n; return h; };
   const sub = (text) => para(text, { bold: true, indent: { left: cm(1.27) }, keepNext: true });
   const body = (text, o = {}) => para(text, { align: AlignmentType.THAI_DISTRIBUTE, indent: { firstLine: cm(1.27), left: o.left ?? 0 }, ...o });
   const bullets = (txt, prefix) => lines(txt).map((l, i) => body(prefix === "num" ? `${i + 1}. ${stripNum(l)}` : prefix === "dash" ? `- ${stripNum(l)}` : l, { left: cm(0.6) }));
@@ -41,7 +44,9 @@ export async function buildDoc(ctx, plans) {
 
   const blocks = (plan, idx) => {
     const sec = plan.sections ?? {};
-    const out = [];
+    const out = [], starts = {}, hid = hiddenSecs(plan.sections);
+    dn = (n) => n - [...hid].filter((h) => h < n).length;
+    const _push = out.push.bind(out); out.push = (...it) => { it.forEach((x) => { if (x && x._secN) starts[x._secN] = out.length; _push(x); }); return out.length; };
     const c = ctx.course, u = ctx.unit;
     const codes = plan.indicator_codes ?? [];
     const inds = ctx.indicators.filter((i) => codes.includes(i.code));
@@ -114,7 +119,7 @@ export async function buildDoc(ctx, plans) {
 
     // 11
     out.push(head(11, SECTIONS[10].title));
-    [["11.1 แหล่งเรียนรู้ภายในโรงเรียน", "inside"], ["11.2 แหล่งเรียนรู้ภายนอกห้องเรียน", "outside"], ["11.3 ภูมิปัญญาท้องถิ่น", "local"]].forEach(([t, k]) => {
+    [[`${dn(11)}.1 แหล่งเรียนรู้ภายในโรงเรียน`, "inside"], [`${dn(11)}.2 แหล่งเรียนรู้ภายนอกห้องเรียน`, "outside"], [`${dn(11)}.3 ภูมิปัญญาท้องถิ่น`, "local"]].forEach(([t, k]) => {
       out.push(para(t, { indent: { left: cm(1.2) }, keepNext: true }));
       const ls = lines(sec.resources?.[k]);
       (ls.length ? ls : ["-"]).forEach((l, i) => out.push(para(ls.length > 1 ? `${i + 1}) ${stripNum(l)}` : stripNum(l), { indent: { left: cm(1.8) } })));
@@ -141,7 +146,7 @@ export async function buildDoc(ctx, plans) {
       out.push(para("........../............../..........", { indent: { left: cm(9.2) } }));
     };
     out.push(head(13, "บันทึกหลังการสอน", { pageBreakBefore: true }));
-    out.push(para("13.1 ผลการเรียนรู้", { bold: true, indent: { left: cm(0.6) } }));
+    out.push(para(`${dn(13)}.1 ผลการเรียนรู้`, { bold: true, indent: { left: cm(0.6) } }));
     out.push(para(`1) นักเรียนที่ผ่านตัวชี้วัด  มีจำนวน ${dots} คน  คิดเป็นร้อยละ ${dots}`, { indent: { left: cm(1.2) } }));
     out.push(para(`2) นักเรียนที่ไม่ผ่านตัวชี้วัด มีจำนวน ${dots} คน  คิดเป็นร้อยละ ${dots}`, { indent: { left: cm(1.2) } }));
     out.push(para(`1. ${dots}${dots}${dots} สาเหตุ ${dots}${dots}${dots}`, { indent: { left: cm(1.8) } }));
@@ -151,10 +156,10 @@ export async function buildDoc(ctx, plans) {
     out.push(dl("4) นักเรียนได้รับความรู้ (K)", 1.2));
     out.push(dl("5) นักเรียนเกิดทักษะกระบวนการ (P)", 1.2));
     out.push(dl("6) นักเรียนมีคุณธรรม จริยธรรม ค่านิยม (A)", 1.2));
-    out.push(para("13.2 ทักษะในศตวรรษที่ 21 ที่เน้นในแผนการจัดการเรียนรู้", { bold: true, indent: { left: cm(0.6) }, before: 80 }));
+    out.push(para(`${dn(13)}.2 ทักษะในศตวรรษที่ 21 ที่เน้นในแผนการจัดการเรียนรู้`, { bold: true, indent: { left: cm(0.6) }, before: 80 }));
     [...R3, ...C8].forEach((t) => out.push(dl(t, 1.2)));
-    out.push(para("13.3 ปัญหา/อุปสรรค (ถ้ามี)", { bold: true, indent: { left: cm(0.6) }, before: 80 })); out.push(dl()); out.push(dl());
-    out.push(para("13.4 แนวทางแก้ไข (ถ้ามี)", { bold: true, indent: { left: cm(0.6) }, before: 80 })); out.push(dl()); out.push(dl());
+    out.push(para(`${dn(13)}.3 ปัญหา/อุปสรรค (ถ้ามี)`, { bold: true, indent: { left: cm(0.6) }, before: 80 })); out.push(dl()); out.push(dl());
+    out.push(para(`${dn(13)}.4 แนวทางแก้ไข (ถ้ามี)`, { bold: true, indent: { left: cm(0.6) }, before: 80 })); out.push(dl()); out.push(dl());
     sign("ครูผู้สอน", ctx.teacher);
     out.push(head(14, "ความเห็นผู้บริหาร/ผู้ที่ได้รับมอบหมาย", { before: 240 }));
     const sch = ctx.school ?? "";
@@ -162,6 +167,7 @@ export async function buildDoc(ctx, plans) {
     sign("", ctx.deputy, `รองผู้อำนวยการ${sch}`);
     out.push(para("ความเห็นของผู้อำนวยการโรงเรียน", { bold: true, indent: { left: cm(0.6) }, before: 160 })); out.push(dl()); out.push(dl());
     sign("", ctx.director, `ผู้อำนวยการ${sch}`);
+    [...hid].sort((a, b) => b - a).forEach((n) => { if (starts[n] != null && starts[n + 1] != null) out.splice(starts[n], starts[n + 1] - starts[n]); });
     // attachments (worksheets / rubric)
     attachmentSheets(sec.attachments).forEach((a, ai) => {
       const zs = a.compact ? (String(a.body ?? "").split("\n").length > 20 ? 21 : 24) : undefined;

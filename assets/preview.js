@@ -1,4 +1,5 @@
 // Paper-style preview of one lesson plan, laid out like the school's original template (12 sections).
+import { hiddenSecs } from "./export.js";
 import { lineKind, parseAttachment, attachmentSheets, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -12,10 +13,12 @@ export function planPreviewHtml(ctx, plan) {
   const inds = ctx.indicators.filter((i) => codes.includes(i.code));
   const stdCodes = [...new Set(inds.map((i) => i.standard_code))];
   const stdOf = (sc) => ctx.standards.find((s) => s.standard_code === sc);
-  const H = (n, t) => `<h4>${n}. ${esc(t)}</h4>`;
+  let dn = (n) => n;
+  const H = (n, t) => `<!--S${n}--><h4>${dn(n)}. ${esc(t)}</h4>`;
   const P = (t, cls = "") => `<p class="${cls}">${nl(t)}</p>`;
   const L = (txt, fmt) => lines(txt).map((l, i) => P(fmt ? fmt(l, i) : l, "ind2")).join("");
-  const out = [];
+  const out = [], hid = hiddenSecs(plan.sections);
+  dn = (n) => n - [...hid].filter((h) => h < n).length;
   out.push(`<h3 class="c"><u>แผนการจัดการเรียนรู้</u></h3>`);
   const row3 = (l, m, r, w) => `<div class="hd3"><span style="width:${w}">${esc(l)}</span><span class="mid">${esc(m)}</span><span class="r">${esc(r)}</span></div>`;
   out.push(row3(`รายวิชา${ctx.subject}`, `รหัสวิชา ${c.course_code ?? ""}`, `ชั้นประถมศึกษาปีที่ ${c.grade}`, "40%"));
@@ -59,7 +62,7 @@ export function planPreviewHtml(ctx, plan) {
   out.push(H(10, SECTIONS[9].title)); out.push(L(sec.media, (l, i) => `${i + 1}. ${stripNum(l)}`) || `<p class="ph ind1">(ว่าง)</p>`);
 
   out.push(H(11, SECTIONS[10].title));
-  [["11.1 แหล่งเรียนรู้ภายในโรงเรียน", "inside"], ["11.2 แหล่งเรียนรู้ภายนอกห้องเรียน", "outside"], ["11.3 ภูมิปัญญาท้องถิ่น", "local"]].forEach(([t, k]) => {
+  [[`${dn(11)}.1 แหล่งเรียนรู้ภายในโรงเรียน`, "inside"], [`${dn(11)}.2 แหล่งเรียนรู้ภายนอกห้องเรียน`, "outside"], [`${dn(11)}.3 ภูมิปัญญาท้องถิ่น`, "local"]].forEach(([t, k]) => {
     const ls = lines(sec.resources?.[k]); out.push(P(t, "ind1"));
     (ls.length ? ls : ["-"]).forEach((l, i) => out.push(P(ls.length > 1 ? `${i + 1}) ${stripNum(l)}` : stripNum(l), "ind2")));
   });
@@ -76,20 +79,21 @@ export function planPreviewHtml(ctx, plan) {
   const sign = (role, name, extra) => `<div class="sg"><p>ลงชื่อ .........................................${role ? ` (${esc(role)})` : ""}</p><p>(${esc(name || "........................................")})</p>${extra ? `<p>${esc(extra)}</p>` : ""}<p>........../............../..........</p></div>`;
   out.push(`<div class="pgbreak"></div>`);
   out.push(H(13, "บันทึกหลังการสอน"));
-  out.push(`<p class="b ind0">13.1 ผลการเรียนรู้</p>`);
+  out.push(`<p class="b ind0">${dn(13)}.1 ผลการเรียนรู้</p>`);
   out.push(P(`1) นักเรียนที่ผ่านตัวชี้วัด  มีจำนวน ${dots} คน  คิดเป็นร้อยละ ${dots}`, "ind1"));
   out.push(P(`2) นักเรียนที่ไม่ผ่านตัวชี้วัด มีจำนวน ${dots} คน  คิดเป็นร้อยละ ${dots}`, "ind1"));
   out.push(P(`1. ${dots}${dots} สาเหตุ ${dots}${dots}`, "ind2")); out.push(P(`2. ${dots}${dots} สาเหตุ ${dots}${dots}`, "ind2"));
   out.push(dl("แนวทางแก้ปัญหา")); out.push(dl("3) นักเรียนที่มีความสามารถพิเศษได้แก่")); out.push(dl("แนวทางการพัฒนา / ส่งเสริม"));
   out.push(dl("4) นักเรียนได้รับความรู้ (K)")); out.push(dl("5) นักเรียนเกิดทักษะกระบวนการ (P)")); out.push(dl("6) นักเรียนมีคุณธรรม จริยธรรม ค่านิยม (A)"));
-  out.push(`<p class="b ind0">13.2 ทักษะในศตวรรษที่ 21 ที่เน้นในแผนการจัดการเรียนรู้</p>`);
+  out.push(`<p class="b ind0">${dn(13)}.2 ทักษะในศตวรรษที่ 21 ที่เน้นในแผนการจัดการเรียนรู้</p>`);
   [...R3, ...C8].forEach((t) => out.push(dl(t)));
-  out.push(`<p class="b ind0">13.3 ปัญหา/อุปสรรค (ถ้ามี)</p>`, dl(), dl(), `<p class="b ind0">13.4 แนวทางแก้ไข (ถ้ามี)</p>`, dl(), dl());
+  out.push(`<p class="b ind0">${dn(13)}.3 ปัญหา/อุปสรรค (ถ้ามี)</p>`, dl(), dl(), `<p class="b ind0">${dn(13)}.4 แนวทางแก้ไข (ถ้ามี)</p>`, dl(), dl());
   out.push(sign("ครูผู้สอน", ctx.teacher));
   out.push(H(14, "ความเห็นผู้บริหาร/ผู้ที่ได้รับมอบหมาย"));
   out.push(`<p class="b ind0">ความเห็นของรองผู้อำนวยการโรงเรียน</p>`, dl(), dl(), sign("", ctx.deputy, `รองผู้อำนวยการ${ctx.school ?? ""}`));
   out.push(`<p class="b ind0">ความเห็นของผู้อำนวยการโรงเรียน</p>`, dl(), dl(), sign("", ctx.director, `ผู้อำนวยการ${ctx.school ?? ""}`));
 
+  [...hid].sort((a, b) => b - a).forEach((n) => { const a = out.findIndex((x) => String(x).startsWith(`<!--S${n}-->`)), b = out.findIndex((x) => String(x).startsWith(`<!--S${n + 1}-->`)); if (a >= 0 && b > a) out.splice(a, b - a); });
   attachmentSheets(sec.attachments).forEach((a, i) => {
     out.push(`<hr>${(a.images ?? []).length ? "" : parseAttachment(a.body).map((b) => b.t === "tbl" ? `<table class="pt"><tr>${b.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${b.rows.map((r) => `<tr>${r.map((c, k) => `<td${k === 0 && b.head.length === 3 ? ' class="c"' : ""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>` : b.t === "dots" ? `<div class="dots"></div>` : P(b.text, "ind0")).join("")}${(a.images ?? []).map((m) => `<img src="${m.data}" alt="" style="width:100%;display:block;margin:8px 0">`).join("")}`);
   });
