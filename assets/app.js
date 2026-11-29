@@ -32,7 +32,11 @@ function toast(msg, kind = "") {
 const must = (r) => { if (r.error) throw new Error(r.error.message); return r.data; };
 const busy = async (btn, fn) => {
   const old = btn?.innerHTML; if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span>กำลังทำงาน...'; }
-  try { return await fn(); } catch (e) { console.error(e); toast(e.message || String(e), "err"); }
+  const row = btn?.closest?.(".row") ?? btn?.parentElement; row?.parentElement?.querySelectorAll?.(":scope > .errline").forEach((x) => x.remove());
+  try { return await fn(); } catch (e) {
+    console.error(e); toast(e.message || String(e), "err");
+    if (row) { const d = document.createElement("div"); d.className = "errline"; d.style.cssText = "color:#c0392b;font-weight:700;margin:4px 0"; d.textContent = "⚠ " + (e.message || e); row.after(d); }
+  }
   finally { if (btn) { btn.disabled = false; btn.innerHTML = old; } }
 };
 function openModal(html) { $("#modalBody").innerHTML = html; $("#modal").showModal(); }
@@ -1515,7 +1519,7 @@ const actions = {
   "t4-ws": (b) => busy(b, async () => {
     collectPlan(); const all = await courseIndicators(), c = S.course, p = S.plan;
     const count = Math.max(3, Math.min(12, num($("#wsN")?.value) || 7)), theme = $("#wsTheme")?.value || "blue";
-    toast("AI กำลังออกแบบใบงาน...");
+    toast("AI กำลังออกแบบใบงาน... (รอสักครู่ ประมาณ 10-30 วินาที)");
     const ws = await callAI(promptWorksheet({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: p, indicators: all.filter((i) => p.indicator_codes.includes(i.code)), count, extra: $("#wsExtra")?.value }));
     if (!Array.isArray(ws.questions) || !ws.questions.length) throw new Error("AI ไม่ได้ส่งข้อคำถามมา ลองใหม่อีกครั้ง");
     (p.sections.attachments ??= []).push({ title: String(ws.title || "ใบงาน " + p.title), body: wsToText(ws), ws, theme, sub: `${subjName(c.subject_id)} ป.${c.grade} · หน่วยที่ ${S.unit.seq} ${S.unit.name}`, images: [] });
