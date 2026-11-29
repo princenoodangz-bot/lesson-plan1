@@ -1536,7 +1536,7 @@ const actions = {
   }),
   "open-chatgpt": async (b) => {
     const t = document.getElementById(b.dataset.t); if (!t) return; const txt = t.value;
-    window.open(b.dataset.u || "https://chatgpt.com/" + (txt.length < 1500 ? "?q=" + encodeURIComponent(txt) : ""), "_blank");
+    const enc = encodeURIComponent(txt); window.open(b.dataset.u || "https://chatgpt.com/" + (enc.length < 9000 ? "?q=" + enc : ""), "_blank");
     try { await navigator.clipboard.writeText(txt); } catch { t.select(); document.execCommand?.("copy"); }
     toast("คัดลอกคำสั่งแล้ว ถ้าช่องพิมพ์ว่างให้กดวาง", "ok");
   },
