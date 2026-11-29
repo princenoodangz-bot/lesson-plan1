@@ -728,6 +728,17 @@ function wsToText(ws) {
 }
 const wsKey = (ws) => (ws.questions ?? []).map((q, i) => `${i + 1}. ${q.answer ?? "-"}`).join("\n");
 const wsThemeName = (a) => ({ blue: "ฟ้า", pink: "ชมพู", green: "เขียว", orange: "ส้ม", purple: "ม่วง" })[a.theme] ?? "ฟ้า";
+const aiBtns = (t) => `<div class="row"><button type="button" class="btn small accent" data-act="open-chatgpt" data-t="${t}" style="font-size:15px;padding:10px 14px">💬 คัดลอก + เปิด ChatGPT</button><button type="button" class="btn small accent" data-act="open-chatgpt" data-u="https://gemini.google.com/app" data-t="${t}" style="font-size:15px;padding:10px 14px">✨ คัดลอก + เปิด Gemini</button><button type="button" class="btn small" data-act="open-chatgpt" data-u="https://copilot.microsoft.com/" data-t="${t}" style="font-size:15px;padding:10px 14px">🪟 คัดลอก + เปิด Copilot</button></div>`;
+function quickPanel(a, i) {
+  if (/แบบประเมิน|เฉลย|เกณฑ์/.test(a.title ?? "") || !String(a.body ?? "").trim()) return "";
+  const pr = `Create ONE beautiful, colourful, child-friendly printable worksheet page (A4 portrait, fills the page with 1.5 cm margins) for Thai primary school grade ${S.course?.grade ?? ""}. Clean white background, rounded boxes, simple cute cartoon illustrations related to the topic, decorative border.
+CRITICAL: all text is Thai. Copy every Thai word below EXACTLY, letter by letter, with correct spelling, tone marks and vowels. Do not translate, shorten, rewrite or invent other text. Use large, clear, rounded Thai font.
+Layout: title banner at top; line "ชื่อ-นามสกุล ........ ชั้น ........ เลขที่ ........"; then the content below with space to write answers (dotted lines); small centered footer: ${a.title} · เรื่อง ${S.plan?.title ?? ""}
+TITLE: ${a.title}
+CONTENT:
+${a.body}`;
+  return `<div class="card" style="padding:10px;background:var(--panel2)"><b class="small">คำสั่งสร้างรูปใบงานนี้ (ส่งไป AI ได้ทันที)</b><textarea id="attP${i}" rows="4" readonly>${esc(pr)}</textarea><div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="attP${i}">📋 คัดลอกคำสั่ง</button></div>${aiBtns("attP" + i)}</div>`;
+}
 function wsPanel(a, i) {
   const prompt = promptWorksheetImage(a.ws, { theme: wsThemeName(a), grade: S.course?.grade ?? "", sub: a.sub ?? "" });
   return `<div class="card" style="padding:10px;background:var(--panel2)"><b class="small">พร้อมใช้งาน</b>
@@ -847,7 +858,7 @@ async function renderPlanEditor() {
       ${sec.assessment.map((a, i) => `<tr><td><input data-p="assessment.${i}.item" value="${esc(a.item)}"></td><td><textarea data-p="assessment.${i}.method" rows="2">${esc(a.method)}</textarea></td><td><textarea data-p="assessment.${i}.tool" rows="2">${esc(a.tool)}</textarea></td><td><textarea data-p="assessment.${i}.criteria" rows="2">${esc(a.criteria)}</textarea></td><td><button class="btn small danger" data-act="t4-as-del" data-i="${i}">✕</button></td></tr>`).join("")}</table></div><button class="btn small" data-act="t4-as-add">+ เพิ่มรายการประเมิน</button></div></details>
     <details class="sec"><summary>13. เอกสารแนบ (ใบงาน / เกณฑ์รูบริก) <span class="muted small">— ต่อท้ายไฟล์ Word</span></summary><div class="body">
       ${(sec.attachments ?? []).map((a, i) => `<div class="card" style="padding:10px"><label>ชื่อเอกสาร<input data-p="attachments.${i}.title" value="${esc(a.title)}"></label><label>เนื้อหา<textarea data-p="attachments.${i}.body" rows="8">${esc(a.body)}</textarea></label>
-        ${a.ws ? wsPanel(a, i) : `<button type="button" class="btn small accent" data-act="t4-ws-prep" data-i="${i}">📋 เตรียมคำสั่งสร้างรูป + เฉลย จากใบงานนี้</button>`}
+        ${a.ws ? wsPanel(a, i) : quickPanel(a, i) + `<button type="button" class="btn small accent" data-act="t4-ws-prep" data-i="${i}">📋 เตรียมคำสั่งสร้างรูป + เฉลย จากใบงานนี้</button>`}
         <div class="small muted" style="margin-top:6px">🖼 รูปใบงาน/รูปประกอบ (เช่น รูปที่ ChatGPT สร้าง) — เมื่อแนบรูปแล้ว จะแสดงเฉพาะรูปเต็มความกว้างหน้ากระดาษ ไม่แสดงข้อความเนื้อหาของเอกสารนี้</div>
         <div class="row">${(a.images ?? []).map((m, k) => `<div style="position:relative"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t4-att-imgdel" data-i="${i}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button></div>`).join("")}</div>
         <input type="file" accept="image/*" multiple data-attimg="${i}">
