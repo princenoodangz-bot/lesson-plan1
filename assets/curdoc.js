@@ -4,7 +4,7 @@ const FONT = "TH SarabunIT๙";
 const cm = (v) => Math.round(v * 567);
 const getDocx = async () => globalThis.__docx ?? (await import(DOCX_CDN));
 
-async function kit(th) {
+export async function kit(th) {
   const D = await getDocx();
   const { Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, TableLayoutType, LineRuleType, VerticalAlign } = D;
   const run = (t, o = {}) => new TextRun({ text: th(t), font: FONT, size: o.size ?? 32, bold: o.bold, italics: o.italics });
@@ -18,7 +18,7 @@ async function kit(th) {
   });
   return { D, p, table, AlignmentType, cell, Table, TableRow, WidthType, TableLayoutType, cm };
 }
-const page = (landscape) => ({ page: { size: { orientation: landscape ? "landscape" : "portrait", width: 11906, height: 16838 }, margin: { top: cm(2), bottom: cm(1.8), left: cm(2.2), right: cm(2) } } });
+export const page = (landscape) => ({ page: { size: { orientation: landscape ? "landscape" : "portrait", width: 11906, height: 16838 }, margin: { top: cm(2), bottom: cm(1.8), left: cm(2.2), right: cm(2) } } });
 export const sortCode = (a, b) => a.code.localeCompare(b.code, "th", { numeric: true });
 
 // หลักสูตรสถานศึกษา (รายวิชา/ชั้น): ข้อมูลทั่วไป เวลาเรียน คำอธิบายรายวิชา มาตรฐาน ตัวชี้วัด

@@ -849,7 +849,8 @@ const T9 = { subject: 5, curriculum: "2551r60", grade: 5 };
 function render9() {
   const el = $("#t9");
   const cl = S.courses.map((c) => `<div class="item"><div><div class="t">${esc(c.course_code ?? "")} ${esc(c.course_name)}</div><div class="muted small">${esc(subjName(c.subject_id))} · ป.${c.grade} · ${esc(c.curriculum_id)} · ${c.total_hours} ชม.${csOfCourse(c)?.content?.doc?.course_description ? " · มีเนื้อหาหลักสูตรแล้ว" : ""}</div></div>
-    <div class="row"><button class="btn small primary" data-act="t9-cur" data-id="${c.id}">หลักสูตรสถานศึกษา (Word)</button><button class="btn small accent" data-act="t9-sch" data-id="${c.id}">กำหนดการสอน (Word)</button><button class="btn small accent" data-act="t9-hour" data-id="${c.id}">กำหนดการสอนรายชั่วโมง (Word)</button><button class="btn small" data-act="t9-aidoc" data-id="${c.id}">AI ร่างเนื้อหาหลักสูตร</button></div></div>`).join("") || '<div class="muted">ยังไม่มีรายวิชา ใช้ฟอร์มด้านบนสร้างได้เลย</div>';
+    <div class="row"><button class="btn small primary" data-act="t9-cur" data-id="${c.id}">หลักสูตรสถานศึกษา (Word)</button><button class="btn small accent" data-act="t9-sch" data-id="${c.id}">กำหนดการสอน (Word)</button><button class="btn small accent" data-act="t9-hour" data-id="${c.id}">กำหนดการสอนรายชั่วโมง (Word)</button><button class="btn small" data-act="t9-aidoc" data-id="${c.id}">AI ร่างเนื้อหาหลักสูตร</button></div>
+    <div class="muted small" style="margin-top:6px">ดาวน์โหลดแยกส่วน (Word ตาราง):</div><div class="row"><button class="btn small" data-act="t9-sch" data-id="${c.id}">📋 โครงสร้างรายวิชา</button><button class="btn small" data-act="t9-units" data-id="${c.id}">📋 หน่วยการเรียนรู้</button><button class="btn small" data-act="t9-planlist" data-id="${c.id}">📋 รายการแผนการสอน</button><button class="btn small" data-act="t9-schstruct" data-id="${c.id}">📋 โครงสร้างหลักสูตรสถานศึกษา</button></div></div>`).join("") || '<div class="muted">ยังไม่มีรายวิชา ใช้ฟอร์มด้านบนสร้างได้เลย</div>';
   el.innerHTML = `<div class="card accent"><h2>2 · หลักสูตรสถานศึกษา และกำหนดการสอน <span class="muted small">— สร้างตั้งแต่ต้นด้วย AI แล้วโหลดเป็น Word</span></h2>
     <p class="muted small">กดครั้งเดียว ระบบดึงตัวชี้วัดจริงจากฐานข้อมูล → AI ร่างเนื้อหาหลักสูตร → AI ร่างหน่วยการเรียนรู้ ชั่วโมง คะแนน → สร้างหน่วย แก้ไขต่อได้ที่แถบ 0 กับแถบ 3–4</p>
     <div class="grid">
@@ -1715,6 +1716,18 @@ Object.assign(actions, {
 Object.assign(actions, {
   "t9-cur": (b) => busy(b, async () => { const cx = await t9Ctx(b.dataset.id); if (!cx.doc?.course_description) await t9Draft(cx); await t9Save(await (await import("./curdoc.js")).buildCurriculumDoc(cx), `หลักสูตร_${cx.courseCode || cx.courseName}`); render9(); }),
   "t9-sch": (b) => busy(b, async () => { const cx = await t9Ctx(b.dataset.id); await t9Save(await (await import("./curdoc.js")).buildScheduleDoc(cx), `โครงสร้างกำหนดการสอน_${cx.courseCode || cx.courseName}`); }),
+  "t9-units": (b) => busy(b, async () => { const cx = await t9Ctx(b.dataset.id); await t9Save(await (await import("./partdoc.js")).buildUnitsDoc(cx), `หน่วยการเรียนรู้_${cx.courseCode || cx.courseName}`); }),
+  "t9-planlist": (b) => busy(b, async () => {
+    const cx = await t9Ctx(b.dataset.id), ids = cx.units.map((u) => u.id);
+    const plans = ids.length ? must(await sb.from("lesson_plans").select("id,unit_id,seq,title,hours,indicator_codes,status,planned_date").in("unit_id", ids)) : [];
+    if (!plans.length) throw new Error("รายวิชานี้ยังไม่มีแผนการสอน");
+    await t9Save(await (await import("./partdoc.js")).buildPlanListDoc(cx, plans), `รายการแผนการสอน_${cx.courseCode || cx.courseName}`);
+  }),
+  "t9-schstruct": (b) => busy(b, async () => {
+    const c = S.courses.find((x) => x.id === b.dataset.id), r = must(await sb.from("school_structures").select("data").eq("curriculum_id", c.curriculum_id).maybeSingle());
+    if (!r?.data?.time) throw new Error("ยังไม่ได้สร้างโครงสร้างหลักสูตรสถานศึกษาในแถบ 0 (กดบันทึกก่อน)");
+    await t9Save(await (await import("./partdoc.js")).buildSchoolStructDoc({ data: r.data, subjects: S.subjects, school: S.settings?.school_name ?? "", curriculumName: S.curricula.find((x) => x.id === c.curriculum_id)?.name ?? c.curriculum_id, thNum }), `โครงสร้างหลักสูตรสถานศึกษา_${c.curriculum_id}`);
+  }),
   "t9-hour": (b) => busy(b, async () => {
     const cx = await t9Ctx(b.dataset.id), cur = await import("./curdoc.js");
     const ids = cx.units.map((u) => u.id);
