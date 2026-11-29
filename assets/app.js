@@ -83,7 +83,7 @@ async function onSession(session) {
   S.user = session?.user ?? null;
   $("#auth").classList.toggle("hidden", !!S.user);
   $("#app").classList.toggle("hidden", !S.user);
-  if (S.user) { await loadAll(); drawQuota(); }
+  if (S.user) { await loadAll(); drawQuota(); loadWallet(); }
 }
 document.addEventListener("click", (e) => { if (e.target.closest?.("#quota")) go("t7"); });
 $("#authForm").addEventListener("submit", async (e) => {
@@ -285,6 +285,7 @@ async function callOpenAIImage(prompt, refB64) {
     body: JSON.stringify({ prompt, image_b64: refB64 || undefined, quality: "medium" }),
   });
   const out = await res.json().catch(() => ({}));
+  if (res.ok) { try { await saveWallet({ images: (S.wallet?.images ?? 0) + 1 }); } catch {} }
   if (!res.ok) throw new Error(/NO_KEY/.test(out.error ?? "") ? "ยังไม่ได้ตั้งคีย์ OPENAI_API_KEY ใน Supabase" : (out.error || "สร้างรูปด้วย ChatGPT ไม่สำเร็จ"));
   return out.image.data;
 }
@@ -767,7 +768,7 @@ ${wsKey(a.ws)}`;
     <div class="row"><button type="button" class="btn small accent" data-act="open-chatgpt" data-t="wsPr${i}" style="font-size:15px;padding:10px 14px">💬 คัดลอก + เปิด ChatGPT</button><button type="button" class="btn small accent" data-act="open-chatgpt" data-u="https://gemini.google.com/app" data-t="wsPr${i}" style="font-size:15px;padding:10px 14px">✨ คัดลอก + เปิด Gemini</button><button type="button" class="btn small" data-act="open-chatgpt" data-u="https://copilot.microsoft.com/" data-t="wsPr${i}" style="font-size:15px;padding:10px 14px">🪟 คัดลอก + เปิด Copilot</button></div>
     <div class="row"><button type="button" class="btn small" data-act="t4-ws-card" data-i="${i}">🎨 วาดรูปแบบการ์ดให้เลย</button>
       <button type="button" class="btn small" data-act="t4-ws-gem" data-i="${i}">🖼 สร้างรูปด้วย Gemini</button></div>
-    <div class="row"><button type="button" class="btn small accent" data-act="t4-ws-gpt" data-i="${i}" style="font-size:15px;padding:10px 14px">🖼 สร้างรูปด้วย ChatGPT (ใบงาน + เฉลย ตรงกัน)</button><button type="button" class="btn small" data-act="t4-gpt-ping">🔑 ทดสอบคีย์ ChatGPT</button></div>
+    <div class="row"><button type="button" class="btn small accent" data-act="t4-ws-gpt" data-i="${i}" style="font-size:15px;padding:10px 14px">🖼 สร้างรูปด้วย ChatGPT (ใบงาน + เฉลย ตรงกัน)</button><button type="button" class="btn small" data-act="t4-gpt-ping">🔑 ทดสอบคีย์ ChatGPT</button></div><div>${wLine()}</div>
     <label style="margin-top:8px">เฉลยใบงาน (สำหรับครู)<textarea id="wsKey${i}" rows="5" readonly>${esc(wsKey(a.ws))}</textarea></label>
     <div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="wsKey${i}">📋 คัดลอกเฉลย</button>
       <button type="button" class="btn small" data-act="t4-ws-key" data-i="${i}">＋ ใส่เฉลยเป็นเอกสารแนบท้ายแผน</button></div>
@@ -1148,6 +1149,32 @@ async function t8Files(list) {
 }
 const t8Chosen = () => (T8.plans ?? []).filter((p) => T8.sel.has(p.id));
 function t8Download(blob, name) { return import("./export.js").then((m) => m.saveBlob(blob, name)); }
+// ---------- ChatGPT (OpenAI) credit — estimate only (OpenAI does not expose balance to normal keys) ----------
+const WDEF = { topup_usd: 0, images: 0, per_image_usd: 0.063, thb_rate: 35, currency: "THB" };
+async function loadWallet() { try { const { data } = await sb.from("openai_wallet").select("*").maybeSingle(); S.wallet = { ...WDEF, ...(data ?? {}) }; } catch { S.wallet = { ...WDEF }; } return S.wallet; }
+async function saveWallet(patch) {
+  S.wallet = { ...(S.wallet ?? WDEF), ...patch };
+  const w = S.wallet; const { data: { user } } = await sb.auth.getUser();
+  must(await sb.from("openai_wallet").upsert({ owner_id: user.id, topup_usd: w.topup_usd, images: w.images, per_image_usd: w.per_image_usd, thb_rate: w.thb_rate, currency: w.currency, updated_at: new Date().toISOString() }));
+}
+const wMoney = (usd, w = S.wallet ?? WDEF) => w.currency === "THB" ? `฿${Math.round(usd * w.thb_rate).toLocaleString("th-TH")}` : `$${usd.toFixed(2)}`;
+const wStat = (w = S.wallet ?? WDEF) => { const used = w.images * w.per_image_usd, left = Math.max(0, w.topup_usd - used); return { used, left, imgsLeft: Math.floor(left / (w.per_image_usd || 1)) }; };
+const wLine = () => { const w = S.wallet; if (!w || !w.topup_usd) return ""; const t = wStat(w); return `<span class="muted small">เครดิต ChatGPT (ประมาณ): เหลือ ${wMoney(t.left)} ≈ ${t.imgsLeft} รูป</span>`; };
+function walletCard() {
+  const w = S.wallet ?? WDEF, t = wStat(w), pct = w.topup_usd ? Math.min(100, Math.round((t.used / w.topup_usd) * 100)) : 0;
+  return `<div class="card"><h3>💳 เครดิต ChatGPT (ประมาณการ)</h3>
+    <p class="muted small">OpenAI ไม่ให้เว็บดูยอดจริง ตัวเลขนี้นับจากจำนวนรูปที่สร้างผ่านเว็บนี้ ดูยอดจริงที่ platform.openai.com → Billing</p>
+    <div class="row"><label class="small">แสดงเป็น<select id="wCur"><option value="THB"${w.currency === "THB" ? " selected" : ""}>บาท (฿)</option><option value="USD"${w.currency === "USD" ? " selected" : ""}>ดอลลาร์ ($)</option></select></label>
+    <label class="small">อัตราแลก (บาท/ดอลลาร์)<input id="wRate" type="number" step="0.1" value="${w.thb_rate}" style="width:90px"></label>
+    <label class="small">ราคาต่อรูป (ดอลลาร์)<input id="wPer" type="number" step="0.001" value="${w.per_image_usd}" style="width:90px"></label>
+    <button class="btn small" data-act="w-save">บันทึก</button></div>
+    <div class="row" style="margin-top:8px"><label class="small">เติมเครดิต<input id="wAmt" type="number" placeholder="จำนวนเงิน" style="width:120px"></label>
+    <label class="small">สกุล<select id="wAmtCur"><option value="THB">บาท</option><option value="USD">ดอลลาร์</option></select></label>
+    <button class="btn small accent" data-act="w-topup">＋ เติมเครดิต</button></div>
+    <div style="margin:10px 0">${qBar(t.used, w.topup_usd || 1, 12)}</div>
+    <div class="small">เติมรวม <b>${wMoney(w.topup_usd)}</b> · ใช้ไปประมาณ <b>${wMoney(t.used)}</b> (${w.images} รูป · ${pct}%) · เหลือประมาณ <b>${wMoney(t.left)}</b> ≈ ${t.imgsLeft} รูป</div>
+    <div class="row" style="margin-top:8px"><button class="btn small danger" data-act="w-reset">รีเซ็ตตัวนับ</button></div></div>`;
+}
 function render7() {
   const st = S.settings ?? {};
   $("#t7").innerHTML = `
@@ -1173,6 +1200,7 @@ function render7() {
       <div class="row"><button class="btn small primary" data-act="k-check" data-id="${k.id}">ตรวจ</button><button class="btn small" data-act="k-up" data-id="${k.id}">↑</button><button class="btn small" data-act="k-down" data-id="${k.id}">↓</button><button class="btn small" data-act="k-toggle" data-id="${k.id}">${k.enabled ? "ปิด" : "เปิด"}</button><button class="btn small" data-act="k-reset" data-id="${k.id}">ล้างสถานะ</button><button class="btn small danger" data-act="k-del" data-id="${k.id}">ลบ</button></div></div>`;
     }).join("") || '<div class="muted">ยังไม่มีคีย์</div>'}</div>
   </div>
+  ${walletCard()}
   <div class="card"><h3>สำรอง / กู้คืนข้อมูล</h3>
     <p class="muted small">ดาวน์โหลดโครงสร้าง หน่วย และแผนทั้งหมดเป็นไฟล์ .json เก็บไว้ (ไม่รวม API Key) และนำกลับเข้ามาได้ทุกเครื่อง</p>
     <div class="row"><button class="btn" data-act="bk-export">⬇ สำรองข้อมูล</button><label class="btn" style="cursor:pointer">⬆ กู้คืนจากไฟล์<input id="bkFile" type="file" accept=".json,application/json" style="display:none"></label></div>
@@ -1564,6 +1592,9 @@ const actions = {
     a.images = await m.renderWorksheet(a.ws, { theme: a.theme, meta: { sub: a.sub } }); a.body = "";
     await savePlan(); renderPlanEditor(); toast("วาดรูปใบงานแล้ว", "ok");
   }),
+  "w-save": async () => { await saveWallet({ currency: $("#wCur").value, thb_rate: Math.max(1, Number($("#wRate").value) || 35), per_image_usd: Math.max(0.001, Number($("#wPer").value) || 0.063) }); render7(); toast("บันทึกแล้ว", "ok"); },
+  "w-topup": async () => { const a = Number($("#wAmt").value); if (!(a > 0)) return toast("ใส่จำนวนเงินก่อน", "err"); const w = S.wallet ?? WDEF, usd = $("#wAmtCur").value === "THB" ? a / w.thb_rate : a; await saveWallet({ topup_usd: w.topup_usd + usd }); render7(); toast(`เติมเครดิต ${wMoney(usd)} แล้ว`, "ok"); },
+  "w-reset": async () => { if (!confirm("รีเซ็ตเครดิตและจำนวนรูปเป็น 0?")) return; await saveWallet({ topup_usd: 0, images: 0 }); render7(); },
   "t4-gpt-ping": (b) => busy(b, async () => {
     const { data: { session } } = await sb.auth.getSession();
     const res = await fetch(`${SUPABASE_URL}/functions/v1/openai-image`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY }, body: JSON.stringify({ ping: true }) });
