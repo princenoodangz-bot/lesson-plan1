@@ -1,4 +1,5 @@
 // Paper-style preview of one lesson plan, laid out like the school's original template (12 sections).
+import { diagramSvg, diagCaption } from "./diagram.js";
 import { hiddenSecs } from "./export.js";
 import { lineKind, parseAttachment, attachmentSheets, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
@@ -57,7 +58,7 @@ export function planPreviewHtml(ctx, plan) {
   out.push(`<p class="b ind1">8Cs คือ</p>`); C8.forEach((t) => out.push(P(`${(sec.focus?.c8 ?? []).includes(t) ? "☑" : "☐"} ${t}`, "ind2")));
 
   out.push(H(9, SECTIONS[8].title));
-  PROCESS_STEPS.forEach((st, i) => { out.push(`<p class="b"><u>${esc(st)}</u></p>`); out.push(lines(sec.process?.[i]).map((l) => P(l, ({ ans: "ind2 ans", qst: "ind1 qst" })[lineKind(l)] ?? "ind0")).join("") || `<p class="ph ind0">(ว่าง)</p>`); });
+  PROCESS_STEPS.forEach((st, i) => { out.push(`<p class="b"><u>${esc(st)}</u></p>`); out.push(lines(sec.process?.[i]).map((l) => P(l, ({ ans: "ind2 ans", qst: "ind1 qst" })[lineKind(l)] ?? "ind0")).join("") || `<p class="ph ind0">(ว่าง)</p>`);  const dg = sec.diagrams?.[i]; if (dg) out.push(`<div style="text-align:center;margin:6px 0">${diagramSvg(dg).replace("<svg ", `<svg style="max-width:70%;height:auto" `)}<p class="b" style="text-align:center">${diagCaption(i)}</p></div>`); });
 
   out.push(H(10, SECTIONS[9].title)); out.push(L(sec.media, (l, i) => `${i + 1}. ${stripNum(l)}`) || `<p class="ph ind1">(ว่าง)</p>`);
 

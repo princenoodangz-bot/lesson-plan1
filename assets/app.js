@@ -3,6 +3,7 @@ const { createClient } = await import(DEMO ? "./demo.js" : "https://cdn.jsdelivr
 import { traitFormBody, rubricFormBody } from "./traits.js";
 import { knowledgeFor } from "./knowledge.js";
 import { parseAttachment as parseAtt } from "./template.js";
+import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHERS, EQUIP, EPOS_LABEL } from "./diagram.js";
 import {
   withMaterial, stripQA, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
   emptySections, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptField, promptAttachments,
@@ -816,7 +817,7 @@ async function renderPlanEditor() {
     <details class="sec"><summary>6. ${SECTIONS[5].title}${hideBtn(sec, 6)}</summary><div class="body">${ta("competencies.local", "สมรรถนะภูเก็ต (หนึ่งบรรทัดต่อหนึ่งข้อ)", 4)}${ta("competencies.key", "สมรรถนะสำคัญของผู้เรียน (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
     <details class="sec"><summary>7. ${SECTIONS[6].title}${hideBtn(sec, 7)}</summary><div class="body">${SUFFICIENCY.map(([k, l]) => ta("sufficiency." + k, l, 2)).join("")}</div></details>
     <details class="sec"><summary>8. ${SECTIONS[7].title}${hideBtn(sec, 8)}</summary><div class="body"><b>3Rs</b>${chk("focus.r3", R3)}<b>8Cs</b>${chk("focus.c8", C8)}</div></details>
-    <details class="sec"><summary>9. ${SECTIONS[8].title}${hideBtn(sec, 9)}</summary><div class="body">${PROCESS_STEPS.map((s, i) => ta("process." + i, s, 6)).join("")}</div></details>
+    <details class="sec"><summary>9. ${SECTIONS[8].title}${hideBtn(sec, 9)}</summary><div class="body">${PROCESS_STEPS.map((s, i) => ta("process." + i, s, 6) + diagBox(sec, i)).join("")}<div class="row"><button type="button" class="btn small" data-act="t5-diag-all">🖼 ให้ AI วาดรูปประกอบทุกขั้น</button><span class="muted small">เหมาะกับวิชาพลศึกษา/ทักษะ (แถว วงกลม ตำแหน่งครู)</span></div></div></details>
     <details class="sec"><summary>10. ${SECTIONS[9].title}${hideBtn(sec, 10)}</summary><div class="body">${ta("media", "สื่อการเรียนการสอน (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
     <details class="sec"><summary>11. ${SECTIONS[10].title}${hideBtn(sec, 11)}</summary><div class="body">${ta("resources.inside", "แหล่งเรียนรู้ภายในโรงเรียน", 2)}${ta("resources.outside", "แหล่งเรียนรู้ภายนอกห้องเรียน", 2)}${ta("resources.local", "ภูมิปัญญาท้องถิ่น", 2)}</div></details>
     <details class="sec"><summary>12. ${SECTIONS[11].title}</summary><div class="body"><div class="tablewrap"><table><tr><th>รายการประเมิน</th><th>วิธีการวัด</th><th>เครื่องมือวัด</th><th>เกณฑ์การประเมินผล</th><th></th></tr>
@@ -1136,6 +1137,10 @@ const actions = {
     const t = document.querySelector(`[data-p="${b.dataset.path}"]`); const nv = (cur ? cur + "\n" : "") + add; if (t) t.value = nv; setPath(sec, b.dataset.path, nv);
     await savePlan(); toast(`เพิ่มกิจกรรมข้อ ${nextNo} แล้ว`, "ok"); if (t) { t.focus(); t.scrollTop = t.scrollHeight; }
   }),
+  "t5-diag-add": async (b) => { collectPlan(); const i = Number(b.dataset.i); (S.plan.sections.diagrams ??= [])[i] = cleanSpec({}); await savePlan(); renderPlanEditor(); },
+  "t5-diag-del": async (b) => { collectPlan(); S.plan.sections.diagrams[Number(b.dataset.i)] = null; await savePlan(); renderPlanEditor(); },
+  "t5-diag-all": (b) => busy(b, async () => { await drawDiagrams([0, 1, 2, 3, 4]); }),
+  "t5-diag-ai": (b) => busy(b, async () => { await drawDiagrams([Number(b.dataset.i)]); }),
   "t4-rub-ai": (b) => busy(b, async () => {
     collectPlan(); const c = S.course, all = await courseIndicators(), sec = S.plan.sections, which = b.dataset.i === "all" ? sec.assessment.map((_, k) => k).filter((k) => !isTraitItem(sec, k)) : [Number(b.dataset.i)];
     const out = await callAI(promptRubric({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: S.plan, indicators: all.filter((i) => S.plan.indicator_codes.includes(i.code)), assessment: sec.assessment, which }));
@@ -1601,10 +1606,32 @@ function setPath(obj, path, val) {
   ks.slice(0, -1).forEach((k) => (o = o[k] ??= (isNaN(Number(ks[ks.indexOf(k) + 1])) ? {} : [])));
   o[ks.at(-1)] = val;
 }
+
+const dsel = (i, k, map, v) => `<select data-dg="${i}" data-k="${k}">${Object.entries(map).map(([a, b]) => `<option value="${a}"${a === v ? " selected" : ""}>${b}</option>`).join("")}</select>`;
+function diagBox(sec, i) {
+  const d = sec.diagrams?.[i];
+  if (!d) return `<div class="row" style="margin:-4px 0 8px"><button type="button" class="btn small" data-act="t5-diag-add" data-i="${i}">🖼 เพิ่มรูปประกอบตอนที่ ${i + 1}</button><button type="button" class="btn small" data-act="t5-diag-ai" data-i="${i}">AI วาดรูปขั้นนี้</button></div>`;
+  return `<div class="card" style="margin:-4px 0 10px;padding:8px"><div style="text-align:center">${diagramSvg(d).replace("<svg ", '<svg style="max-width:100%;height:auto" ')}<div><b>${diagCaption(i)}</b></div></div>
+  <div class="row small">${dsel(i, "formation", FORMATIONS, d.formation)} ${dsel(i, "teacher", TEACHERS, d.teacher)} นร. <input type="number" min="2" max="40" value="${d.students}" data-dg="${i}" data-k="students" style="width:60px"> คน/แถว <input type="number" min="1" max="10" value="${d.perRow}" data-dg="${i}" data-k="perRow" style="width:55px"></div>
+  <div class="row small">อุปกรณ์: ${Object.entries(EQUIP).map(([a, b]) => `<label><input type="checkbox" data-dgeq="${i}" value="${a}"${(d.equipment ?? []).some((e) => e.type === a) ? " checked" : ""}> ${b}</label>`).join(" ")} <input data-dg="${i}" data-k="note" value="${esc(d.note ?? "")}" placeholder="ข้อความสั้น เช่น แถวละ 5 คน" style="flex:1;min-width:120px"></div>
+  <div class="row"><button type="button" class="btn small" data-act="t5-diag-ai" data-i="${i}">AI วาดใหม่</button><button type="button" class="btn small" data-act="t5-diag-del" data-i="${i}">ลบรูป</button></div></div>`;
+}
+async function drawDiagrams(which) {
+  collectPlan(); const sec = S.plan.sections, c = S.course;
+  const out = await callAI(promptDiagrams({ title: S.plan.title, process: sec.process ?? [], subject: subjName(c.subject_id) }));
+  const arr = Array.isArray(out.diagrams) ? out.diagrams : []; let n = 0;
+  sec.diagrams ??= [];
+  which.forEach((i) => { const sp = cleanSpec(arr[i]); if (sp) { sec.diagrams[i] = sp; n++; } });
+  if (!n) throw new Error("AI ตอบไม่ครบ ลองใหม่");
+  await savePlan(); renderPlanEditor(); toast(`วาดรูปประกอบ ${n} ขั้นแล้ว ปรับได้ที่ใต้แต่ละขั้น`, "ok");
+}
 function collectPlan() {
   const p = S.plan; if (!p || !$("#pTitle")) return;
   p.title = $("#pTitle").value.trim() || p.title; p.hours = Math.max(1, num($("#pHours").value)); p.status = $("#pStatus").value;
   $$("#t4edit [data-p]").forEach((el) => setPath(p.sections, el.dataset.p, el.value));
+  $$("#t4edit [data-dg]").forEach((el) => { const d = p.sections.diagrams?.[Number(el.dataset.dg)]; if (d) d[el.dataset.k] = el.type === "number" ? Number(el.value) : el.value; });
+  $$("#t4edit [data-dgeq]").forEach((el) => { const d = p.sections.diagrams?.[Number(el.dataset.dgeq)]; if (!d) return; d.equipment = (d.equipment ?? []).filter((e) => e.type !== el.value); if (el.checked) d.equipment.push({ type: el.value, at: el.value === "line" ? "center" : "front" }); });
+  if (p.sections.diagrams) p.sections.diagrams = p.sections.diagrams.map((d) => (d ? cleanSpec(d) : d));
   const groups = {};
   $$("#t4edit [data-pc]").forEach((el) => { (groups[el.dataset.pc] ??= []); if (el.checked) groups[el.dataset.pc].push(el.value); });
   Object.entries(groups).forEach(([path, v]) => setPath(p.sections, path, v));
@@ -1626,6 +1653,7 @@ function planFromOut0(out, prev, base, lines) {
     focus: prev.focus ?? base.focus,
     attachments: prev.attachments ?? [], media_kit: prev.media_kit ?? [], rubric: prev.rubric ?? [],
     process: Array.from({ length: 5 }, (_, i) => String(out.process?.[i] ?? "")),
+    diagrams: Array.isArray(out.diagrams) ? Array.from({ length: 5 }, (_, i) => cleanSpec(out.diagrams[i])) : (prev.diagrams ?? []),
     content: lines(out.content), media: lines(out.media), traits: (out.traits ?? []).filter((t) => TRAITS.includes(t)),
     assessment: base.assessment.map((a, i) => ({ ...a, ...(out.assessment?.[i] ?? {}), item: a.item })),
   };
@@ -1934,4 +1962,9 @@ document.addEventListener("change", async (e) => {
     for (const f of [...inp.files]) a.images.push(await imgToData(f));
     await savePlan(); renderPlanEditor(); toast(`แนบรูปแล้ว ${inp.files.length} รูป`, "ok");
   } catch (err) { toast(err.message ?? String(err), "err"); }
+});
+
+document.addEventListener("change", async (e) => {
+  const el = e.target; if (!el.matches?.("[data-dg],[data-dgeq]") || !S.plan) return;
+  collectPlan(); await savePlan(); renderPlanEditor();
 });

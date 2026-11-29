@@ -1,5 +1,6 @@
 // Word (.docx) export that follows the school's original plan layout:
 // A4, margins L3.17 R1.75 T2.30 B1.50 cm, TH SarabunIT๙ 16.5/16 pt, 12 numbered sections, 4-column assessment table.
+import { diagramSvg, svgToPng, diagCaption, DIAG_SIZE } from "./diagram.js";
 import { lineKind, parseAttachment, attachmentSheets, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const DOCX_CDN = "https://cdn.jsdelivr.net/npm/docx@9.16.1/+esm";
@@ -20,6 +21,8 @@ export async function buildDoc(ctx, plans) {
   const D = await getDocx();
   const { ImageRun, TableLayoutType, TabStopType, LeaderType, LineRuleType, Document, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, HeadingLevel, TableOfContents, Footer, PageNumber, PageBreak, VerticalAlign } = D;
   const th = ctx.thNum;
+  const dpng = new Map();
+  for (const pl of plans ?? []) for (const sp of pl.sections?.diagrams ?? []) if (sp && !dpng.has(sp)) { try { dpng.set(sp, await svgToPng(diagramSvg(sp))); } catch { /* no canvas: skip picture */ } }
 
   const run = (text, o = {}) => new TextRun({ text: th(text), font: FONT, size: o.size ?? SZ, bold: o.bold, italics: o.italics, color: o.color, underline: o.underline ? {} : undefined, ...o.extra });
   const para = (children, o = {}) => new Paragraph({
@@ -111,6 +114,12 @@ export async function buildDoc(ctx, plans) {
     PROCESS_STEPS.forEach((st, i) => {
       out.push(para(st, { bold: true, underline: true, keepNext: true }));
       lines(sec.process?.[i]).forEach((l) => out.push(lineKind(l) === "ans" ? body(l, { left: cm(1.2), italics: true, color: "D6336C" }) : lineKind(l) === "qst" ? body(l, { left: cm(0.9), color: "1F5FBF" }) : body(l, { left: cm(0.6) })));
+      const dg = sec.diagrams?.[i], png = dg && dpng.get(dg);
+      if (png) {
+        const wpx = Math.round(cm(11) / 15), hpx = Math.round(wpx * DIAG_SIZE.h / DIAG_SIZE.w);
+        out.push(new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 100 }, children: [new ImageRun({ type: "png", data: png, transformation: { width: wpx, height: hpx } })] }));
+        out.push(para(diagCaption(i), { align: AlignmentType.CENTER, bold: true, size: 26 }));
+      }
     });
 
     // 10

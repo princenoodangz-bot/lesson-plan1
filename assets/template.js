@@ -144,7 +144,7 @@ ${lines(indicators)}${skillGuide(indicators)}
 "traits":["..."],
 "competencies":{"local":"...","key":"..."},
 "sufficiency":{"moderation":"...","reason":"...","immunity":"...","knowledge":"...","morality":"..."},
-"process":["ขั้นที่ 1 ...","ขั้นที่ 2 ...","ขั้นที่ 3 ...","ขั้นที่ 4 ...","ขั้นที่ 5 ..."],
+"process":["ขั้นที่ 1 ...","ขั้นที่ 2 ...","ขั้นที่ 3 ...","ขั้นที่ 4 ...","ขั้นที่ 5 ..."],${isSkillStrand(indicators) ? `\n"diagrams":[5 รายการ ตามขั้นที่ 1-5 รูปประกอบการสอนแผนผังการจัดแถว/ตำแหน่งครู-นักเรียน/อุปกรณ์ ให้ตรงกับกิจกรรมของขั้นนั้น: {"formation":"rows|columns|circle|semicircle|pairs|groups|scatter|line","students":10,"perRow":5,"teacher":"front|center|side|none","equipment":[{"type":"cone|ball|hoop|mat|line","at":"front|center|left|right|corners|far"}],"note":"ข้อความสั้น เช่น แถวละ 5 คน"}],` : ""}
 "media":"...",
 "resources":{"inside":"...","outside":"-","local":"-"},
 "assessment":[{"item":"พุทธิพิสัย (K)","method":"...","tool":"...","criteria":"..."},{"item":"ทักษะ/กระบวนการ (P)","method":"...","tool":"...","criteria":"..."},{"item":"จิตพิสัย (A)","method":"...","tool":"...","criteria":"..."},{"item":"คุณลักษณะอันพึงประสงค์","method":"...","tool":"...","criteria":"..."}]}`;
