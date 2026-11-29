@@ -179,10 +179,11 @@ export async function buildDoc(ctx, plans) {
     [...hid].sort((a, b) => b - a).forEach((n) => { if (starts[n] != null && starts[n + 1] != null) out.splice(starts[n], starts[n + 1] - starts[n]); });
     // attachments (worksheets / rubric)
     attachmentSheets(sec.attachments).forEach((a, ai) => {
-      const zs = a.compact ? (String(a.body ?? "").split("\n").length > 20 ? 21 : 24) : undefined;
+      const zs = a.compact ? (String(a.body ?? "").split("\n").length > 30 ? 19 : String(a.body ?? "").split("\n").length > 20 ? 21 : 24) : undefined;
       out.push(para("", { pageBreakBefore: true, line: 20, rule: LineRuleType.EXACT, size: 2 }));
       ((a.images ?? []).length ? [] : parseAttachment(a.body)).forEach((b) => {
         if (b.t === "dots") return out.push(dl());
+        if (b.t === "h") return out.push(para(b.text, { bold: true, align: AlignmentType.CENTER, size: a.compact ? 26 : 30, after: 40 }));
         if (b.t === "p") return out.push(para(b.text, { indent: { left: cm(0.6) }, size: zs, line: a.compact ? 230 : undefined }));
         const hdr = new TableRow({ tableHeader: true, children: b.head.map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER, size: zs })], b.w[i], { fill: "F2F2F2" })) });
         const rws = b.rows.map((r) => new TableRow({ cantSplit: true, children: r.map((t, i) => cell([para(t, { ...(i === 0 && b.head.length === 3 ? { align: AlignmentType.CENTER } : i > 0 && a.compact ? { align: AlignmentType.CENTER } : {}), size: zs, line: a.compact ? 230 : undefined })], b.w[i], a.compact ? { tight: true } : {})) }));

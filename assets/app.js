@@ -756,14 +756,20 @@ const rubName = (sec, i) => sec.assessment?.[i]?.item || RUB_NAMES[i] || `รา
 const rubTitle = (sec, i) => `แบบประเมิน${rubName(sec, i)}`;
 const rubTable = (body) => {
   const ce = ' contenteditable="true" data-rc="1"';
-  const bl = parseAtt(body).filter((b) => b.t === "tbl" || b.t === "p");
-  return bl.map((b) => b.t === "tbl" ? `<div class="tablewrap"><table><tr>${b.head.map((h) => `<th${ce}>${esc(h)}</th>`).join("")}</tr>${b.rows.map((r) => `<tr>${r.map((c) => `<td${ce}>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>` : `<div class="small" data-rt="1"${ce}>${esc(b.text)}</div>`).join("") || '<div class="muted small">(ยังไม่มีตาราง — กดปุ่มสร้างด้านล่าง)</div>';
+  const bl = parseAtt(body).filter((b) => b.t === "tbl" || b.t === "p" || b.t === "h");
+  return bl.map((b) => b.t === "tbl" ? `<div class="tablewrap"><table><tr>${b.head.map((h) => `<th${ce}>${esc(h)}</th>`).join("")}</tr>${b.rows.map((r) => `<tr>${r.map((c) => `<td${ce}>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>` : b.t === "h" ? `<div data-rt="1" data-rh="1"${ce} style="font-weight:700;text-align:center;font-size:1.05em">${esc(b.text)}</div>` : `<div class="small" data-rt="1"${ce}>${esc(b.text)}</div>`).join("") || '<div class="muted small">(ยังไม่มีตาราง — กดปุ่มสร้างด้านล่าง)</div>';
 };
-const rubFromDom = (el) => [...el.children].map((n) => n.matches(".tablewrap") ? [...n.querySelectorAll("tr")].map((tr) => [...tr.children].map((c) => c.textContent.replace(/\|/g, "/").trim()).join(" | ")).join("\n") : n.textContent.trim()).filter(Boolean).join("\n");
+const rubFromDom = (el) => [...el.children].map((n) => n.matches(".tablewrap") ? [...n.querySelectorAll("tr")].map((tr) => [...tr.children].map((c) => c.textContent.replace(/\|/g, "/").trim()).join(" | ")).join("\n") : (n.dataset.rh ? "# " : "") + n.textContent.trim()).filter(Boolean).join("\n");
 const hideBtn = (sec, n) => sec.hide?.[n] ? ` <span class="pill warn">ไม่ใส่ใน Word</span> <button type="button" class="btn small" data-act="t4-hide" data-n="${n}">👁 เอากลับมา</button>` : ` <button type="button" class="btn small ghost" data-act="t4-hide" data-n="${n}">🚫 ไม่ใส่ใน Word</button>`;
+const rubHeading = (sec, i) => `เกณฑ์การวัดและประเมินผล เรื่อง ${S.plan?.title ?? ""} : ${rubName(sec, i)}`;
+const rubEnsureHead = (sec, i, body) => { const b = String(body ?? "").trim(); return b && !/^#\s/.test(b) ? `# ${rubHeading(sec, i)}\n${b}` : b; };
 const isTraitItem = (sec, i) => /คุณลักษณะ/.test(rubName(sec, i));
+const rubImagePrompt = (sec, i) => `Create ONE clean printable assessment form page (A4 portrait, white background, thin table borders, fills the page with 1.5 cm margins) for Thai primary school grade ${S.course?.grade ?? ""}.
+CRITICAL: all text is Thai. Copy every Thai word below EXACTLY, letter by letter, with correct spelling, tone marks and vowels. Do not translate, shorten, rewrite or invent other text. Keep the table layout; checkbox cells stay empty.
+CONTENT:
+${String(sec.rubric?.[i] ?? "").replace(/^#\s+/gm, "TITLE (centered, bold): ").replace(/ \| /g, "  |  ")}`;
 function rubricSection(sec, i) {
-  sec.rubric ??= []; sec.rubric[i] ??= ""; const att = (sec.attachments ?? []).some((a) => a.title === rubTitle(sec, i)), as = sec.assessment?.[i] ?? {}, tr = isTraitItem(sec, i);
+  sec.rubric ??= []; sec.rubric[i] = rubEnsureHead(sec, i, sec.rubric[i] ?? ""); const att = (sec.attachments ?? []).some((a) => a.title === rubTitle(sec, i)), as = sec.assessment?.[i] ?? {}, tr = isTraitItem(sec, i);
   const pill = att ? '<span class="pill ok">แนบ Word แล้ว</span>' : '<span class="pill bad">ยังไม่แนบ Word</span>';
   const aiBtn = tr ? '<button type="button" class="btn small accent" data-act="t4-trait-form">📝 สร้างแบบประเมินจากข้อ 5 (1 หน้า A4)</button>'
     : `<button type="button" class="btn small accent" data-act="t4-rub-ai" data-i="${i}">✨ AI เขียนเกณฑ์ข้อนี้</button>${i === 0 ? '<button type="button" class="btn small accent" data-act="t4-rub-ai" data-i="all">✨ AI เขียนทุกรายการ</button>' : ""}`;
@@ -771,7 +777,8 @@ function rubricSection(sec, i) {
     <div class="muted small">วิธีวัด: ${esc(as.method || "-")} · เครื่องมือ: ${esc(as.tool || "-")}</div>
     ${tr ? '<div class="muted small">แบบประเมินสร้างจากคุณลักษณะที่เลือกในข้อ 5 ตามแนวทางของ สพฐ. (ตัวชี้วัด/พฤติกรรมบ่งชี้ + ระดับ 0–3)</div>' : ""}
     <div class="muted small">แตะที่ช่องในตารางเพื่อแก้ไขได้</div><div id="rubTbl${i}" data-rubbox="${i}">${rubTable(sec.rubric[i])}</div>
-    <div class="row">${aiBtn}<button type="button" class="btn small ${att ? "green" : "danger"}" data-act="t4-rub-att" data-i="${i}">${att ? "✔ แนบแล้ว (กดเพื่ออัปเดตใน Word)" : "＋ แนบต่อท้ายไฟล์ Word"}</button></div>
+    <div class="row">${aiBtn}<button type="button" class="btn small ${att ? "green" : "danger"}" data-act="t4-rub-att" data-i="${i}">${att ? "✔ แนบแล้ว (กดเพื่ออัปเดตใน Word)" : "＋ แนบต่อท้ายไฟล์ Word"}</button>${sec.rubric[i] ? `<button type="button" class="btn small danger" data-act="t4-rub-del" data-i="${i}">🗑 ลบเกณฑ์นี้</button>` : ""}</div>
+    ${sec.rubric[i] ? `<div class="card" style="padding:10px;background:var(--panel2)"><b class="small">คำสั่งสร้างรูปแบบประเมินนี้ (ส่งไป AI ได้ทันที)</b><textarea id="rubP${i}" rows="3" readonly>${esc(rubImagePrompt(sec, i))}</textarea><div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="rubP${i}">📋 คัดลอกคำสั่ง</button></div>${aiBtns("rubP" + i)}</div>` : ""}
     <div class="muted small">แก้แล้วกด "แนบ" อีกครั้งเพื่ออัปเดตในไฟล์ Word</div></div></details>`;
 }
 const mkNorm = (t) => String(t ?? "").replace(/^\s*(\d+[.)]|[-•])\s*/, "").replace(/\s+/g, " ").trim();
@@ -1182,7 +1189,7 @@ const actions = {
     sec.rubric ??= []; let n = 0;
     out.rubrics.forEach((r) => { const k = Number(r.index); if (!which.includes(k)) return;
       const its = (Array.isArray(r.items) ? r.items : []).map((x) => stripQA(String(x ?? "")).trim()).filter(Boolean);
-      if (its.length) { sec.rubric[k] = rubricFormBody({ rows: its, kind: /\(K\)/.test(rubName(sec, k)) ? "K" : /\(P\)/.test(rubName(sec, k)) ? "P" : "A" }); n++; }
+      if (its.length) { sec.rubric[k] = rubricFormBody({ title: rubHeading(sec, k), rows: its, kind: /\(K\)/.test(rubName(sec, k)) ? "K" : /\(P\)/.test(rubName(sec, k)) ? "P" : "A" }); n++; }
       else if (r.table) { sec.rubric[k] = stripQA(Array.isArray(r.table) ? r.table.join("\n") : r.table); n++; } });
     if (!n) throw new Error("AI ตอบไม่ตรงรายการ ลองใหม่"); await savePlan(); renderPlanEditor(); toast(`AI เขียนเกณฑ์ ${n} รายการแล้ว ตรวจแล้วกด "แนบต่อท้ายไฟล์ Word"`, "ok");
   }),
@@ -1190,16 +1197,21 @@ const actions = {
     collectPlan(); const sec = S.plan.sections, n = Number(b.dataset.n); sec.hide = { ...(sec.hide ?? {}), [n]: !sec.hide?.[n] };
     await savePlan(); renderPlanEditor(); toast(sec.hide[n] ? `ซ่อนข้อ ${n} จากไฟล์ Word แล้ว ข้อถัดไปเลื่อนเลขขึ้นมา (ข้อมูลยังอยู่ครบ)` : `ใส่ข้อ ${n} กลับในไฟล์ Word แล้ว`, "ok");
   },
+  "t4-rub-del": async (b) => {
+    collectPlan(); const sec = S.plan.sections, i = Number(b.dataset.i), title = rubTitle(sec, i);
+    if (!confirm(`ลบเกณฑ์ "${rubName(sec, i)}" (รวมถึงที่แนบท้ายไฟล์ Word)?`)) return;
+    sec.rubric[i] = ""; sec.attachments = (sec.attachments ?? []).filter((a) => a.title !== title); await savePlan(); renderPlanEditor(); toast("ลบเกณฑ์แล้ว", "ok");
+  },
   "t4-trait-form": (b) => busy(b, async () => {
     collectPlan(); const sec = S.plan.sections, i = (sec.assessment ?? []).findIndex((_, k) => isTraitItem(sec, k));
-    if (i < 0) throw new Error("ไม่พบรายการคุณลักษณะในตารางข้อ 12"); const body = traitFormBody(sec.traits);
+    if (i < 0) throw new Error("ไม่พบรายการคุณลักษณะในตารางข้อ 12"); const body = traitFormBody(sec.traits, rubHeading(sec, i));
     if (!body) throw new Error("ยังไม่ได้เลือกคุณลักษณะในข้อ 5 ติ๊กเลือกก่อน");
     sec.rubric ??= []; sec.rubric[i] = body; await savePlan(); renderPlanEditor(); toast("สร้างแบบประเมินคุณลักษณะแล้ว ตรวจแล้วกด แนบต่อท้ายไฟล์ Word", "ok");
   }),
   "t4-rub-att": (b) => busy(b, async () => {
     collectPlan(); const sec = S.plan.sections, i = Number(b.dataset.i), body = String(sec.rubric?.[i] ?? "").trim();
-    if (!body) throw new Error("ยังไม่มีเกณฑ์ในข้อนี้ กด AI เขียนเกณฑ์ก่อน"); const title = rubTitle(sec, i), ex = sec.attachments.find((a) => a.title === title);
-    const cp = true; if (ex) { ex.body = body; ex.images = ex.images ?? []; ex.compact = cp; } else sec.attachments.push({ title, body, compact: cp });
+    if (!body) throw new Error("ยังไม่มีเกณฑ์ในข้อนี้ กด AI เขียนเกณฑ์ก่อน"); const title = rubTitle(sec, i); const body2 = rubEnsureHead(sec, i, body); const ex = sec.attachments.find((a) => a.title === title);
+    const cp = true; if (ex) { ex.body = body2; ex.images = ex.images ?? []; ex.compact = cp; } else sec.attachments.push({ title, body: body2, compact: cp });
     await savePlan(); renderPlanEditor(); toast("แนบเกณฑ์ต่อท้ายไฟล์ Word แล้ว (ดูที่ข้อ 13 และพรีวิว)", "ok");
   }),
   "t4-media-kit": (b) => busy(b, async () => {

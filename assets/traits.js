@@ -44,6 +44,7 @@ export function rubricFormBody({ title, rows, kind = "A", note }) {
   const body = (rows ?? []).map((r) => typeof r === "string" ? (r.trim() ? `${r.trim()} | ☐ | ☐ | ☐` : null) : `${r.group} |  |  | `).filter(Boolean);
   let k = 0; const num = (r) => r;
   return [
+    ...(title ? [`# ${title}`] : []),
     `คำชี้แจง : ให้ผู้สอนสังเกต${know ? "การปฏิบัติ/ผลงาน" : "พฤติกรรม"}ของนักเรียนในระหว่างเรียนและนอกเวลาเรียน แล้วขีด ✓ ลงในช่องที่ตรงกับระดับคะแนน${note ? ` (${note})` : ""}`,
     "ชื่อ-สกุล ........................................ ชั้น ........ เลขที่ ........ วันที่ประเมิน ........",
     `รายการประเมิน | 3 | 2 | 1`,
@@ -62,7 +63,7 @@ export function rubricFormBody({ title, rows, kind = "A", note }) {
 }
 
 // แบบประเมินคุณลักษณะ (จาก สพฐ.) — ต้องพอดี 1 หน้า A4: ถ้าพฤติกรรมบ่งชี้ทั้งหมด > 14 ข้อ ใช้ระดับตัวชี้วัดแทน
-export function traitFormBody(traits) {
+export function traitFormBody(traits, title = "แบบประเมินคุณลักษณะอันพึงประสงค์") {
   const sel = (traits ?? []).filter((t) => TRAIT_DATA[t]);
   if (!sel.length) return "";
   const n = sel.reduce((s, t) => s + TRAIT_DATA[t].reduce((x, [, b]) => x + b.length, 0), 0), byBeh = n <= 14, rows = [];
@@ -70,5 +71,5 @@ export function traitFormBody(traits) {
     rows.push({ group: `ข้อ ${TRAIT_DATA[t][0][0].split(".")[0]} ${t}` });
     TRAIT_DATA[t].forEach(([ind, bs]) => { if (byBeh) bs.forEach((b, k) => rows.push(`${ind.split(" ")[0]}.${k + 1} ${b}`)); else rows.push(ind); });
   });
-  return rubricFormBody({ title: "แบบประเมินคุณลักษณะอันพึงประสงค์", rows, kind: "A", note: "ตามแนวทาง สพฐ." });
+  return rubricFormBody({ title, rows, kind: "A", note: "ตามแนวทาง สพฐ." });
 }
