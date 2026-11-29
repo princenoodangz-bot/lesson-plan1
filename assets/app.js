@@ -495,7 +495,6 @@ function renderSchool() {
 }
 document.addEventListener("change", (e) => {
   if (e.target?.dataset?.p === "media" && S.plan) { const sec = S.plan.sections; sec.media = e.target.value; if (syncMediaKit(sec)) { const el = document.getElementById("mkPanel"); if (el) el.innerHTML = mediaKitPanel(sec); toast("อัปเดตรายการสื่อในข้อ 18 แล้ว", "ok"); } }
-  if (e.target?.dataset?.pc === "traits") { const v = [...document.querySelectorAll('[data-pc="traits"]')].filter((x) => x.checked).map((x) => x.value); const el = document.getElementById("traitsInfo"); if (el) el.textContent = "คุณลักษณะอันพึงประสงค์ (จากข้อ 5): " + (v.join(", ") || "ยังไม่ได้เลือก"); }
   const t = e.target; if (!t?.dataset?.sch || !SCH.data) return; const D = SCH.data, d = t.dataset, i = Number(d.i), v = t.value; D.draft = false;
   if (d.sch === "t") (D.time[d.s] ??= [0, 0, 0, 0, 0, 0])[Number(d.g)] = Number(v) || 0;
   else if (d.sch === "an") D.acts[i].name = v;
@@ -738,7 +737,7 @@ function wsPanel(a, i) {
     <div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="wsKey${i}">📋 คัดลอกเฉลย</button>
       <button type="button" class="btn small" data-act="t4-ws-key" data-i="${i}">＋ ใส่เฉลยเป็นเอกสารแนบท้ายแผน</button></div></div>`;
 }
-const RUB_NAMES = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์"];
+const RUB_NAMES = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์", "เศรษฐกิจพอเพียง (S)"];
 const rubName = (sec, i) => sec.assessment?.[i]?.item || RUB_NAMES[i] || `รายการที่ ${i + 1}`;
 const rubTitle = (sec, i) => `เกณฑ์การประเมิน${rubName(sec, i)}`;
 const rubTable = (body) => {
@@ -784,10 +783,10 @@ async function renderPlanEditor() {
   const box = $("#t4edit"); if (!box) return;
   if (!S.plan) { box.innerHTML = '<div class="card muted">เลือกหรือเพิ่มแผนทางซ้าย</div>'; return; }
   const p = S.plan, sec = { ...emptySections(), ...p.sections };
-  p.sections = sec; syncMediaKit(sec); if (cleanQA(sec)) { toast("ลบบรรทัดครูถาม/ตัวอย่างคำตอบที่อยู่นอกขั้นการสอนออกแล้ว (บันทึกเมื่อกดบันทึก)"); }
+  p.sections = sec; if (!(sec.assessment ?? []).some((a) => /เศรษฐกิจพอเพียง/.test(a.item))) (sec.assessment ??= []).push({ item: "เศรษฐกิจพอเพียง (S)", method: "สังเกตพฤติกรรม", tool: "แบบประเมินเศรษฐกิจพอเพียง", criteria: "ผ่านระดับ 2 ขึ้นไป" }); sec.objectives = { S: "", ...sec.objectives }; syncMediaKit(sec); if (cleanQA(sec)) { toast("ลบบรรทัดครูถาม/ตัวอย่างคำตอบที่อยู่นอกขั้นการสอนออกแล้ว (บันทึกเมื่อกดบันทึก)"); }
   const allInds = await courseIndicators();
   const sel = allInds.filter((i) => p.indicator_codes.includes(i.code));
-  const AIF = ["objectives.K", "objectives.P", "objectives.A", "content", "key_idea", "media", "process.0", "process.1", "process.2", "process.3", "process.4"];
+  const AIF = ["objectives.K", "objectives.P", "objectives.A", "objectives.S", "content", "key_idea", "media", "process.0", "process.1", "process.2", "process.3", "process.4"];
   const ta = (path, label, rows = 3) => `<label>${label}<textarea data-p="${path}" rows="${rows}">${esc(path.split(".").reduce((o, k) => o?.[k], sec) ?? "")}</textarea></label>${AIF.includes(path) ? `<button type="button" class="btn small" data-act="t4-ai-field" data-path="${path}" data-label="${esc(label)}">✨ AI เขียนหัวข้อนี้ใหม่</button>` : ""}${path.startsWith("process.") ? `<button type="button" class="btn small" data-act="t5-qa" data-path="${path}">＋ ครูถาม/นักเรียนตอบ</button><button type="button" class="btn small accent" data-act="t5-act" data-path="${path}" data-label="${esc(label)}">＋ เพิ่มกิจกรรม (AI)</button>` : ""}`;
   const inp = (path, label) => `<label>${label}<input data-p="${path}" value="${esc(path.split(".").reduce((o, k) => o?.[k], sec) ?? "")}"></label>`;
   const chk = (path, list) => list.map((t, i) => `<label style="flex-direction:row;gap:8px;align-items:flex-start;color:var(--text)"><input type="checkbox" data-pc="${path}" value="${esc(t)}" ${(path.split(".").reduce((o, k) => o?.[k], sec) ?? []).includes(t) ? "checked" : ""}> ${esc(t)}</label>`).join("");
@@ -808,7 +807,7 @@ async function renderPlanEditor() {
       <div class="chips">${p.indicator_codes.map((c) => `<span class="chip">${esc(c)}</span>`).join("") || '<span class="muted">ยังไม่ได้เลือกตัวชี้วัด</span>'}</div>
       <div class="autotext">${esc(sel.map((i) => `${i.code} ${i.description}`).join("\n"))}</div>
       <button class="btn small" data-act="t4-ind">เลือกตัวชี้วัดของแผนนี้ (จากหน่วย)</button></div></details>
-    <details class="sec"><summary>2. ${SECTIONS[1].title}</summary><div class="body"><div class="muted small" id="traitsInfo">คุณลักษณะอันพึงประสงค์ (จากข้อ 5): ${esc((sec.traits ?? []).join(", ") || "ยังไม่ได้เลือก")}</div>${ta("objectives.K", "ด้านความรู้ ความเข้าใจ (K)", 2)}${ta("objectives.P", "ด้านทักษะกระบวนการ (P)", 2)}${ta("objectives.A", "ด้านคุณลักษณะ (A)", 2)}</div></details>
+    <details class="sec"><summary>2. ${SECTIONS[1].title}</summary><div class="body">${ta("objectives.K", "ด้านความรู้ ความเข้าใจ (K)", 2)}${ta("objectives.P", "ด้านทักษะกระบวนการ (P)", 2)}${ta("objectives.A", "ด้านคุณลักษณะ (A)", 2)}${ta("objectives.S", "ด้านเศรษฐกิจพอเพียง (S) — สิ่งที่นักเรียนแสดงออกตามหลัก 3 ห่วง 2 เงื่อนไข", 2)}</div></details>
     <details class="sec"><summary>3. ${SECTIONS[2].title}</summary><div class="body">${ta("content", "สาระการเรียนรู้ (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
     <details class="sec"><summary>4. ${SECTIONS[3].title}</summary><div class="body">${ta("key_idea", "สาระสำคัญ", 4)}</div></details>
     <details class="sec"><summary>5. ${SECTIONS[4].title}</summary><div class="body">${chk("traits", TRAITS)}</div></details>
@@ -1601,7 +1600,7 @@ function collectPlan() {
   Object.entries(groups).forEach(([path, v]) => setPath(p.sections, path, v));
 }
 
-const QA_PATHS = ["objectives.K", "objectives.P", "objectives.A", "content", "key_idea", "media", "competencies.local", "competencies.key", "sufficiency.moderation", "sufficiency.reason", "sufficiency.immunity", "sufficiency.knowledge", "sufficiency.morality", "resources.inside", "resources.outside", "resources.local"];
+const QA_PATHS = ["objectives.K", "objectives.P", "objectives.A", "objectives.S", "content", "key_idea", "media", "competencies.local", "competencies.key", "sufficiency.moderation", "sufficiency.reason", "sufficiency.immunity", "sufficiency.knowledge", "sufficiency.morality", "resources.inside", "resources.outside", "resources.local"];
 function cleanQA(sec) { let n = 0; const fix = (path) => { const v = pGet(sec, path); if (typeof v === "string" && /ครูถามว่า|ตัวอย่างคำตอบ/.test(v)) { pSet(sec, path, stripQA(v)); n++; } }; QA_PATHS.forEach(fix); (sec.assessment ?? []).forEach((a) => ["method", "tool", "criteria"].forEach((k) => { if (typeof a[k] === "string" && /ครูถามว่า|ตัวอย่างคำตอบ/.test(a[k])) { a[k] = stripQA(a[k]); n++; } })); return n; }
 function planFromOut(out, prev) {
   const base = emptySections(), lines = (v) => Array.isArray(v) ? v.join("\n") : String(v ?? "");
@@ -1629,7 +1628,7 @@ async function aiDraftPlan(plan) {
   }));
   plan.sections = planFromOut(out, plan.sections ?? {});
 }
-const PLAN_FIELDS = ["objectives.K", "objectives.P", "objectives.A", "content", "key_idea", "media", "competencies.local", "competencies.key", "sufficiency.moderation", "sufficiency.reason", "sufficiency.immunity", "sufficiency.knowledge", "sufficiency.morality", "resources.inside", "process.0", "process.1", "process.2", "process.3", "process.4", "traits", ...[0, 1, 2, 3].flatMap((i) => ["method", "tool", "criteria"].map((k) => `assessment.${i}.${k}`))];
+const PLAN_FIELDS = ["objectives.K", "objectives.P", "objectives.A", "objectives.S", "content", "key_idea", "media", "competencies.local", "competencies.key", "sufficiency.moderation", "sufficiency.reason", "sufficiency.immunity", "sufficiency.knowledge", "sufficiency.morality", "resources.inside", "process.0", "process.1", "process.2", "process.3", "process.4", "traits", ...[0, 1, 2, 3].flatMap((i) => ["method", "tool", "criteria"].map((k) => `assessment.${i}.${k}`))];
 const pGet = (o, path) => path.split(".").reduce((x, k) => x?.[k], o);
 const pSet = (o, path, v) => { const ks = path.split("."), last = ks.pop(); ks.reduce((x, k) => (x[k] ??= {}), o)[last] = v; };
 const pEmpty = (v) => v == null || (Array.isArray(v) ? !v.length : !String(v).trim() || String(v).trim() === "-");

@@ -63,12 +63,11 @@ export async function buildDoc(ctx, plans) {
 
     // 2
     out.push(head(2, SECTIONS[1].title));
-    [["2.1 ด้านความรู้ ความเข้าใจ (K)", "K"], ["2.2 ด้านทักษะกระบวนการ (P)", "P"], ["2.3 ด้านคุณลักษณะ (A)", "A"]].forEach(([t, k]) => {
+    [["2.1 ด้านความรู้ ความเข้าใจ (K)", "K"], ["2.2 ด้านทักษะกระบวนการ (P)", "P"], ["2.3 ด้านคุณลักษณะ (A)", "A"], ["2.4 ด้านเศรษฐกิจพอเพียง (S)", "S"]].forEach(([t, k]) => {
       out.push(para(t, { indent: { left: cm(1.2) }, keepNext: true }));
       lines(sec.objectives?.[k]).forEach((l) => out.push(body(l, { left: cm(1.8) })));
     });
 
-    if ((sec.traits ?? []).length) { out.push(para("2.4 คุณลักษณะอันพึงประสงค์", { indent: { left: cm(1.2) }, keepNext: true })); (sec.traits ?? []).forEach((t, i) => out.push(body(`${i + 1}. ${t}`, { left: cm(1.8) }))); }
 
     // 3
     out.push(head(3, SECTIONS[2].title));
@@ -126,7 +125,7 @@ export async function buildDoc(ctx, plans) {
     const W = [7.0, 3.2, 3.2, 2.6];
     const hdr = new TableRow({ tableHeader: true, children: ["รายการประเมิน", "วิธีการวัด", "เครื่องมือวัด", "เกณฑ์การประเมินผล"].map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER })], W[i], { fill: "F2F2F2" })) });
     const rows = (sec.assessment ?? []).map((a) => {
-      const k = /\(K\)/.test(a.item) ? "K" : /\(P\)/.test(a.item) ? "P" : /\(A\)/.test(a.item) ? "A" : null;
+      const k = /\(K\)/.test(a.item) ? "K" : /\(P\)/.test(a.item) ? "P" : /\(A\)/.test(a.item) ? "A" : /\(S\)/.test(a.item) ? "S" : null;
       const itemParas = [para(a.item, { bold: true }), ...(k ? lines(sec.objectives?.[k]).map((l) => para(`- ${stripNum(l)}`)) : [])];
       const toParas = (t) => (lines(t).length ? lines(t) : [""]).map((l) => para(l ? `- ${stripNum(l)}` : ""));
       return new TableRow({ cantSplit: true, children: [cell(itemParas, W[0]), cell(toParas(a.method), W[1]), cell(toParas(a.tool), W[2]), cell(toParas(a.criteria).map((p) => p), W[3])] });

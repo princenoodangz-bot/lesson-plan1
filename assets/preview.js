@@ -30,10 +30,9 @@ export function planPreviewHtml(ctx, plan) {
   if (!inds.length) out.push(`<p class="ph ind1">(ยังไม่ได้เลือกตัวชี้วัด)</p>`);
 
   out.push(H(2, SECTIONS[1].title));
-  [["2.1 ด้านความรู้ ความเข้าใจ (K)", "K"], ["2.2 ด้านทักษะกระบวนการ (P)", "P"], ["2.3 ด้านคุณลักษณะ (A)", "A"]].forEach(([t, k]) => {
+  [["2.1 ด้านความรู้ ความเข้าใจ (K)", "K"], ["2.2 ด้านทักษะกระบวนการ (P)", "P"], ["2.3 ด้านคุณลักษณะ (A)", "A"], ["2.4 ด้านเศรษฐกิจพอเพียง (S)", "S"]].forEach(([t, k]) => {
     out.push(P(t, "ind1")); out.push(L(sec.objectives?.[k]) || `<p class="ph ind2">(ว่าง)</p>`);
   });
-  if ((sec.traits ?? []).length) { out.push(P("2.4 คุณลักษณะอันพึงประสงค์", "ind1")); out.push((sec.traits ?? []).map((t, i) => P(`${i + 1}. ${t}`, "ind2")).join("")); }
 
   out.push(H(3, SECTIONS[2].title)); out.push(`<p class="b ind1">สาระการเรียนรู้</p>`);
   out.push(L(sec.content, (l) => `- ${stripNum(l)}`) || `<p class="ph ind2">(ว่าง)</p>`);
@@ -68,7 +67,7 @@ export function planPreviewHtml(ctx, plan) {
   out.push(H(12, SECTIONS[11].title));
   const toCell = (t) => (lines(t).length ? lines(t) : [""]).map((l) => `<div>${l ? "- " + esc(stripNum(l)) : "&nbsp;"}</div>`).join("");
   out.push(`<table class="pt"><tr><th>รายการประเมิน</th><th>วิธีการวัด</th><th>เครื่องมือวัด</th><th>เกณฑ์การประเมินผล</th></tr>${(sec.assessment ?? []).map((a) => {
-    const k = /\(K\)/.test(a.item) ? "K" : /\(P\)/.test(a.item) ? "P" : /\(A\)/.test(a.item) ? "A" : null;
+    const k = /\(K\)/.test(a.item) ? "K" : /\(P\)/.test(a.item) ? "P" : /\(A\)/.test(a.item) ? "A" : /\(S\)/.test(a.item) ? "S" : null;
     return `<tr><td><b>${esc(a.item)}</b>${k ? lines(sec.objectives?.[k]).map((l) => `<div>- ${esc(stripNum(l))}</div>`).join("") : ""}</td><td>${toCell(a.method)}</td><td>${toCell(a.tool)}</td><td>${toCell(a.criteria)}</td></tr>`;
   }).join("")}</table>`);
 

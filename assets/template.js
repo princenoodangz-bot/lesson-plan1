@@ -51,7 +51,7 @@ export const SECTIONS = [
 ];
 
 export const emptySections = () => ({
-  objectives: { K: "", P: "", A: "" },
+  objectives: { K: "", P: "", A: "", S: "" },
   content: "",
   key_idea: "",
   traits: [],
@@ -67,6 +67,7 @@ export const emptySections = () => ({
     { item: "ทักษะ/กระบวนการ (P)", method: "", tool: "", criteria: "" },
     { item: "จิตพิสัย (A)", method: "", tool: "", criteria: "" },
     { item: "คุณลักษณะอันพึงประสงค์", method: "", tool: "", criteria: "" },
+    { item: "เศรษฐกิจพอเพียง (S)", method: "สังเกตพฤติกรรม", tool: "แบบประเมินเศรษฐกิจพอเพียง", criteria: "ผ่านระดับ 2 ขึ้นไป" },
   ],
 });
 
@@ -124,7 +125,7 @@ ${lines(indicators)}
 คุณลักษณะอันพึงประสงค์ เลือกจากรายการนี้เท่านั้น: ${TRAITS.join(", ")}
 
 ตอบเป็น JSON รูปแบบนี้เท่านั้น (ค่าเป็นข้อความภาษาไทย ใช้ \\n แยกบรรทัด):
-{"objectives":{"K":"...","P":"...","A":"..."},
+{"objectives":{"K":"...","P":"...","A":"...","S":"จุดประสงค์ด้านเศรษฐกิจพอเพียง 1 ข้อ (พอประมาณ มีเหตุผล มีภูมิคุ้มกัน) ที่วัดได้ในแผนนี้"},
 "content":"สาระการเรียนรู้ ขึ้นต้นด้วย - ทีละบรรทัด",
 "key_idea":"...",
 "traits":["..."],
