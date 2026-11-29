@@ -153,6 +153,7 @@ async function loadInds(curriculum, subject, grade) {
     sb.from("user_indicators").select("code,description,kind,standard_code").eq("curriculum_id", curriculum).eq("subject_id", subject).eq("grade", grade).order("code"),
   ]);
   const m = new Map(must(a).map((i) => [i.code, i])); must(b).forEach((i) => m.set(i.code, i));
+  try { const { data } = await sb.from("core_contents").select("code,content").eq("curriculum_id", curriculum).eq("subject_id", subject).eq("grade", grade); (data ?? []).forEach((c) => { const i = m.get(c.code); if (i && c.content) m.set(c.code, { ...i, core: c.content }); }); } catch {}
   return [...m.values()].sort((x, y) => x.code.localeCompare(y.code, "th", { numeric: true }));
 }
 async function loadStds(curriculum, subject) {
@@ -218,6 +219,29 @@ async function fetchOfficial(subject, grade, curriculum) {
   if (/NOTFOUND/.test(clean) && !/ป\.?\s*\d\s*\/\s*\d/.test(clean)) return null;
   const r = parseCurriculumText(clean, grade);
   return r.indicators.length ? { ...r, expect: src?.expect?.[grade - 1] ?? null } : null;
+}
+// ---- สาระการเรียนรู้แกนกลาง (core content) per indicator — fetched once from the official document and stored per user
+async function fetchCore(subject, grade, curriculum, inds) {
+  const name = subjName(subject), src = srcFor(name);
+  const cn = curriculum === "2551r60" ? "หลักสูตรแกนกลางการศึกษาขั้นพื้นฐาน พ.ศ. 2551 (ฉบับปรับปรุง พ.ศ. 2560)" : `หลักสูตร ${curriculum}`;
+  const prompt = `ไปอ่านเอกสาร "ตัวชี้วัดและสาระการเรียนรู้แกนกลาง" กลุ่มสาระ${name} ของ${cn} ${src ? "เริ่มจากเอกสารนี้: " + src.url + " (ถ้าเปิดไม่ได้ให้ค้นเว็บหาเอกสารทางการ)" : "ค้นเว็บหาเอกสารทางการ (academic.obec.go.th, ipst.ac.th)"}
+ในตารางของชั้นประถมศึกษาปีที่ ${grade} คอลัมน์ขวาคือ "สาระการเรียนรู้แกนกลาง" ให้คัดลอกเนื้อหาของคอลัมน์นั้นที่อยู่ตรงกับตัวชี้วัดแต่ละข้อด้านล่าง ตามต้นฉบับ ห้ามแต่งเพิ่ม ห้ามสรุป (ถ้าหลายตัวชี้วัดใช้สาระเดียวกัน ให้ใส่ซ้ำได้)
+ตัวชี้วัด:
+${inds.map((i) => `${i.code} ${i.description}`).join("\n")}
+รูปแบบคำตอบ บรรทัดละ 1 ตัวชี้วัด ใช้รหัสตามที่ให้ไว้ทุกตัวอักษร: รหัสตัวชี้วัด :: สาระการเรียนรู้แกนกลาง (หลายข้อย่อยคั่นด้วย ; )
+ถ้าหาไม่พบให้ตอบว่า NOTFOUND`;
+  const { data: { session } } = await sb.auth.getSession();
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/curriculum-fetch`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY }, body: JSON.stringify({ prompt, system: "คุณคัดลอกข้อความจากเอกสารหลักสูตรทางการตามต้นฉบับเท่านั้น" }) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || "ดึงสาระแกนกลางไม่สำเร็จ");
+  refreshQuota();
+  const norm = (t) => String(t).replace(/\s+/g, "").replace(/[๐-๙]/g, (d) => "๐๑๒๓๔๕๖๗๘๙".indexOf(d));
+  const byKey = new Map(inds.map((i) => [norm(i.code), i.code])), got = {};
+  String(out.text ?? "").replace(/[*`#>|]/g, "").split(/\r?\n/).forEach((l) => {
+    const m = l.match(/^\s*[-•·]?\s*(.+?)\s*::\s*(.+)$/); if (!m) return;
+    const code = byKey.get(norm(m[1])); if (code && m[2].trim() && !/NOTFOUND/.test(m[2])) got[code] = m[2].trim().slice(0, 800);
+  });
+  return got;
 }
 let IMP = null;
 async function indicatorsFor(cs) {
@@ -551,8 +575,9 @@ function renderT1Prev() {
   box.innerHTML = `${fetchBox}<div class="card">
     <h3>มาตรฐานและตัวชี้วัด (${T1.ind.length} ตัวชี้วัด)</h3>
     ${Object.entries(by).map(([sc, list]) => `<details class="sec" open><summary>มาตรฐาน ${esc(sc)} ${esc(T1.std[sc]?.description ?? "")}</summary><div class="body">
-      <div class="tablewrap"><table><tr><th style="width:130px">รหัส</th><th>ตัวชี้วัด</th><th style="width:110px">ประเภท</th></tr>
-      ${list.map((i) => `<tr><td>${esc(i.code)}</td><td>${esc(i.description)}</td><td>${esc(i.kind ?? "")}</td></tr>`).join("")}</table></div></div></details>`).join("")}
+      <div class="tablewrap"><table><tr><th style="width:130px">รหัส</th><th>ตัวชี้วัด</th><th>สาระการเรียนรู้แกนกลาง</th><th style="width:90px">ประเภท</th></tr>
+      ${list.map((i) => `<tr><td>${esc(i.code)}</td><td>${esc(i.description)}</td><td class="small">${i.core ? esc(i.core) : '<span class="muted">—</span>'}</td><td>${esc(i.kind ?? "")}</td></tr>`).join("")}</table></div></div></details>`).join("")}
+    <div class="row" style="margin-top:8px"><button class="btn accent" data-act="t1-core" ${T1.fetched ? "disabled" : ""}>🌐 ดึงสาระการเรียนรู้แกนกลางจากเอกสารหลักสูตร</button><span class="muted small">${T1.ind.filter((i) => i.core).length}/${T1.ind.length} ตัวชี้วัดมีสาระแกนกลางแล้ว — ใช้ให้ AI เขียนเนื้อหาตรงหลักสูตร${T1.fetched ? " (บันทึกตัวชี้วัดก่อน)" : ""}</span></div>
   </div>
   <div class="card accent">
     <h3>โครงสร้างเวลาเรียน</h3>
@@ -1431,6 +1456,14 @@ const actions = {
       } catch (e) { T1.fetchErr = e.message; }
     }
     renderT1Prev();
+  }),
+  "t1-core": (b) => busy(b, async () => {
+    if (!T1.ind?.length) return; toast("กำลังอ่านเอกสารหลักสูตร อาจใช้เวลา 30-90 วินาที...");
+    const got = await fetchCore(T1.subject, T1.grade, T1.curriculum, T1.ind), rows = Object.entries(got).map(([code, content]) => ({ owner_id: S.user.id, curriculum_id: T1.curriculum, subject_id: T1.subject, grade: T1.grade, code, content, updated_at: new Date().toISOString() }));
+    if (!rows.length) throw new Error("ไม่พบสาระการเรียนรู้แกนกลางในเอกสาร ลองใหม่อีกครั้ง");
+    must(await sb.from("core_contents").upsert(rows, { onConflict: "owner_id,curriculum_id,subject_id,grade,code" }));
+    S.indCache = {}; T1.ind = await loadInds(T1.curriculum, T1.subject, T1.grade); renderT1Prev();
+    toast(`บันทึกสาระแกนกลาง ${rows.length}/${T1.ind.length} ตัวชี้วัดแล้ว ตรวจเทียบเอกสารก่อนใช้`, rows.length < T1.ind.length ? "" : "ok");
   }),
   "t1-fetch-save": (b) => busy(b, async () => {
     const r = T1.fetched; if (!r) return;

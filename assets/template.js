@@ -90,7 +90,7 @@ export const skillGuide = (inds) => !isSkillStrand(inds) ? "" : `
 5) ขั้นประเมิน: ประเมินการปฏิบัติด้วยแบบตรวจสอบรายการ (checklist/rubric) ตามขั้นตอนของทักษะ และสังเกตคุณลักษณะ (มีวินัย น้ำใจนักกีฬา ความปลอดภัย) แล้วสรุป/ทบทวนร่วมกัน
 จุดประสงค์ P ต้องเป็นหลัก (ปฏิบัติได้ถูกต้อง) K เป็นรองและสั้น สื่อ/อุปกรณ์ให้ระบุอุปกรณ์กีฬา สนาม และจำนวนต่อกลุ่ม ในการวัดผล เน้นประเมินการปฏิบัติ${""}
 `;
-const lines = (arr) => arr.map((i) => `- ${i.code}: ${i.description}`).join("\n");
+const lines = (arr) => arr.map((i) => `- ${i.code}: ${i.description}${i.core ? `\n    สาระการเรียนรู้แกนกลาง (ตามหลักสูตร ใช้เป็นขอบเขตเนื้อหา): ${String(i.core).slice(0, 400)}` : ""}`).join("\n");
 
 export function promptStructure({ subject, grade, curriculum, totalHours, semesters, indicators, material }) {
   const examHours = semesters; // 1 hour per semester
