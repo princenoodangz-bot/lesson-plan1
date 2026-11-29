@@ -778,8 +778,14 @@ function syncMediaKit(sec) {
 const MK_COL = [["#ffe3ec", "#e0457b"], ["#d9f5e6", "#1f9d63"], ["#dcecff", "#2f7fe0"], ["#e8defa", "#7b4fd0"], ["#fff0d1", "#e08a00"], ["#d6f5f2", "#0f9d95"]];
 const mkFullPrompt = (k) => {
   let base = String(k.prompt ?? "").replace(/No (Thai|English)( or (Thai|English))? text( in the image)?\.?/gi, "").replace(/ไม่ต้องมีตัวอักษร[^\n.]*\.?/g, "").trim();
-  if (k.type === "ใบงาน" || k.type === "ใบความรู้") return base;
   const topic = S.plan?.title ?? "";
+  if (k.type === "ใบงาน" || k.type === "ใบความรู้") return `${base}
+
+LAYOUT (important):
+- ONE portrait A4 page, white background, decorative border, 1.5 cm clear margins, content centered and evenly spread so the page looks full but not crowded.
+- Big title banner at the top, then${k.type === "ใบงาน" ? ' a line "ชื่อ-นามสกุล ........ ชั้น ........ เลขที่ ........", an instruction box, numbered questions with dotted answer lines' : " short readable paragraphs with simple cute illustrations"}.
+- Child-friendly colourful style for Thai primary school. Use large, clear, rounded Thai font. Copy every Thai word EXACTLY with correct spelling, tone marks and vowels; do not invent other text.
+- Small footer, centered: ${k.name} · เรื่อง ${topic}`;
   return `${base}
 
 LAYOUT (important):
