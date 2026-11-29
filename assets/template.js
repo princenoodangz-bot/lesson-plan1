@@ -387,6 +387,15 @@ ${String(media || "").trim() || "(ว่าง)"}
 }
 
 // เกณฑ์การประเมิน (รูบริก) แยกตามรายการประเมิน → ตารางพร้อมแนบ Word
+
+// ใบงาน/ใบความรู้ของแผน (จากเอกสารแนบ และสื่อที่เตรียมไว้) → ข้อความให้ AI เทียบเกณฑ์
+export function worksheetText(sec) {
+  const out = [];
+  (sec?.attachments ?? []).filter((a) => /ใบงาน|ใบความรู้/.test(a.title ?? "") && !/^เฉลย/.test(a.title ?? "")).forEach((a) => out.push(`[${a.title}]\n${String(a.body ?? "").slice(0, 1500)}`));
+  (sec?.media_kit ?? []).filter((k) => (k.type === "ใบงาน" || k.type === "ใบความรู้") && String(k.content ?? "").trim()).forEach((k) => { if (!out.some((o) => o.startsWith(`[${k.name}]`))) out.push(`[${k.name}]\n${String(k.content).slice(0, 1500)}`); });
+  return out.join("\n\n").slice(0, 3500);
+}
+
 export function promptRubric({ subject, grade, unit, plan, indicators, assessment, which }) {
   const names = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์", "เศรษฐกิจพอเพียง (S)"];
   const items = which.map((i) => `${i}. ${assessment?.[i]?.item || names[i] || `รายการที่ ${i + 1}`} — วิธีวัด: ${assessment?.[i]?.method || "-"} | เครื่องมือ: ${assessment?.[i]?.tool || "-"} | เกณฑ์เดิม: ${assessment?.[i]?.criteria || "-"}`).join("\n");
@@ -397,12 +406,17 @@ export function promptRubric({ subject, grade, unit, plan, indicators, assessmen
 ${lines(indicators ?? [])}
 จุดประสงค์: K ${plan?.sections?.objectives?.K || "-"} | P ${plan?.sections?.objectives?.P || "-"} | A ${plan?.sections?.objectives?.A || "-"}
 สาระการเรียนรู้: ${String(plan?.sections?.content || "-").slice(0, 800)}
+กิจกรรมการสอนจริงของแผนนี้ (ใช้อ้างอิงเกณฑ์ด้านทักษะ P และจิตพิสัย A):
+${(plan?.sections?.process ?? []).map((t, k) => `${PROCESS_STEPS[k]}: ${String(t || "-").replace(/\s+/g, " ").slice(0, 450)}`).join("\n")}
+ใบงาน/ใบความรู้ที่แนบกับแผนนี้ (เกณฑ์ด้านความรู้ K ต้องวัดตรงกับข้อคำถามในใบงานนี้):
+${worksheetText(plan?.sections) || "(ยังไม่มีใบงาน)"}
 
 รายการประเมินที่ต้องเขียนเกณฑ์ (index ตามเลขหน้า):
 ${items}
 
 สำหรับแต่ละรายการ เขียน "รายการประเมิน" 4-6 ข้อ เป็นประโยคสั้น ๆ ที่สังเกตหรือวัดได้จริงในแผนนี้ ให้สอดคล้องกับจุดประสงค์ ตัวชี้วัด และเครื่องมือวัดของรายการนั้น (ใช้ระดับคะแนน 3/2/1 ระบบสร้างตารางเกณฑ์เอง ไม่ต้องเขียนระดับ)
 ตัวอย่างรูปแบบข้อ: "1.1 อธิบายความสำคัญของระบบย่อยอาหารได้ถูกต้อง" ขึ้นต้นด้วยเลขข้อ
+กฎความสอดคล้อง: (1) รายการ K ให้ 1 ข้อเกณฑ์ต่อ 1-2 ข้อคำถามในใบงานด้านบน ใช้เนื้อหา/คำศัพท์เดียวกับใบงานและต่อท้ายว่า (ใบงานข้อ N) ถ้ามีใบงาน (2) รายการ P อ้างทักษะ/กิจกรรมที่เด็กทำจริงในขั้นตอนการสอนด้านบน (3) รายการ A ใช้พฤติกรรมที่เห็นได้ในกิจกรรมของแผนนี้ ห้ามเขียนกว้าง ๆ ที่ใช้ได้กับทุกแผน
 ห้ามเขียนครูถามว่า/ตัวอย่างคำตอบ
 ตอบ JSON: {"rubrics":[{"index":0,"items":["1.1 ...","1.2 ..."]}]}`;
 }
