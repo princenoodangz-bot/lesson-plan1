@@ -1155,12 +1155,12 @@ async function render8() {
   const body = S.units.map((u) => {
     const ps = plans.filter((p) => p.unit_id === u.id);
     return `<div class="card"><div class="row"><label style="flex-direction:row;gap:8px;color:var(--text)"><input type="checkbox" data-t8u="${u.id}"> <b>หน่วยที่ ${u.seq} ${esc(u.name)}</b></label><span class="muted small">${ps.length} แผน</span><button class="btn small" data-act="t8-unit" data-id="${u.id}" ${ps.length ? "" : "disabled"}>โหลดทั้งหน่วย (1 ไฟล์)</button></div>
-      ${ps.map((p) => `<div class="row" style="margin-top:6px"><label style="flex:1;flex-direction:row;gap:8px;color:var(--text)"><input type="checkbox" data-t8p="${p.id}" data-u="${u.id}" ${T8.sel.has(p.id) ? "checked" : ""}> แผนที่ ${p.seq} ${esc(p.title)} ${planPill(p)}</label><button class="btn small" data-act="t8-prev" data-id="${p.id}">👁 พรีวิว</button><button class="btn small" data-act="t8-one" data-id="${p.id}">โหลด</button></div>
+      ${ps.map((p) => `<div class="row" style="margin-top:6px"><label style="flex:1;flex-direction:row;gap:8px;color:var(--text)"><input type="checkbox" data-t8p="${p.id}" data-u="${u.id}" ${T8.sel.has(p.id) ? "checked" : ""}> แผนที่ ${p.seq} ${esc(p.title)} ${planPill(p)}</label><button class="btn small" data-act="t8-prev" data-id="${p.id}">👁 พรีวิว</button><button class="btn small" data-act="t8-one" data-id="${p.id}">โหลด Word</button><button class="btn small accent" data-act="t8-pdf1" data-id="${p.id}">📕 PDF</button></div>
       <div class="row small" style="margin:2px 0 4px 26px"><label style="flex:1;flex-direction:row;gap:6px;align-items:center">ชื่อไฟล์<input data-t8name="${p.id}" value="${esc(T8.names[p.id] ?? t8Name(p))}" style="flex:1;min-width:160px"></label></div>
       <div id="t8pv-${p.id}" class="hidden"></div>`).join("") || '<div class="muted small">ยังไม่มีแผน</div>'}</div>`;
   }).join("") || '<div class="muted">ยังไม่มีหน่วยการเรียนรู้</div>';
   el.innerHTML = `<div class="card accent"><h2>9 · ดาวน์โหลด <span class="muted small">— เลือกแล้วโหลดเป็นไฟล์ Word แยกรายแผน</span></h2>
-    <div class="row"><button class="btn small" data-act="t8-all">เลือกทั้งหมด</button><button class="btn small" data-act="t8-none">ล้างที่เลือก</button><button class="btn small primary" data-act="t8-zip">โหลดที่เลือก (ZIP แยกไฟล์)</button><button class="btn small accent" data-act="t8-each">โหลดที่เลือกทีละไฟล์</button></div>
+    <div class="row"><button class="btn small" data-act="t8-all">เลือกทั้งหมด</button><button class="btn small" data-act="t8-none">ล้างที่เลือก</button><button class="btn small primary" data-act="t8-zip">โหลดที่เลือก (ZIP แยกไฟล์)</button><button class="btn small accent" data-act="t8-each">โหลดที่เลือกทีละไฟล์</button><button class="btn small accent" data-act="t8-pdf">📕 PDF ที่เลือก (รวมไฟล์เดียว)</button></div>
     <div class="muted small" id="t8n" style="margin-top:6px">เลือก 0 แผน</div><div class="small" style="margin-top:6px"><b>สร้างเสร็จแล้ว ${plans.filter((p) => planState(p).done).length} / ${plans.length} แผน</b>${plans.filter((p) => !planState(p).done).length ? ` · ยังไม่เสร็จ: ${plans.filter((p) => !planState(p).done).map((p) => "แผนที่ " + p.seq).join(", ")}` : ""}</div></div>
     ${body}
     <div class="card"><h3>ข้อมูลหลักสูตรของรายวิชานี้</h3><p class="muted small">มาตรฐานและตัวชี้วัดที่ใช้อยู่ในรายวิชา</p><div class="row"><button class="btn small" data-act="t8-csv">โหลดตัวชี้วัด (CSV)</button><button class="btn small" data-act="t8-json">โหลดข้อมูลทั้งหมด (JSON)</button></div></div>`;
@@ -1177,6 +1177,23 @@ async function t8Files(list) {
   const m = await import("./export.js"); const out = [];
   for (const p of list) { const u = S.units.find((x) => x.id === p.unit_id); const { blob, name } = await m.planBlob(await exportCtx(u), [{ ...p, indicator_codes: p.indicator_codes ?? [], sections: p.sections ?? {} }]); out.push({ blob, name: (T8.names[p.id] || t8Name(p)).replace(/\.docx$/i, "").replace(/[\\/:*?"<>|]/g, "_") + ".docx" }); }
   return out;
+}
+async function printPlansPdf(list, title) {
+  const { planPreviewHtml } = await import("./preview.js");
+  const css = await fetch("assets/app.css").then((r) => r.text()).catch(() => "");
+  let html = "";
+  for (const p of list) { const u = S.units.find((x) => x.id === p.unit_id), ctx = await exportCtx(u); html += `<div class="pdfplan">${planPreviewHtml(ctx, { ...p, indicator_codes: p.indicator_codes ?? [], sections: p.sections ?? {} })}</div>`; }
+  const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  fr.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}
+body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:1.5cm 1.75cm 1.5cm 3cm}
+.paper{box-shadow:none!important;border:0!important;padding:0!important;max-width:none!important;border-radius:0!important}
+.paper hr{border:0!important;margin:0!important;height:0;page-break-after:always;break-after:page}
+.pdfplan{page-break-after:always;break-after:page}.pdfplan:last-child{page-break-after:auto;break-after:auto}
+.paper table,.paper tr{page-break-inside:avoid}</style></head><body>${html}</body></html>`;
+  document.body.appendChild(fr);
+  await new Promise((res) => { fr.onload = res; setTimeout(res, 1500); });
+  await new Promise((r) => setTimeout(r, 400)); fr.contentWindow.focus(); fr.contentWindow.print();
+  setTimeout(() => fr.remove(), 60000); toast("เปิดหน้าต่างพิมพ์แล้ว เลือกบันทึกเป็น PDF (iPad: กดแชร์ → บันทึกลงไฟล์)", "ok");
 }
 const t8Chosen = () => (T8.plans ?? []).filter((p) => T8.sel.has(p.id));
 function t8Download(blob, name) { return import("./export.js").then((m) => m.saveBlob(blob, name)); }
@@ -1898,6 +1915,8 @@ Object.assign(actions, {
     const p = T8.plans.find((x) => x.id === b.dataset.id), u = S.units.find((x) => x.id === p.unit_id), { planPreviewHtml } = await import("./preview.js");
     const ctx = await exportCtx(u); box.innerHTML = `<div class="small muted">พรีวิว — กด 👁 อีกครั้งเพื่อปิด</div>` + planPreviewHtml(ctx, { ...p, indicator_codes: p.indicator_codes ?? [], sections: p.sections ?? {} }); box.classList.remove("hidden");
   }),
+  "t8-pdf1": (b) => busy(b, async () => { const p = T8.plans.find((x) => x.id === b.dataset.id); await printPlansPdf([p], T8.names[p.id] || t8Name(p)); }),
+  "t8-pdf": (b) => busy(b, async () => { const l = t8Chosen(); if (!l.length) return toast("ยังไม่ได้เลือกแผน", "err"); await printPlansPdf(l, l.length === 1 ? (T8.names[l[0].id] || t8Name(l[0])) : `${S.course?.course_code || "แผน"}_${l.length}แผน`); }),
   "t8-one": (b) => busy(b, async () => { const p = T8.plans.find((x) => x.id === b.dataset.id); const [f] = await t8Files([p]); await t8Download(f.blob, f.name); }),
   "t8-unit": (b) => busy(b, async () => { const u = S.units.find((x) => x.id === b.dataset.id); const m = await import("./export.js"); const { blob, name } = await m.planBlob(await exportCtx(u), T8.plans.filter((p) => p.unit_id === u.id)); await t8Download(blob, name); }),
   "t8-each": (b) => busy(b, async () => { const l = t8Chosen(); if (!l.length) return toast("ยังไม่ได้เลือกแผน", "err"); for (const f of await t8Files(l)) { await t8Download(f.blob, f.name); await new Promise((r) => setTimeout(r, 600)); } }),
