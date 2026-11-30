@@ -69,7 +69,7 @@ export async function buildDoc(ctx, plans) {
     out.push(hline(`รายวิชา${ctx.subject}    รหัสวิชา ${c.course_code ?? ""}    ชั้นประถมศึกษาปีที่ ${c.grade}`));
     out.push(hline(`หน่วยการเรียนรู้ที่ ${u.seq}    เรื่อง ${u.name}    เวลา ${u.hours} ชั่วโมง`));
     out.push(hline(`เรื่อง ${plan.title}    เวลา ${plan.hours} ชั่วโมง`));
-    out.push(new Paragraph({ children: [run("\t")], tabStops: [{ type: TabStopType.RIGHT, position: cm(16.5), leader: LeaderType.DOT }], spacing: { line: 250, lineRule: LineRuleType.AUTO } }));
+    out.push(new Paragraph({ children: [run("\t")], tabStops: [{ type: TabStopType.RIGHT, position: cm(17.5), leader: LeaderType.DOT }], spacing: { line: 250, lineRule: LineRuleType.AUTO } }));
 
     // 1
     out.push(head(1, SECTIONS[0].title));
@@ -139,9 +139,9 @@ export async function buildDoc(ctx, plans) {
       const bd = { style: BorderStyle.SINGLE, size: 4, color: "BBBBBB" }, bds = { top: bd, bottom: bd, left: bd, right: bd };
       const rowsV = vids.map((v) => new TableRow({ cantSplit: true, children: [
         new TableCell({ width: { size: cm(2.8), type: WidthType.DXA }, borders: bds, verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: qpng.get(v.url) ? [new ImageRun({ type: "png", data: qpng.get(v.url), transformation: { width: 72, height: 72 } })] : [run("(QR)")] })] }),
-        new TableCell({ width: { size: cm(13.2), type: WidthType.DXA }, borders: bds, verticalAlign: VerticalAlign.CENTER, children: [para(v.title || "คลิปวิดีโอ", { bold: true }), para([v.channel ? `ช่อง ${v.channel}` : "", v.url].filter(Boolean).join("  ·  "), { size: 22 })] }),
+        new TableCell({ width: { size: cm(14.2), type: WidthType.DXA }, borders: bds, verticalAlign: VerticalAlign.CENTER, children: [para(v.title || "คลิปวิดีโอ", { bold: true }), para([v.channel ? `ช่อง ${v.channel}` : "", v.url].filter(Boolean).join("  ·  "), { size: 22 })] }),
       ] }));
-      out.push(new Table({ width: { size: cm(16), type: WidthType.DXA }, columnWidths: [cm(2.8), cm(13.2)], rows: rowsV, layout: TableLayoutType.FIXED, indent: { size: cm(0.6), type: WidthType.DXA } }));
+      out.push(new Table({ width: { size: cm(17), type: WidthType.DXA }, columnWidths: [cm(2.8), cm(14.2)], rows: rowsV, layout: TableLayoutType.FIXED, indent: { size: cm(0.6), type: WidthType.DXA } }));
     }
 
     // 11
@@ -154,7 +154,7 @@ export async function buildDoc(ctx, plans) {
 
     // 12
     out.push(head(12, SECTIONS[11].title));
-    const W = [6.0, 3.4, 3.2, 3.9];
+    const W = [6.4, 3.6, 3.4, 4.1];
     const hdr = new TableRow({ tableHeader: true, children: ["รายการประเมิน", "วิธีการวัด", "เครื่องมือวัด", "เกณฑ์การประเมินผล"].map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER })], W[i], { fill: "F2F2F2" })) });
     const rows = (sec.assessment ?? []).map((a) => {
       const k = /\(K\)/.test(a.item) ? "K" : /\(P\)/.test(a.item) ? "P" : /\(A\)/.test(a.item) ? "A" : /\(S\)/.test(a.item) ? "S" : null;
@@ -164,7 +164,7 @@ export async function buildDoc(ctx, plans) {
     });
     out.push(new Table({ width: { size: cm(W.reduce((x, y) => x + y)), type: WidthType.DXA }, columnWidths: W.map(cm), rows: [hdr, ...rows], layout: TableLayoutType.FIXED }));
     // 13 - post-teaching record
-    const dl = (label = "", left = 0) => new Paragraph({ children: [run(label), run("\t")], indent: { left: cm(left) }, tabStops: [{ type: TabStopType.RIGHT, position: cm(16.5), leader: LeaderType.DOT }], spacing: { line: 250, lineRule: LineRuleType.AUTO } });
+    const dl = (label = "", left = 0) => new Paragraph({ children: [run(label), run("\t")], indent: { left: cm(left) }, tabStops: [{ type: TabStopType.RIGHT, position: cm(17.5), leader: LeaderType.DOT }], spacing: { line: 250, lineRule: LineRuleType.AUTO } });
     const dots = "...............";
     const sign = (role, name, extra) => {
       out.push(para(`ลงชื่อ .........................................${role ? ` (${role})` : ""}`, { indent: { left: cm(7.6) }, before: 160 }));
@@ -241,7 +241,7 @@ export async function buildDoc(ctx, plans) {
       paragraphStyles: [{ id: "Heading1", name: "Heading 1", basedOn: "Normal", next: "Normal", quickFormat: true, run: { font: FONT, size: SZ, bold: true, color: "000000" }, paragraph: { spacing: { before: 0, after: 0 } } }],
     },
     sections: [{
-      properties: { page: { size: { width: 11906, height: 16838 }, margin: { left: cm(2.5), right: cm(2), top: cm(2), bottom: cm(1.8) } } },
+      properties: { page: { size: { width: 11906, height: 16838 }, margin: { left: cm(1.75), right: cm(1.75), top: cm(2.2), bottom: cm(2.2) } } },
       footers: ctx.multi ? { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: SZ })] })] }) } : undefined,
       children,
     }],
