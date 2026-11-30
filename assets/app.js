@@ -907,7 +907,7 @@ async function renderPlanEditor() {
   const box = $("#t4edit"); if (!box) return;
   if (!S.plan) { box.innerHTML = '<div class="card muted">เลือกหรือเพิ่มแผนทางซ้าย</div>'; return; }
   const p = S.plan, sec = { ...emptySections(), ...p.sections };
-  sec.process = (sec.process ?? []).map((t) => String(t ?? "").replace(/ครูถามว่า\s*([:：])/g, "คำถาม$1"));
+  sec.process = (((sec.process ?? []).slice(1).some((t) => String(t ?? "").trim())) ? sec.process : splitProcess(sec.process ?? [])).map((t) => String(t ?? "").replace(/ครูถามว่า\s*([:：])/g, "คำถาม$1"));
   p.sections = sec; syncTraitRubric(sec); if (!(sec.assessment ?? []).some((a) => /เศรษฐกิจพอเพียง/.test(a.item))) (sec.assessment ??= []).push({ item: "เศรษฐกิจพอเพียง (S)", method: "สังเกตพฤติกรรม", tool: "แบบประเมินเศรษฐกิจพอเพียง", criteria: "ผ่านระดับ 2 ขึ้นไป" }); sec.objectives = { S: "", ...sec.objectives }; syncMediaKit(sec); if (cleanQA(sec)) { toast("ลบบรรทัดครูถาม/ตัวอย่างคำตอบที่อยู่นอกขั้นการสอนออกแล้ว (บันทึกเมื่อกดบันทึก)"); }
   const allInds = await courseIndicators();
   const sel = allInds.filter((i) => p.indicator_codes.includes(i.code));
@@ -1929,6 +1929,18 @@ function collectPlan() {
 
 const QA_PATHS = ["objectives.K", "objectives.P", "objectives.A", "objectives.S", "content", "key_idea", "media", "competencies.local", "competencies.key", "sufficiency.moderation", "sufficiency.reason", "sufficiency.immunity", "sufficiency.knowledge", "sufficiency.morality", "resources.inside", "resources.outside", "resources.local"];
 function cleanQA(sec) { let n = 0; const fix = (path) => { const v = pGet(sec, path); if (typeof v === "string" && /ครูถามว่า|^[\s\-•]*คำถาม\s*[:：]|ตัวอย่างคำตอบ/.test(v)) { pSet(sec, path, stripQA(v)); n++; } }; QA_PATHS.forEach(fix); (sec.assessment ?? []).forEach((a) => ["method", "tool", "criteria"].forEach((k) => { if (typeof a[k] === "string" && /ครูถามว่า|ตัวอย่างคำตอบ/.test(a[k])) { a[k] = stripQA(a[k]); n++; } })); return n; }
+// split a process answer that came back as one blob / one array item into 5 steps by "ขั้นที่ N" markers
+function splitProcess(v) {
+  let arr = Array.isArray(v) ? v.map((x) => String(x ?? "")) : [String(v ?? "")];
+  const mk = /(?:^|\n)\s*(?:#+\s*|\*+\s*)?ขั้น(?:ที่)?\s*([1-5๑-๕])\b/g;
+  const blob = arr.filter((x) => (x.match(mk) ?? []).length >= 2);
+  if (!blob.length && arr.length >= 5) return arr.slice(0, 5);
+  if (!blob.length && arr.filter((x) => x.trim()).length > 1) return Array.from({ length: 5 }, (_, i) => arr[i] ?? "");
+  const text = arr.join("\n"), out = ["", "", "", "", ""], idx = [...text.matchAll(/(?:^|\n)\s*(?:#+\s*|\*+\s*)?ขั้น(?:ที่)?\s*([1-5๑-๕])\b/g)];
+  if (idx.length < 2) return Array.from({ length: 5 }, (_, i) => arr[i] ?? "");
+  idx.forEach((m, j) => { const n = "๑๒๓๔๕".includes(m[1]) ? "๑๒๓๔๕".indexOf(m[1]) : Number(m[1]) - 1, st = m.index + (text[m.index] === "\n" ? 1 : 0), en = j + 1 < idx.length ? idx[j + 1].index : text.length; out[n] = (out[n] ? out[n] + "\n" : "") + text.slice(st, en).trim(); });
+  return out;
+}
 function planFromOut(out, prev) {
   const base = emptySections(), lines = (v) => Array.isArray(v) ? v.join("\n") : String(v ?? "");
   const r = planFromOut0(out, prev, base, lines); cleanQA(r); return r;
@@ -1942,7 +1954,7 @@ function planFromOut0(out, prev, base, lines) {
     resources: { inside: lines(out.resources?.inside), outside: lines(out.resources?.outside) || "-", local: lines(out.resources?.local) || "-" },
     focus: prev.focus ?? base.focus,
     attachments: prev.attachments ?? [], media_kit: prev.media_kit ?? [], rubric: prev.rubric ?? [],
-    process: Array.from({ length: 5 }, (_, i) => String(out.process?.[i] ?? "")),
+    process: splitProcess(out.process),
     diagrams: Array.isArray(out.diagrams) ? Array.from({ length: 5 }, (_, i) => cleanSpec(out.diagrams[i])) : (prev.diagrams ?? []),
     content: lines(out.content), media: lines(out.media), traits: (out.traits ?? []).filter((t) => TRAITS.includes(t)),
     assessment: base.assessment.map((a, i) => ({ ...a, ...(out.assessment?.[i] ?? {}), item: a.item })),
