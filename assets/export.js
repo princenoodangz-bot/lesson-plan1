@@ -1,5 +1,5 @@
 // Word (.docx) export that follows the school's original plan layout:
-// A4, margins L3.17 R1.75 T2.30 B1.50 cm, TH SarabunIT๙ 16.5/16 pt, 12 numbered sections, 4-column assessment table.
+// A4, margins L3.17 R1.75 T2.30 B1.50 cm, TH SarabunIT๙ 16 pt, 12 numbered sections, 4-column assessment table.
 import { diagramSvg, svgToPng, diagCaption, DIAG_SIZE } from "./diagram.js";
 import { qrPng } from "./qr.js";
 import { lineKind, parseAttachment, attachmentSheets, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
@@ -7,7 +7,7 @@ import { lineKind, parseAttachment, attachmentSheets, SECTIONS, PROCESS_STEPS, S
 const DOCX_CDN = "https://cdn.jsdelivr.net/npm/docx@9.16.1/+esm";
 const FONT = "TH SarabunIT๙";
 const cm = (v) => Math.round(v * 567); // cm -> twips
-const SZ = 33;   // 16.5 pt (half-points)
+const SZ = 32;   // 16 pt (half-points)
 const SZ_S = 32; // 16 pt
 
 async function getDocx() {
