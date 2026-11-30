@@ -37,7 +37,12 @@ export async function buildDoc(ctx, plans) {
   let dn = (n) => n;
   const head = (n, title, o = {}) => { const h = para(`${dn(n)}. ${title}`, { bold: true, before: 80, keepNext: true, ...o }); h._secN = n; return h; };
   const sub = (text) => para(text, { bold: true, indent: { left: cm(1.27) }, keepNext: true });
-  const body = (text, o = {}) => para(text, { align: AlignmentType.THAI_DISTRIBUTE, indent: { firstLine: cm(1.27), left: o.left ?? 0 }, ...o });
+  // list items (1. / 1) / - ) get a hanging indent so wrapped lines align with the text; plain paragraphs: first-line indent at the top level, flush inside indented blocks
+  const body = (text, o = {}) => {
+    const left = o.left ?? 0, m = String(text).match(/^(\(?[0-9๐-๙]+(?:\.[0-9๐-๙]+)*[.)]?|[-•])\s+/), hang = m ? cm(/^[-•]/.test(m[1]) ? 0.5 : 0.8) : 0;
+    const indent = m ? { left: left + hang, hanging: hang } : left > 0 ? { left } : { firstLine: cm(1.27) };
+    return para(text, { ...o, align: AlignmentType.LEFT, indent });
+  };
   const bullets = (txt, prefix) => lines(txt).map((l, i) => body(prefix === "num" ? `${i + 1}. ${stripNum(l)}` : prefix === "dash" ? `- ${stripNum(l)}` : l, { left: cm(0.6) }));
 
   const noBorder = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
@@ -60,11 +65,11 @@ export async function buildDoc(ctx, plans) {
     const stdOf = (sc) => ctx.standards.find((s) => s.standard_code === sc);
 
     out.push(para("แผนการจัดการเรียนรู้", { bold: true, underline: true, align: AlignmentType.CENTER, heading: ctx.multi ? HeadingLevel.HEADING_1 : undefined, pageBreakBefore: ctx.multi && idx > 0, line: 240 }));
-    const hrow = (l, m, r, midPos) => new Paragraph({ children: [run(l), run("\t"), run(m), run("\t"), run(r)], tabStops: [{ type: TabStopType.LEFT, position: cm(midPos) }, { type: TabStopType.RIGHT, position: cm(16.05) }], spacing: { line: 250, lineRule: LineRuleType.AUTO } });
-    out.push(hrow(`รายวิชา${ctx.subject}`, `รหัสวิชา ${c.course_code ?? ""}`, `ชั้นประถมศึกษาปีที่ ${c.grade}`, 7.2));
-    out.push(hrow(`หน่วยการเรียนรู้ที่ ${u.seq}`, `เรื่อง ${u.name}`, `เวลา ${u.hours} ชั่วโมง`, 4.6));
-    out.push(hrow("เรื่อง", plan.title, `เวลา ${plan.hours} ชั่วโมง`, 1.5));
-    out.push(new Paragraph({ children: [run("\t")], tabStops: [{ type: TabStopType.RIGHT, position: cm(16.05), leader: LeaderType.DOT }], spacing: { line: 250, lineRule: LineRuleType.AUTO } }));
+    const hline = (t) => para(t, { indent: { left: cm(0.4), hanging: cm(0.4) } });
+    out.push(hline(`รายวิชา${ctx.subject}    รหัสวิชา ${c.course_code ?? ""}    ชั้นประถมศึกษาปีที่ ${c.grade}`));
+    out.push(hline(`หน่วยการเรียนรู้ที่ ${u.seq}    เรื่อง ${u.name}    เวลา ${u.hours} ชั่วโมง`));
+    out.push(hline(`เรื่อง ${plan.title}    เวลา ${plan.hours} ชั่วโมง`));
+    out.push(new Paragraph({ children: [run("\t")], tabStops: [{ type: TabStopType.RIGHT, position: cm(16.5), leader: LeaderType.DOT }], spacing: { line: 250, lineRule: LineRuleType.AUTO } }));
 
     // 1
     out.push(head(1, SECTIONS[0].title));
@@ -83,7 +88,7 @@ export async function buildDoc(ctx, plans) {
     // 3
     out.push(head(3, SECTIONS[2].title));
     out.push(para("สาระการเรียนรู้", { bold: true, indent: { left: cm(1.2) } }));
-    lines(sec.content).forEach((l) => out.push(para(`- ${stripNum(l)}`, { indent: { left: cm(1.8) } })));
+    lines(sec.content).forEach((l) => out.push(body(`- ${stripNum(l)}`, { left: cm(1.3) })));
 
     // 4
     out.push(head(4, SECTIONS[3].title));
@@ -107,16 +112,16 @@ export async function buildDoc(ctx, plans) {
     // 8
     out.push(head(8, SECTIONS[7].title));
     const box = (on) => run(on ? "☑ " : "☐ ", { extra: { font: "Segoe UI Symbol" } });
-    out.push(para("3Rs คือ", { bold: true, indent: { left: cm(1.2) } }));
-    R3.forEach((t) => out.push(para([box((sec.focus?.r3 ?? []).includes(t)), run(t)], { indent: { left: cm(1.8) } })));
-    out.push(para("8Cs คือ", { bold: true, indent: { left: cm(1.2) } }));
-    C8.forEach((t) => out.push(para([box((sec.focus?.c8 ?? []).includes(t)), run(t)], { indent: { left: cm(1.8) } })));
+    out.push(para("3Rs คือ", { bold: true, indent: { left: cm(1.2) }, keepNext: true }));
+    R3.forEach((t) => out.push(para([box((sec.focus?.r3 ?? []).includes(t)), run(t)], { indent: { left: cm(2.4), hanging: cm(0.6) } })));
+    out.push(para("8Cs คือ", { bold: true, indent: { left: cm(1.2) }, keepNext: true }));
+    C8.forEach((t) => out.push(para([box((sec.focus?.c8 ?? []).includes(t)), run(t)], { indent: { left: cm(2.4), hanging: cm(0.6) } })));
 
     // 9
     out.push(head(9, SECTIONS[8].title));
     PROCESS_STEPS.forEach((st, i) => {
       out.push(para(st, { bold: true, underline: true, keepNext: true }));
-      lines(String(sec.process?.[i] ?? "").replace(/ครูถามว่า\s*([:：])/g, "คำถาม$1")).forEach((l) => out.push(lineKind(l) === "ans" ? body(l, { left: cm(1.2), italics: true, color: "D6336C" }) : lineKind(l) === "qst" ? body(l, { left: cm(0.9), color: "1F5FBF" }) : body(l, { left: cm(0.6) })));
+      lines(String(sec.process?.[i] ?? "").replace(/ครูถามว่า\s*([:：])/g, "คำถาม$1")).filter((l, k) => !(k === 0 && /^ขั้นที่\s*[0-9๐-๙]/.test(String(l).trim()))).forEach((l) => out.push(lineKind(l) === "ans" ? body(l, { left: cm(1.4), italics: true, color: "D6336C" }) : lineKind(l) === "qst" ? body(l, { left: cm(1.4), color: "1F5FBF" }) : body(l, { left: cm(0.6) })));
       const dg = sec.diagrams?.[i], png = dg && dpng.get(dg);
       if (png) {
         const wpx = Math.round(cm(11) / 15), hpx = Math.round(wpx * DIAG_SIZE.h / DIAG_SIZE.w);
@@ -127,7 +132,7 @@ export async function buildDoc(ctx, plans) {
 
     // 10
     out.push(head(10, SECTIONS[9].title));
-    lines(sec.media).forEach((l, i) => out.push(para(`${i + 1}. ${stripNum(l)}`, { indent: { left: cm(1.2) } })));
+    lines(sec.media).forEach((l, i) => out.push(body(`${i + 1}. ${stripNum(l)}`, { left: cm(0.6) })));
     const vids = (sec.videos ?? []).filter((v) => v?.url);
     if (vids.length) {
       out.push(para("คลิปประกอบการสอน (สแกน QR Code เพื่อดูวิดีโอ)", { bold: true, indent: { left: cm(0.6) }, keepNext: true, before: 60 }));
@@ -149,7 +154,7 @@ export async function buildDoc(ctx, plans) {
 
     // 12
     out.push(head(12, SECTIONS[11].title));
-    const W = [7.0, 3.2, 3.2, 2.6];
+    const W = [6.0, 3.4, 3.2, 3.9];
     const hdr = new TableRow({ tableHeader: true, children: ["รายการประเมิน", "วิธีการวัด", "เครื่องมือวัด", "เกณฑ์การประเมินผล"].map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER })], W[i], { fill: "F2F2F2" })) });
     const rows = (sec.assessment ?? []).map((a) => {
       const k = /\(K\)/.test(a.item) ? "K" : /\(P\)/.test(a.item) ? "P" : /\(A\)/.test(a.item) ? "A" : /\(S\)/.test(a.item) ? "S" : null;
@@ -159,7 +164,7 @@ export async function buildDoc(ctx, plans) {
     });
     out.push(new Table({ width: { size: cm(W.reduce((x, y) => x + y)), type: WidthType.DXA }, columnWidths: W.map(cm), rows: [hdr, ...rows], layout: TableLayoutType.FIXED }));
     // 13 - post-teaching record
-    const dl = (label = "", left = 0) => new Paragraph({ children: [run(label), run("\t")], indent: { left: cm(left) }, tabStops: [{ type: TabStopType.RIGHT, position: cm(16.05), leader: LeaderType.DOT }], spacing: { line: 250, lineRule: LineRuleType.AUTO } });
+    const dl = (label = "", left = 0) => new Paragraph({ children: [run(label), run("\t")], indent: { left: cm(left) }, tabStops: [{ type: TabStopType.RIGHT, position: cm(16.5), leader: LeaderType.DOT }], spacing: { line: 250, lineRule: LineRuleType.AUTO } });
     const dots = "...............";
     const sign = (role, name, extra) => {
       out.push(para(`ลงชื่อ .........................................${role ? ` (${role})` : ""}`, { indent: { left: cm(7.6) }, before: 160 }));
@@ -192,11 +197,11 @@ export async function buildDoc(ctx, plans) {
     [...hid].sort((a, b) => b - a).forEach((n) => { if (starts[n] != null && starts[n + 1] != null) out.splice(starts[n], starts[n + 1] - starts[n]); });
     // attachments (worksheets / rubric)
     attachmentSheets(sec.attachments).forEach((a, ai) => {
-      const zs = a.compact ? (String(a.body ?? "").split("\n").length > 30 ? 19 : String(a.body ?? "").split("\n").length > 20 ? 21 : 24) : undefined;
+      const nl = String(a.body ?? "").split("\n").length, zs = a.compact ? (nl > 28 ? 22 : nl > 22 ? 24 : nl > 16 ? 26 : nl > 11 ? 28 : 32) : undefined;
       out.push(para("", { pageBreakBefore: true, line: 20, rule: LineRuleType.EXACT, size: 2 }));
       ((a.images ?? []).length ? [] : parseAttachment(a.body)).forEach((b) => {
         if (b.t === "dots") return out.push(dl());
-        if (b.t === "h") return out.push(para(b.text, { bold: true, align: AlignmentType.CENTER, size: a.compact ? 26 : 30, after: 40 }));
+        if (b.t === "h") return out.push(para(b.text, { bold: true, align: AlignmentType.CENTER, size: zs, after: 40 }));
         if (b.t === "p") return out.push(para(b.text, { indent: { left: cm(0.6) }, size: zs, line: a.compact ? 230 : undefined }));
         const hdr = new TableRow({ tableHeader: true, children: b.head.map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER, size: zs })], b.w[i], { fill: "F2F2F2" })) });
         const rws = b.rows.map((r) => new TableRow({ cantSplit: true, children: r.map((t, i) => cell([para(t, { ...(i === 0 && b.head.length === 3 ? { align: AlignmentType.CENTER } : i > 0 && a.compact ? { align: AlignmentType.CENTER } : {}), size: zs, line: a.compact ? 230 : undefined })], b.w[i], a.compact ? { tight: true } : {})) }));
@@ -236,7 +241,7 @@ export async function buildDoc(ctx, plans) {
       paragraphStyles: [{ id: "Heading1", name: "Heading 1", basedOn: "Normal", next: "Normal", quickFormat: true, run: { font: FONT, size: SZ, bold: true, color: "000000" }, paragraph: { spacing: { before: 0, after: 0 } } }],
     },
     sections: [{
-      properties: { page: { size: { width: 11906, height: 16838 }, margin: { left: cm(3.17), right: cm(1.75), top: cm(2.3), bottom: cm(1.5) } } },
+      properties: { page: { size: { width: 11906, height: 16838 }, margin: { left: cm(2.5), right: cm(2), top: cm(2), bottom: cm(1.8) } } },
       footers: ctx.multi ? { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: SZ })] })] }) } : undefined,
       children,
     }],

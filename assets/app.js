@@ -1281,7 +1281,7 @@ async function printPlansPdf(list, title) {
   for (const p of list) { const u = S.units.find((x) => x.id === p.unit_id), ctx = await exportCtx(u); html += `<div class="pdfplan">${planPreviewHtml(ctx, { ...p, indicator_codes: p.indicator_codes ?? [], sections: p.sections ?? {} })}</div>`; }
   const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   fr.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}
-body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{padding:1.5cm 1.75cm 1.5cm 3cm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{padding:2cm 2cm 1.8cm 2.5cm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 @font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew-webfont.woff) format("woff");font-weight:400;font-style:normal}
 @font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew_bold-webfont.woff) format("woff");font-weight:700;font-style:normal}
 @font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew_italic-webfont.woff) format("woff");font-weight:400;font-style:italic}
@@ -1895,7 +1895,7 @@ const actions = {
     const html = await planPreviewHtml(ctx, S.plan);
     const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
     fr.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(S.plan.title ?? "แผน")}</title><style>${css}
-body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{padding:1.5cm 1.75cm 1.5cm 3cm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{padding:2cm 2cm 1.8cm 2.5cm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 @font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew-webfont.woff) format("woff");font-weight:400;font-style:normal}
 @font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew_bold-webfont.woff) format("woff");font-weight:700;font-style:normal}
 @font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew_italic-webfont.woff) format("woff");font-weight:400;font-style:italic}
