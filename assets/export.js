@@ -139,7 +139,7 @@ export async function buildDoc(ctx, plans) {
       const bd = { style: BorderStyle.SINGLE, size: 4, color: "BBBBBB" }, bds = { top: bd, bottom: bd, left: bd, right: bd };
       const rowsV = vids.map((v) => new TableRow({ cantSplit: true, children: [
         new TableCell({ width: { size: cm(2.8), type: WidthType.DXA }, borders: bds, verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: qpng.get(v.url) ? [new ImageRun({ type: "png", data: qpng.get(v.url), transformation: { width: 72, height: 72 } })] : [run("(QR)")] })] }),
-        new TableCell({ width: { size: cm(14.2), type: WidthType.DXA }, borders: bds, verticalAlign: VerticalAlign.CENTER, children: [para(v.title || "คลิปวิดีโอ", { bold: true }), para([v.channel ? `ช่อง ${v.channel}` : "", v.url].filter(Boolean).join("  ·  "), { size: 22 })] }),
+        new TableCell({ width: { size: cm(14.2), type: WidthType.DXA }, borders: bds, verticalAlign: VerticalAlign.CENTER, children: [para(v.title || "คลิปวิดีโอ", { bold: true }), para([v.channel ? `ช่อง ${v.channel}` : "", v.url].filter(Boolean).join("  ·  "))] }),
       ] }));
       out.push(new Table({ width: { size: cm(17), type: WidthType.DXA }, columnWidths: [cm(2.8), cm(14.2)], rows: rowsV, layout: TableLayoutType.FIXED, indent: { size: cm(0.6), type: WidthType.DXA } }));
     }
@@ -197,7 +197,15 @@ export async function buildDoc(ctx, plans) {
     [...hid].sort((a, b) => b - a).forEach((n) => { if (starts[n] != null && starts[n + 1] != null) out.splice(starts[n], starts[n + 1] - starts[n]); });
     // attachments (worksheets / rubric)
     attachmentSheets(sec.attachments).forEach((a, ai) => {
-      const nl = String(a.body ?? "").split("\n").length, zs = a.compact ? (nl > 28 ? 22 : nl > 22 ? 24 : nl > 16 ? 26 : nl > 11 ? 28 : 32) : undefined;
+      const nl = String(a.body ?? "").split("\n").length, zs = undefined;
+      if ((a.images ?? []).length) {
+        const MAXW = Math.round((11906 - 2 * cm(1)) / 15), MAXH = Math.round((16838 - 2 * cm(1)) / 15 * 0.97);
+        out.push({ __img: a.images.map((m) => {
+          const bin = atob(String(m.data).split(",")[1] ?? ""), u8 = Uint8Array.from(bin, (c) => c.charCodeAt(0)), k = Math.min(MAXW / m.w, MAXH / m.h);
+          return new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 0, line: 240 }, children: [new ImageRun({ type: "jpg", data: u8, transformation: { width: Math.round(m.w * k), height: Math.round(m.h * k) } })] });
+        }) });
+        return;
+      }
       out.push(para("", { pageBreakBefore: true, line: 20, rule: LineRuleType.EXACT, size: 2 }));
       ((a.images ?? []).length ? [] : parseAttachment(a.body)).forEach((b) => {
         if (b.t === "dots") return out.push(dl());
@@ -232,6 +240,17 @@ export async function buildDoc(ctx, plans) {
   }
   plans.forEach((p, i) => children.push(...blocks(p, i)));
 
+  const secs = [], mainSec = (ch) => ({
+    properties: { page: { size: { width: 11906, height: 16838 }, margin: { left: cm(1.75), right: cm(1.75), top: cm(2.2), bottom: cm(2.2) } } },
+    footers: ctx.multi ? { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: SZ })] })] }) } : undefined,
+    children: ch,
+  });
+  let cur = [];
+  for (const ch of children) {
+    if (ch && ch.__img) { if (cur.length) secs.push(mainSec(cur)); cur = []; secs.push({ properties: { page: { size: { width: 11906, height: 16838 }, margin: { left: cm(1), right: cm(1), top: cm(1), bottom: cm(1), header: 0, footer: 0 } } }, children: ch.__img }); }
+    else cur.push(ch);
+  }
+  if (cur.length || !secs.length) secs.push(mainSec(cur.length ? cur : [new Paragraph("")]));
   return new Document({
     creator: ctx.teacher || "ระบบสร้างแผนการสอน",
     title: "แผนการจัดการเรียนรู้",
@@ -240,11 +259,7 @@ export async function buildDoc(ctx, plans) {
       default: { document: { run: { font: FONT, size: SZ } } },
       paragraphStyles: [{ id: "Heading1", name: "Heading 1", basedOn: "Normal", next: "Normal", quickFormat: true, run: { font: FONT, size: SZ, bold: true, color: "000000" }, paragraph: { spacing: { before: 0, after: 0 } } }],
     },
-    sections: [{
-      properties: { page: { size: { width: 11906, height: 16838 }, margin: { left: cm(1.75), right: cm(1.75), top: cm(2.2), bottom: cm(2.2) } } },
-      footers: ctx.multi ? { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: SZ })] })] }) } : undefined,
-      children,
-    }],
+    sections: secs,
   });
 }
 

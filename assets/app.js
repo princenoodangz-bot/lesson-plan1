@@ -1290,7 +1290,7 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
 .paper{box-shadow:none!important;border:0!important;padding:0!important;max-width:none!important;border-radius:0!important}
 .paper hr{border:0!important;margin:0!important;height:0;page-break-after:always;break-after:page}
 .pdfplan{page-break-after:always;break-after:page}.pdfplan:last-child{page-break-after:auto;break-after:auto}
-.paper table,.paper tr{page-break-inside:avoid}</style></head><body><div class="pg">${html}</div></body></html>`;
+.paper img.att{width:auto!important;max-width:19cm;max-height:26.2cm;display:block;margin:-1.2cm 0 0 0!important;position:relative;left:50%;transform:translateX(-50%)}.paper table,.paper tr{page-break-inside:avoid}</style></head><body><div class="pg">${html}</div></body></html>`;
   document.body.appendChild(fr);
   await new Promise((res) => { fr.onload = res; setTimeout(res, 1500); });
   try { await fr.contentDocument.fonts.load("16pt 'TH Sarabun PDF'", "กขค"); await fr.contentDocument.fonts.ready; } catch {}
@@ -1903,7 +1903,7 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
 .paper,.paper *{font-family:"TH Sarabun PDF","TH Sarabun New","Sarabun",sans-serif!important}.paper{font-size:16pt!important;line-height:1.3!important}
 .paper{box-shadow:none!important;border:0!important;padding:0!important;max-width:none!important;border-radius:0!important}
 .paper hr{border:0!important;margin:0!important;height:0;page-break-after:always;break-after:page}
-.paper table,.paper tr{page-break-inside:avoid}</style></head><body><div class="pg">${html}</div></body></html>`;
+.paper img.att{width:auto!important;max-width:19cm;max-height:26.2cm;display:block;margin:-1.2cm 0 0 0!important;position:relative;left:50%;transform:translateX(-50%)}.paper table,.paper tr{page-break-inside:avoid}</style></head><body><div class="pg">${html}</div></body></html>`;
     document.body.appendChild(fr);
     await new Promise((res) => { fr.onload = res; setTimeout(res, 1500); });
     try { await fr.contentDocument.fonts.load("16pt 'TH Sarabun PDF'", "กขค"); await fr.contentDocument.fonts.ready; } catch {}
