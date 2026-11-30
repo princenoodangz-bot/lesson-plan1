@@ -1,6 +1,7 @@
 // Word (.docx) export that follows the school's original plan layout:
 // A4, margins L3.17 R1.75 T2.30 B1.50 cm, TH SarabunIT๙ 16.5/16 pt, 12 numbered sections, 4-column assessment table.
 import { diagramSvg, svgToPng, diagCaption, DIAG_SIZE } from "./diagram.js";
+import { qrPng } from "./qr.js";
 import { lineKind, parseAttachment, attachmentSheets, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const DOCX_CDN = "https://cdn.jsdelivr.net/npm/docx@9.16.1/+esm";
@@ -21,6 +22,8 @@ export async function buildDoc(ctx, plans) {
   const D = await getDocx();
   const { ImageRun, TableLayoutType, TabStopType, LeaderType, LineRuleType, Document, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, HeadingLevel, TableOfContents, Footer, PageNumber, PageBreak, VerticalAlign } = D;
   const th = ctx.thNum;
+  const qpng = new Map();
+  for (const pl of plans ?? []) for (const v of pl.sections?.videos ?? []) if (v?.url && !qpng.has(v.url)) { try { qpng.set(v.url, await qrPng(v.url)); } catch { /* no canvas */ } }
   const dpng = new Map();
   for (const pl of plans ?? []) for (const sp of pl.sections?.diagrams ?? []) if (sp && !dpng.has(sp)) { try { dpng.set(sp, await svgToPng(diagramSvg(sp))); } catch { /* no canvas: skip picture */ } }
 
@@ -125,6 +128,16 @@ export async function buildDoc(ctx, plans) {
     // 10
     out.push(head(10, SECTIONS[9].title));
     lines(sec.media).forEach((l, i) => out.push(para(`${i + 1}. ${stripNum(l)}`, { indent: { left: cm(1.2) } })));
+    const vids = (sec.videos ?? []).filter((v) => v?.url);
+    if (vids.length) {
+      out.push(para("คลิปประกอบการสอน (สแกน QR Code เพื่อดูวิดีโอ)", { bold: true, indent: { left: cm(0.6) }, keepNext: true, before: 60 }));
+      const bd = { style: BorderStyle.SINGLE, size: 4, color: "BBBBBB" }, bds = { top: bd, bottom: bd, left: bd, right: bd };
+      const rowsV = vids.map((v) => new TableRow({ cantSplit: true, children: [
+        new TableCell({ width: { size: cm(2.8), type: WidthType.DXA }, borders: bds, verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: qpng.get(v.url) ? [new ImageRun({ type: "png", data: qpng.get(v.url), transformation: { width: 72, height: 72 } })] : [run("(QR)")] })] }),
+        new TableCell({ width: { size: cm(13.2), type: WidthType.DXA }, borders: bds, verticalAlign: VerticalAlign.CENTER, children: [para(v.title || "คลิปวิดีโอ", { bold: true }), para([v.channel ? `ช่อง ${v.channel}` : "", v.url].filter(Boolean).join("  ·  "), { size: 22 })] }),
+      ] }));
+      out.push(new Table({ width: { size: cm(16), type: WidthType.DXA }, columnWidths: [cm(2.8), cm(13.2)], rows: rowsV, layout: TableLayoutType.FIXED, indent: { size: cm(0.6), type: WidthType.DXA } }));
+    }
 
     // 11
     out.push(head(11, SECTIONS[10].title));

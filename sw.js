@@ -1,6 +1,6 @@
 // Minimal offline shell. Data calls (Supabase / Gemini) always go to the network.
 const CACHE = "lessonplan-shell-v2";
-const SHELL = ["./", "index.html", "assets/app.css", "assets/app.js", "assets/template.js", "assets/export.js", "assets/config.js", "assets/icon.svg", "manifest.webmanifest"];
+const SHELL = ["./", "index.html", "assets/app.css", "assets/app.js", "assets/template.js", "assets/export.js", "assets/qr.js", "assets/qrlib.js", "assets/config.js", "assets/icon.svg", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));

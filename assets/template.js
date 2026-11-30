@@ -62,6 +62,7 @@ export const emptySections = () => ({
   media: "",
   resources: { inside: "", outside: "", local: "" },
   attachments: [],
+  videos: [],
   assessment: [
     { item: "พุทธิพิสัย (K)", method: "", tool: "", criteria: "" },
     { item: "ทักษะ/กระบวนการ (P)", method: "", tool: "", criteria: "" },

@@ -4,6 +4,7 @@ import { traitFormBody, rubricFormBody } from "./traits.js";
 import { knowledgeFor } from "./knowledge.js";
 import { parseAttachment as parseAtt } from "./template.js";
 import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHERS, EQUIP, EPOS_LABEL } from "./diagram.js";
+import { qrSvg } from "./qr.js";
 import {
   withMaterial, stripQA, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
   emptySections, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptField, promptAttachments,
@@ -920,6 +921,40 @@ function mediaKitPanel(sec) {
     <div class="row"><button type="button" class="btn small accent" data-act="open-chatgpt" data-t="mkP${i}" style="font-size:15px;padding:10px 14px">💬 คัดลอก + เปิด ChatGPT</button><button type="button" class="btn small accent" data-act="open-chatgpt" data-u="https://gemini.google.com/app" data-t="mkP${i}" style="font-size:15px;padding:10px 14px">✨ คัดลอก + เปิด Gemini</button><button type="button" class="btn small" data-act="open-chatgpt" data-u="https://copilot.microsoft.com/" data-t="mkP${i}" style="font-size:15px;padding:10px 14px">🪟 คัดลอก + เปิด Copilot</button></div>
     <label class="small">ได้รูปจาก ChatGPT/Gemini แล้ว? แนบรูปที่นี่ จะต่อท้ายไฟล์ Word เป็นหน้าสุดท้าย<input type="file" accept="image/*" multiple data-mkimg="${i}"></label>${k.content ? `<label>เนื้อหาพร้อมใช้<textarea id="mkC${i}" rows="5" readonly>${esc(k.content)}</textarea></label><div class="row"><button type="button" class="btn small" data-act="copy-text" data-t="mkC${i}">📋 คัดลอกเนื้อหา</button><button type="button" class="btn small" data-act="t4-media-att" data-i="${i}">＋ ใส่เป็นเอกสารแนบท้ายแผน</button></div>` : ""}</div>`).join("")}</div>`;
 }
+// ---- video clips (YouTube) -> QR code ----
+const ytId = (u) => String(u ?? "").match(/(?:youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/)?.[1];
+const ytUrl = (id) => `https://www.youtube.com/watch?v=${id}`;
+async function ytCheck(id) {
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(ytUrl(id))}&format=json`);
+    if ([400, 401, 403, 404].includes(r.status)) return { ok: false };
+    if (!r.ok) return { ok: null };
+    const j = await r.json(); return { ok: true, title: j.title, channel: j.author_name };
+  } catch { return { ok: null }; }
+}
+async function findVideos(plan, course) {
+  const prompt = `ค้นหาคลิปวิดีโอบน YouTube ที่เหมาะใช้สอนเรื่อง "${plan.title}" วิชา${subjName(course.subject_id)} ชั้นประถมศึกษาปีที่ ${course.grade} เป็นภาษาไทย ความยาวไม่เกิน 10 นาที ถูกต้องตามหลักวิชาการ เหมาะกับเด็ก จากช่องที่เชื่อถือได้
+ให้ 6 คลิป บรรทัดละ 1 คลิป รูปแบบ: ชื่อคลิป :: https://www.youtube.com/watch?v=รหัส11ตัว :: ชื่อช่อง :: ความยาวโดยประมาณ :: เหตุผลสั้น ๆ
+ใช้เฉพาะลิงก์ที่เห็นจริงในผลการค้นหา ห้ามเดาหรือสร้างลิงก์เอง ถ้าไม่แน่ใจให้ข้าม`;
+  const { data: { session } } = await sb.auth.getSession();
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/curriculum-fetch`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY }, body: JSON.stringify({ prompt, system: "คุณเป็นผู้ช่วยครูประถม ค้นหาคลิปที่มีอยู่จริงบน YouTube เท่านั้น" }) });
+  const out = await res.json().catch(() => ({})); if (!res.ok) throw new Error(out.error || "ค้นหาคลิปไม่สำเร็จ"); refreshQuota();
+  const seen = new Set(), list = [];
+  String(out.text ?? "").split(/\r?\n/).forEach((l) => { const id = ytId(l); if (!id || seen.has(id)) return; seen.add(id); const f = l.replace(/[*`#>|]/g, "").split("::").map((x) => x.trim()); list.push({ id, title: f[0]?.replace(/^[-•\d.\s]+/, "") || "", channel: f[2] ?? "", len: f[3] ?? "", why: f[4] ?? "" }); });
+  const checked = await Promise.all(list.map(async (v) => ({ ...v, ...(await ytCheck(v.id)) })));
+  const dead = checked.filter((v) => v.ok === false).length;
+  return { list: checked.filter((v) => v.ok !== false).map((v) => ({ ...v, title: v.title || "(ไม่ทราบชื่อ)", channel: v.channel || "" })), dead, total: list.length };
+}
+function vidBox(sec, plan) {
+  const vids = sec.videos ?? [], fnd = S.vidFound?.pid === plan.id ? S.vidFound.list : [];
+  const q = encodeURIComponent(plan.title + " " + (S.course ? subjName(S.course.subject_id) : "") + " ป." + (S.course?.grade ?? ""));
+  return `<div class="card" style="margin-top:10px"><b>🎬 คลิปประกอบการสอน (แสดงเป็น QR Code ในแผน)</b>
+    <p class="small muted">ให้ AI ค้นคลิปจาก YouTube แล้วระบบตรวจว่าคลิปมีอยู่จริง ครูดูคลิปก่อนเลือกใช้ทุกครั้ง</p>
+    <div class="row"><button class="btn small primary" data-act="t4-vid-find">🔎 ให้ AI หาคลิป YouTube</button><a class="btn small" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${q}">เปิดค้นใน YouTube เอง</a></div>
+    ${fnd.length ? `<div class="small" style="margin-top:8px"><b>ผลที่ AI หาได้ (${fnd.length} คลิป ${S.vidFound.dead ? `· ตัดที่ลิงก์เสีย ${S.vidFound.dead}` : ""})</b></div>` + fnd.map((v, i) => `<div class="row" style="align-items:flex-start;margin:6px 0;gap:8px"><div style="flex:1"><b class="small">${esc(v.title)}</b><div class="small muted">${esc([v.channel, v.len].filter(Boolean).join(" · "))}${v.ok === null ? " · ตรวจลิงก์ไม่ได้ (ดูก่อนใช้)" : ""}${v.why ? "<br>" + esc(v.why) : ""}</div><a class="small" target="_blank" rel="noopener" href="${ytUrl(v.id)}">▶ ดูคลิป</a></div><button class="btn small" data-act="t4-vid-pick" data-i="${i}">เลือกใช้</button></div>`).join("") : ""}
+    ${vids.length ? `<div class="small" style="margin-top:10px"><b>คลิปที่เลือกใช้ในแผน</b></div>` + vids.map((v, i) => `<div class="row" style="align-items:center;margin:6px 0;gap:10px">${qrSvg(v.url, 72)}<div style="flex:1"><b class="small">${esc(v.title)}</b><div class="small muted">${esc(v.channel ?? "")}</div></div><button class="btn small danger" data-act="t4-vid-del" data-i="${i}">ลบ</button></div>`).join("") : ""}
+    <div class="row" style="margin-top:8px"><input id="vidUrl" placeholder="หรือวางลิงก์ YouTube ที่ครูเลือกเอง" style="flex:1"><button class="btn small" data-act="t4-vid-add">เพิ่ม</button></div></div>`;
+}
 async function renderPlanEditor() {
   const box = $("#t4edit"); if (!box) return;
   if (!S.plan) { box.innerHTML = '<div class="card muted">เลือกหรือเพิ่มแผนทางซ้าย</div>'; return; }
@@ -959,7 +994,7 @@ async function renderPlanEditor() {
     <details class="sec"><summary>7. ${SECTIONS[6].title}${hideBtn(sec, 7)}</summary><div class="body">${SUFFICIENCY.map(([k, l]) => ta("sufficiency." + k, l, 2)).join("")}</div></details>
     <details class="sec"><summary>8. ${SECTIONS[7].title}${hideBtn(sec, 8)} <button type="button" class="btn small accent" data-act="t4-chk-sel" data-k="focus">🔍 ตรวจสอบกับแผน</button></summary><div class="body"><b>3Rs</b>${chk("focus.r3", R3)}<b>8Cs</b>${chk("focus.c8", C8)}</div></details>
     <details class="sec"><summary>9. ${SECTIONS[8].title}${hideBtn(sec, 9)}</summary><div class="body">${PROCESS_STEPS.map((s, i) => ta("process." + i, s, 6) + diagBox(sec, i)).join("")}<div class="row"><button type="button" class="btn small" data-act="t5-diag-all">🖼 ให้ AI วาดรูปประกอบทุกขั้น</button><span class="muted small">เหมาะกับวิชาพลศึกษา/ทักษะ (แถว วงกลม ตำแหน่งครู)</span></div></div></details>
-    <details class="sec"><summary>10. ${SECTIONS[9].title}${hideBtn(sec, 10)}</summary><div class="body">${ta("media", "สื่อการเรียนการสอน (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
+    <details class="sec" ${(sec.videos?.length || S.vidFound?.pid === p.id) ? "open" : ""}><summary>10. ${SECTIONS[9].title}${hideBtn(sec, 10)}</summary><div class="body">${ta("media", "สื่อการเรียนการสอน (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}${vidBox(sec, p)}</div></details>
     <details class="sec"><summary>11. ${SECTIONS[10].title}${hideBtn(sec, 11)}</summary><div class="body">${ta("resources.inside", "แหล่งเรียนรู้ภายในโรงเรียน", 2)}${ta("resources.outside", "แหล่งเรียนรู้ภายนอกห้องเรียน", 2)}${ta("resources.local", "ภูมิปัญญาท้องถิ่น", 2)}</div></details>
     <details class="sec"><summary>12. ${SECTIONS[11].title}</summary><div class="body"><div class="tablewrap"><table><tr><th>รายการประเมิน</th><th>วิธีการวัด</th><th>เครื่องมือวัด</th><th>เกณฑ์การประเมินผล</th><th></th></tr>
       ${sec.assessment.map((a, i) => `<tr><td><input data-p="assessment.${i}.item" value="${esc(a.item)}"></td><td><textarea data-p="assessment.${i}.method" rows="2">${esc(a.method)}</textarea></td><td><textarea data-p="assessment.${i}.tool" rows="2">${esc(a.tool)}</textarea></td><td><textarea data-p="assessment.${i}.criteria" rows="2">${esc(a.criteria)}</textarea></td><td><button class="btn small danger" data-act="t4-as-del" data-i="${i}">✕</button></td></tr>`).join("")}</table></div><button class="btn small" data-act="t4-as-add">+ เพิ่มรายการประเมิน</button></div></details>
@@ -1827,6 +1862,25 @@ const actions = {
       ${gaps.length ? `<b class="small">ช่องที่ยังว่าง</b><div class="small muted">${gaps.map(esc).join(", ")}</div>` : ""}
       <div class="row" style="margin-top:12px"><button class="btn primary" id="mCancel">ปิด</button></div>`); $("#mCancel").onclick = closeModal;
   }),
+  "t4-vid-find": (b) => busy(b, async () => {
+    collectPlan(); const r = await findVideos(S.plan, S.course); S.vidFound = { pid: S.plan.id, list: r.list, dead: r.dead };
+    toast(r.list.length ? `AI หาได้ ${r.list.length} คลิป` : "AI ไม่พบคลิปที่ใช้ได้ ลองกดเปิดค้นใน YouTube เอง", r.list.length ? "ok" : "");
+    renderPlanEditor();
+  }),
+  "t4-vid-pick": async (b) => {
+    collectPlan(); const v = S.vidFound?.list?.[Number(b.dataset.i)], vs = (S.plan.sections.videos ??= []); if (!v) return;
+    if (vs.length >= 3) return toast("เลือกได้ไม่เกิน 3 คลิปต่อแผน ลบอันเดิมก่อน");
+    if (!vs.some((x) => x.url === ytUrl(v.id))) vs.push({ id: v.id, url: ytUrl(v.id), title: v.title, channel: v.channel });
+    await savePlan(); renderPlanEditor(); toast("เพิ่มคลิปแล้ว (มี QR Code ในแผน)", "ok");
+  },
+  "t4-vid-del": async (b) => { collectPlan(); S.plan.sections.videos.splice(Number(b.dataset.i), 1); await savePlan(); renderPlanEditor(); },
+  "t4-vid-add": (b) => busy(b, async () => {
+    collectPlan(); const id = ytId($("#vidUrl")?.value); if (!id) throw new Error("ลิงก์ไม่ใช่ลิงก์ YouTube (ต้องเป็น youtube.com/watch?v=… หรือ youtu.be/…)");
+    const vs = (S.plan.sections.videos ??= []); if (vs.length >= 3) throw new Error("เลือกได้ไม่เกิน 3 คลิปต่อแผน");
+    const c = await ytCheck(id); if (c.ok === false) throw new Error("ไม่พบคลิปนี้บน YouTube (อาจถูกลบหรือตั้งเป็นส่วนตัว)");
+    if (!vs.some((x) => x.id === id)) vs.push({ id, url: ytUrl(id), title: c.title || "คลิปวิดีโอ", channel: c.channel || "" });
+    await savePlan(); renderPlanEditor(); toast("เพิ่มคลิปแล้ว", "ok");
+  }),
   "t4-ai": (b) => busy(b, async () => { collectPlan(); await aiDraftPlan(S.plan); await savePlan(); toast("AI ร่างแผนแล้ว (ตรวจก่อนใช้จริง)", "ok"); renderPlanEditor(); }),
   "t4-export": (b) => busy(b, async () => { collectPlan(); await savePlan(); const m = await import("./export.js"); await m.exportPlans(await exportCtx(), [S.plan]); }),
   "t4-pdf": (b) => busy(b, async () => {
@@ -1970,7 +2024,7 @@ function planFromOut0(out, prev, base, lines) {
     sufficiency: { ...base.sufficiency, ...out.sufficiency },
     resources: { inside: lines(out.resources?.inside), outside: lines(out.resources?.outside) || "-", local: lines(out.resources?.local) || "-" },
     focus: prev.focus ?? base.focus,
-    attachments: prev.attachments ?? [], media_kit: prev.media_kit ?? [], rubric: prev.rubric ?? [],
+    attachments: prev.attachments ?? [], videos: prev.videos ?? [], media_kit: prev.media_kit ?? [], rubric: prev.rubric ?? [],
     process: splitProcess(out.process),
     diagrams: Array.isArray(out.diagrams) ? Array.from({ length: 5 }, (_, i) => cleanSpec(out.diagrams[i])) : (prev.diagrams ?? []),
     content: lines(out.content), media: lines(out.media), traits: (out.traits ?? []).filter((t) => TRAITS.includes(t)),

@@ -1,6 +1,7 @@
 // Paper-style preview of one lesson plan, laid out like the school's original template (12 sections).
 import { diagramSvg, diagCaption } from "./diagram.js";
 import { hiddenSecs } from "./export.js";
+import { qrSvg } from "./qr.js";
 import { lineKind, parseAttachment, attachmentSheets, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -61,6 +62,8 @@ export function planPreviewHtml(ctx, plan) {
   PROCESS_STEPS.forEach((st, i) => { out.push(`<p class="b"><u>${esc(st)}</u></p>`); out.push(lines(String(sec.process?.[i] ?? "").replace(/ครูถามว่า\s*([:：])/g, "คำถาม$1")).map((l) => P(l, ({ ans: "ind2 ans", qst: "ind1 qst" })[lineKind(l)] ?? "ind0")).join("") || `<p class="ph ind0">(ว่าง)</p>`);  const dg = sec.diagrams?.[i]; if (dg) out.push(`<div style="text-align:center;margin:6px 0">${diagramSvg(dg).replace("<svg ", `<svg style="max-width:70%;height:auto" `)}<p class="b" style="text-align:center">${diagCaption(i)}</p></div>`); });
 
   out.push(H(10, SECTIONS[9].title)); out.push(L(sec.media, (l, i) => `${i + 1}. ${stripNum(l)}`) || `<p class="ph ind1">(ว่าง)</p>`);
+  const vidsP = (sec.videos ?? []).filter((v) => v?.url);
+  if (vidsP.length) { out.push(`<p class="b ind1">คลิปประกอบการสอน (สแกน QR Code เพื่อดูวิดีโอ)</p>`); vidsP.forEach((v) => out.push(`<div class="ind1" style="display:flex;gap:10px;align-items:center;margin:4px 0">${qrSvg(v.url, 76)}<div><b>${esc(v.title || "คลิปวิดีโอ")}</b><br><span class="small">${esc([v.channel ? "ช่อง " + v.channel : "", v.url].filter(Boolean).join(" · "))}</span></div></div>`)); }
 
   out.push(H(11, SECTIONS[10].title));
   [[`${dn(11)}.1 แหล่งเรียนรู้ภายในโรงเรียน`, "inside"], [`${dn(11)}.2 แหล่งเรียนรู้ภายนอกห้องเรียน`, "outside"], [`${dn(11)}.3 ภูมิปัญญาท้องถิ่น`, "local"]].forEach(([t, k]) => {
