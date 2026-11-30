@@ -221,6 +221,15 @@ async function fetchOfficial(subject, grade, curriculum) {
   return r.indicators.length ? { ...r, expect: src?.expect?.[grade - 1] ?? null } : null;
 }
 // ---- สาระการเรียนรู้แกนกลาง (core content) per indicator — fetched once from the official document and stored per user
+async function webResearch(plan, course, style) {
+  const prompt = `ค้นเว็บหาแนวทางจัดการเรียนรู้เรื่อง "${plan.title}" วิชา${subjName(course.subject_id)} ชั้นประถมศึกษาปีที่ ${course.grade}${style ? ` แบบ${style}` : ""}
+สรุปเป็นภาษาไทย ไม่เกิน 15 บรรทัด: เนื้อหาที่ถูกต้องตามหลักวิชาการ ตัวอย่างกิจกรรม/กติกา/อุปกรณ์ที่ครูนำไปใช้ได้ และท้ายสุดบอกชื่อเว็บหรือแหล่งที่มา ห้ามคัดลอกข้อความยาวจากเว็บ`;
+  const { data: { session } } = await sb.auth.getSession();
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/curriculum-fetch`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY }, body: JSON.stringify({ prompt, system: "คุณเป็นผู้ช่วยครูประถม ค้นข้อมูลที่เชื่อถือได้และสรุปด้วยคำของตัวเอง" }) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || "ค้นข้อมูลภายนอกไม่สำเร็จ");
+  refreshQuota(); return String(out.text ?? "").slice(0, 3000);
+}
 async function fetchCore(subject, grade, curriculum, inds) {
   const name = subjName(subject), src = srcFor(name);
   const cn = curriculum === "2551r60" ? "หลักสูตรแกนกลางการศึกษาขั้นพื้นฐาน พ.ศ. 2551 (ฉบับปรับปรุง พ.ศ. 2560)" : `หลักสูตร ${curriculum}`;
@@ -913,6 +922,8 @@ async function renderPlanEditor() {
       <button class="btn small" data-act="t4-export">ส่งออก Word</button>
       <button class="btn small danger" data-act="t4-del">ลบ</button></div></div>
     ${inBox("pl", "พิมพ์สิ่งที่ครูมี เช่น จุดประสงค์ กิจกรรมที่จะสอน สื่อที่ใช้ หรือวางแผนเดิม/เนื้อหา (ใส่บางช่องก็ได้)")}
+    <div class="grid" style="margin:8px 0"><label>รูปแบบ/แนวการสอนที่ครูอยากใช้ (เฉพาะแผนนี้)<select id="plStyle"><option value="">— ไม่ระบุ —</option>${["บอร์ดเกม","ชุดการเรียนรู้","สถานีการเรียนรู้ (ฐาน)","เกมการเรียนรู้","การทดลอง/สาธิต","แสดงบทบาทสมมติ","โครงงาน/ชิ้นงาน"].map((x) => `<option>${x}</option>`).join("")}</select></label>
+      <label style="flex-direction:row;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" id="plWeb"> ค้นข้อมูลภายนอกเพิ่ม (เฉพาะแผนนี้)</label></div>
     <div class="row"><button class="btn small primary" data-act="t5-fill">🔍 วิเคราะห์ข้อมูลจากครูแล้วเติมแผน</button><label class="small" style="flex-direction:row;gap:6px;color:var(--text)"><input type="checkbox" id="plOnly" checked> เติมเฉพาะช่องที่ว่าง (ไม่ทับที่เขียนไว้แล้ว)</label></div>
     <div class="grid" style="margin:10px 0">
       <label>เรื่อง<input id="pTitle" value="${esc(p.title)}"></label>
@@ -1781,7 +1792,10 @@ const actions = {
     must(await sb.from("lesson_plans").delete().eq("id", S.plan.id)); S.plan = null; await loadPlans(); render5();
   },
   "t5-fill": (b) => busy(b, async () => {
-    collectPlan(); const inp = await readIn("pl"), onlyEmpty = $("#plOnly")?.checked ?? true, p = S.plan, c = S.course;
+    collectPlan(); const inp = await readIn("pl"); const style = $("#plStyle")?.value ?? "", web = $("#plWeb")?.checked; let webTxt = "";
+    if (style) inp.text = `รูปแบบการสอนที่ครูต้องการ: ${style} (ให้ออกแบบกิจกรรมในขั้นสอนทั้ง 5 ขั้นตามรูปแบบนี้ พร้อมกติกา/อุปกรณ์/วิธีเล่นที่ชัดเจน)\n` + inp.text, inp.has = true;
+    if (web) { webTxt = await webResearch(S.plan, S.course, style); if (webTxt) { inp.text += `\n--- ข้อมูลอ้างอิงจากอินเทอร์เน็ต (ใช้เป็นแนวทาง ห้ามคัดลอกยาว) ---\n` + webTxt; inp.has = true; } }
+    const onlyEmpty = $("#plOnly")?.checked ?? true, p = S.plan, c = S.course;
     if (!inp.has && !onlyEmpty) throw new Error("ใส่ข้อมูลจากครูก่อน หรือติ๊กเติมเฉพาะช่องว่าง");
     const all = await courseIndicators(), prev = JSON.parse(JSON.stringify(p.sections ?? {}));
     const out = await callAI(promptPlanFill({ school: S.settings?.school_name, subject: subjName(c.subject_id), grade: c.grade, courseCode: c.course_code, unit: S.unit, plan: p, indicators: all.filter((i) => p.indicator_codes.includes(i.code)), current: prev, material: inp.text }), { files: inp.files });
@@ -1790,6 +1804,7 @@ const actions = {
     p.sections = { ...emptySections(), ...merged }; await savePlan(); renderPlanEditor();
     const gaps = PLAN_FIELDS.filter((f) => pEmpty(pGet(p.sections, f))), A = (out.assumptions ?? []).map(String), Q = (out.questions ?? []).map(String);
     openModal(`<h3>ผลวิเคราะห์ข้อมูลจากครู</h3><p class="small">เติม/ปรับ ${filled} ช่อง${onlyEmpty ? " (ไม่ทับที่เขียนไว้แล้ว)" : ""} · ยังว่าง ${gaps.length} ช่อง</p>
+      ${webTxt ? `<b class="small">ข้อมูลที่ค้นจากภายนอก (ตรวจแหล่งที่มาก่อนใช้)</b><div class="small" style="white-space:pre-wrap;max-height:200px;overflow:auto">${esc(webTxt)}</div>` : ""}
       ${A.length ? `<b class="small">AI สันนิษฐานเอง (ให้ครูตรวจ)</b><ul class="small">${A.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       ${Q.length ? `<b class="small">ควรขอข้อมูลเพิ่มจากครู</b><ul class="small">${Q.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       ${gaps.length ? `<b class="small">ช่องที่ยังว่าง</b><div class="small muted">${gaps.map(esc).join(", ")}</div>` : ""}
