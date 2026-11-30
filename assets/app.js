@@ -291,7 +291,21 @@ function drawQuota() {
   el.innerHTML = `<span class="small">AI ${used}/${lim}</span>${qBar(used, lim, 8)}${pct >= 1 ? '<span class="pill bad">เต็ม</span>' : ""}`;
 }
 async function refreshQuota() { try { S.keys = must(await sb.from("api_keys").select(KEYCOLS).order("priority").order("created_at")); drawQuota(); } catch {} }
-async function callAI(prompt, { json = true, system = SYSTEM_PROMPT, files, grounding } = {}) {
+function tolerantJson(t) {
+  try { return JSON.parse(t); } catch {}
+  const a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a < 0) return undefined;
+  const body = b > a ? t.slice(a, b + 1) : t.slice(a);
+  const fix = (x) => x.replace(/[\u0000-\u001f]/g, (c) => c === "\n" ? "\\n" : c === "\t" ? "\\t" : c === "\r" ? "" : "");
+  const tries = [body, fix(body)];
+  for (const x of tries) { try { return JSON.parse(x); } catch {} }
+  // truncated answer: close open string/brackets
+  let x = fix(t.slice(a)), st = [], inS = false, esc = false;
+  for (const ch of x) { if (inS) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inS = false; } else if (ch === '"') inS = true; else if (ch === "{" || ch === "[") st.push(ch); else if (ch === "}" || ch === "]") st.pop(); }
+  x = x.replace(/,\s*$/, "") + (inS ? '"' : "") + st.reverse().map((c) => c === "{" ? "}" : "]").join("");
+  try { return JSON.parse(x); } catch {}
+  return undefined;
+}
+async function callAI(prompt, { json = true, system = SYSTEM_PROMPT, files, grounding, _retry } = {}) {
   const { data: { session } } = await sb.auth.getSession();
   const res = await fetch(`${SUPABASE_URL}/functions/v1/ai-generate`, {
     method: "POST",
@@ -308,7 +322,10 @@ async function callAI(prompt, { json = true, system = SYSTEM_PROMPT, files, grou
   if (used) toast("ใช้คีย์สำรอง" + used);
   if (!json) return out.text;
   const clean = out.text.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
-  try { return JSON.parse(clean); } catch { throw new Error("AI ตอบไม่เป็น JSON ลองกดอีกครั้ง"); }
+  const got = tolerantJson(clean);
+  if (got !== undefined) return got;
+  if (!_retry) return callAI(prompt + "\n\nสำคัญ: ตอบเป็น JSON ที่ถูกต้องสมบูรณ์เท่านั้น ห้ามมีข้อความอื่น ห้ามขึ้นบรรทัดใหม่ดิบในค่าสตริง (ใช้ \\n) และให้สั้นกระชับพอที่จะจบครบ", { json, system, files, grounding, _retry: true });
+  throw new Error("AI ตอบไม่เป็น JSON ลองกดอีกครั้ง (คำตอบยาวเกินหรือถูกตัด)");
 }
 
 async function mkGenerate(sec, i, ask) {
