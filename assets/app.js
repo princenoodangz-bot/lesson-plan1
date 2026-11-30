@@ -758,16 +758,22 @@ async function render5() {
 }
 async function render6() {
   const el = $("#t6");
-  if (!S.plans.length || !S.plan) { el.innerHTML = `<div class="card accent"><h2>7 · พรีวิวแผน</h2><p>ยังไม่มีแผนให้ดู สร้างหัวข้อที่แถบ 5 แล้วเขียนที่แถบ 6 ก่อน</p><button class="btn" data-act="goto" data-tab="t4">ไปแถบ 5</button></div>`; return; }
+  const t6Units = S.units.length ? `<label style="flex:1">หน่วยการเรียนรู้<select id="t6u">${S.units.map((u) => `<option value="${u.id}"${u.id === S.unit?.id ? " selected" : ""}>หน่วยที่ ${u.seq} ${esc(u.name)} (${u.hours} ชม.)</option>`).join("")}</select></label>` : "";
+  const t6Bind = () => $("#t6u")?.addEventListener("change", async (e) => { S.unit = S.units.find((u) => u.id === e.target.value); S.plan = null; await loadPlans(); S.plan = S.plans[0] ?? null; saveSel(); render6(); });
+  if (!S.plan && S.plans.length) S.plan = S.plans[0];
+  if (!S.plans.length || !S.plan) { el.innerHTML = `<div class="card accent"><h2>7 · พรีวิวแผน</h2><div class="row">${t6Units}</div><p>หน่วยนี้ยังไม่มีแผนให้ดู สร้างหัวข้อที่แถบ 5 แล้วเขียนที่แถบ 6 ก่อน</p><button class="btn" data-act="goto" data-tab="t4">ไปแถบ 5</button></div>`; t6Bind(); return; }
   const idx = S.plans.findIndex((p) => p.id === S.plan.id);
   const ctx = await exportCtx();
   const { planPreviewHtml } = await import("./preview.js");
   el.innerHTML = `<div class="card accent"><h2>7 · พรีวิวแผน <span class="muted small">— หน้าตาตามแผนต้นฉบับ 12 หัวข้อ</span></h2>
+    <div class="row">${t6Units}</div>
+    <div class="small" style="margin:4px 0"><b>หน่วยที่ ${S.unit?.seq ?? ""} ${esc(S.unit?.name ?? "")}</b> <span class="muted">· ${S.unit?.hours ?? "-"} ชม. · ${S.plans.length} แผน · ตัวชี้วัดของหน่วย: ${esc((S.unit?.indicator_codes ?? []).join(", ") || "-")}</span></div>
     <div class="row"><label style="flex:1">แผน<select id="t6p">${S.plans.map((p) => `<option value="${p.id}">แผนที่ ${p.seq} ${planDone(p) ? "✓ " : ""}${esc(p.title)}</option>`).join("")}</select></label></div>
     <div class="row" style="margin-top:10px"><button class="btn small" data-act="t6-prev" ${idx <= 0 ? "disabled" : ""}>← ก่อนหน้า</button><button class="btn small" data-act="t6-next" ${idx >= S.plans.length - 1 ? "disabled" : ""}>ถัดไป →</button><button class="btn small primary" data-act="t6-edit">แก้ไขแผนนี้</button><button class="btn small accent" data-act="t4-export">ส่งออก Word</button></div></div>
     ${planPreviewHtml(ctx, S.plan)}`;
   $("#t6p").value = S.plan.id;
   $("#t6p").addEventListener("change", (e) => { S.plan = S.plans.find((p) => p.id === e.target.value); render6(); });
+  t6Bind();
 }
 async function autosavePlan() { try { if (S.plan && $("#pTitle")) { collectPlan(); await savePlan(); } } catch (e) { toast("บันทึกอัตโนมัติไม่สำเร็จ: " + e.message, "err"); } }
 async function stepPlan(d) { await autosavePlan(); const i = S.plans.findIndex((p) => p.id === S.plan?.id) + d; if (S.plans[i]) { S.plan = S.plans[i]; await render5(); window.scrollTo?.(0, 0); } }
@@ -920,10 +926,10 @@ async function renderPlanEditor() {
     <details class="sec"><summary>2. ${SECTIONS[1].title}</summary><div class="body">${ta("objectives.K", "ด้านความรู้ ความเข้าใจ (K)", 2)}${ta("objectives.P", "ด้านทักษะกระบวนการ (P)", 2)}${ta("objectives.A", "ด้านคุณลักษณะ (A)", 2)}</div></details>
     <details class="sec"><summary>3. ${SECTIONS[2].title}${hideBtn(sec, 3)}</summary><div class="body">${ta("content", "สาระการเรียนรู้ (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
     <details class="sec"><summary>4. ${SECTIONS[3].title}${hideBtn(sec, 4)}</summary><div class="body">${ta("key_idea", "สาระสำคัญ", 4)}</div></details>
-    <details class="sec"><summary>5. ${SECTIONS[4].title}${hideBtn(sec, 5)}</summary><div class="body">${chk("traits", TRAITS)}</div></details>
+    <details class="sec"><summary>5. ${SECTIONS[4].title}${hideBtn(sec, 5)} <button type="button" class="btn small accent" data-act="t4-chk-sel" data-k="traits">🔍 ตรวจสอบกับแผน</button></summary><div class="body">${chk("traits", TRAITS)}</div></details>
     <details class="sec"><summary>6. ${SECTIONS[5].title}${hideBtn(sec, 6)}</summary><div class="body">${ta("competencies.local", "สมรรถนะภูเก็ต (หนึ่งบรรทัดต่อหนึ่งข้อ)", 4)}${ta("competencies.key", "สมรรถนะสำคัญของผู้เรียน (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
     <details class="sec"><summary>7. ${SECTIONS[6].title}${hideBtn(sec, 7)}</summary><div class="body">${SUFFICIENCY.map(([k, l]) => ta("sufficiency." + k, l, 2)).join("")}</div></details>
-    <details class="sec"><summary>8. ${SECTIONS[7].title}${hideBtn(sec, 8)}</summary><div class="body"><b>3Rs</b>${chk("focus.r3", R3)}<b>8Cs</b>${chk("focus.c8", C8)}</div></details>
+    <details class="sec"><summary>8. ${SECTIONS[7].title}${hideBtn(sec, 8)} <button type="button" class="btn small accent" data-act="t4-chk-sel" data-k="focus">🔍 ตรวจสอบกับแผน</button></summary><div class="body"><b>3Rs</b>${chk("focus.r3", R3)}<b>8Cs</b>${chk("focus.c8", C8)}</div></details>
     <details class="sec"><summary>9. ${SECTIONS[8].title}${hideBtn(sec, 9)}</summary><div class="body">${PROCESS_STEPS.map((s, i) => ta("process." + i, s, 6) + diagBox(sec, i)).join("")}<div class="row"><button type="button" class="btn small" data-act="t5-diag-all">🖼 ให้ AI วาดรูปประกอบทุกขั้น</button><span class="muted small">เหมาะกับวิชาพลศึกษา/ทักษะ (แถว วงกลม ตำแหน่งครู)</span></div></div></details>
     <details class="sec"><summary>10. ${SECTIONS[9].title}${hideBtn(sec, 10)}</summary><div class="body">${ta("media", "สื่อการเรียนการสอน (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
     <details class="sec"><summary>11. ${SECTIONS[10].title}${hideBtn(sec, 11)}</summary><div class="body">${ta("resources.inside", "แหล่งเรียนรู้ภายในโรงเรียน", 2)}${ta("resources.outside", "แหล่งเรียนรู้ภายนอกห้องเรียน", 2)}${ta("resources.local", "ภูมิปัญญาท้องถิ่น", 2)}</div></details>
@@ -1169,7 +1175,8 @@ async function render10() {
     <div class="check"><div class="stat"><span class="muted small">ใช้รวมทั้งหมด (ครั้ง)</span><b>${tot}</b></div><div class="stat"><span class="muted small">ครอบคลุม</span><b>${covered}/${inds.length}</b></div><div class="stat ${miss.length ? "bad" : ""}"><span class="muted small">ยังไม่ใช้เลย</span><b>${miss.length}</b></div><div class="stat ${unitOnly.length ? "warn" : ""}"><span class="muted small">อยู่ในหน่วย แต่ยังไม่มีแผน</span><b>${unitOnly.length}</b></div></div>
     <p class="small muted">แดง = ไม่อยู่ในหน่วยหรือแผนใดเลย · เหลือง = อยู่ในหน่วยแล้วแต่ยังไม่มีแผนรองรับ · ตัวเลข "ครั้ง" นับจำนวนแผนรายคาบที่เลือกตัวชี้วัดนั้น</p>
     ${unknown.length ? `<div class="errbox small">รหัสที่ไม่พบในหลักสูตร: ${unknown.map(esc).join(", ")}</div>` : ""}
-    <div class="row" style="margin:8px 0"><button class="btn small" data-act="t10-refresh">นับใหม่</button></div></div>${body || '<div class="card muted">ยังไม่มีตัวชี้วัดของวิชานี้</div>'}`;
+    <div class="row" style="margin:8px 0"><button class="btn small" data-act="t10-refresh">นับใหม่</button></div></div>
+    <div class="card"><h3>ตัวชี้วัดทั้งหมด · ใช้ในแผนกี่ครั้ง</h3><div style="display:flex;flex-wrap:wrap;gap:6px">${inds.map((i) => { const x = info.get(i.code); return `<span title="${esc(i.description)}" style="border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;background:${bg(x)};color:${color(x)}">${esc(i.code)} · <b>${x.plans.length}</b> ครั้ง</span>`; }).join("")}</div></div>${body || '<div class="card muted">ยังไม่มีตัวชี้วัดของวิชานี้</div>'}`;
 }
 
 async function render8() {
@@ -1309,6 +1316,23 @@ const actions = {
   "t5-diag-del": async (b) => { collectPlan(); S.plan.sections.diagrams[Number(b.dataset.i)] = null; await savePlan(); renderPlanEditor(); },
   "t5-diag-all": (b) => busy(b, async () => { await drawDiagrams([0, 1, 2, 3, 4]); }),
   "t5-diag-ai": (b) => busy(b, async () => { await drawDiagrams([Number(b.dataset.i)]); }),
+  "t4-chk-sel": (b) => busy(b, async () => {
+    collectPlan(); const k = b.dataset.k, sec = S.plan.sections, all = k === "traits" ? TRAITS : [...R3, ...C8];
+    const out = await callAI(promptCheckSel(S.plan, k)), sel = (Array.isArray(out.selected) ? out.selected : []).map(String).filter((t) => all.includes(t));
+    if (!sel.length) throw new Error("AI ตอบไม่ตรงรายการ ลองใหม่");
+    const cur = k === "traits" ? (sec.traits ?? []) : [...(sec.focus?.r3 ?? []), ...(sec.focus?.c8 ?? [])];
+    S.chkSel = { k, sel };
+    const row = (t) => { const a = cur.includes(t), r = sel.includes(t); return (a || r) ? `<tr style="background:${a && r ? "var(--panel2)" : r ? "#e6f7ee" : "var(--redbg)"}"><td>${esc(t)}</td><td>${a ? "✔" : ""}</td><td>${r ? "✔" : ""}</td><td class="small">${esc(out.reasons?.[t] ?? (a && !r ? "ไม่เห็นในกิจกรรมของแผนนี้" : ""))}</td></tr>` : ""; };
+    openModal(`<h3>ผลตรวจ ${k === "traits" ? "ข้อ 5 คุณลักษณะอันพึงประสงค์" : "ข้อ 8 จุดเน้น 3Rs 8Cs"}</h3><p>${esc(out.summary ?? "")}</p>
+      <div class="tablewrap"><table><tr><th>รายการ</th><th>ครูติ๊ก</th><th>AI แนะนำ</th><th>เหตุผล</th></tr>${all.map(row).join("")}</table></div>
+      <p class="small muted">เขียว = ควรเพิ่ม · แดง = ไม่เห็นในกิจกรรม ควรเอาออก</p>
+      <div class="row"><button class="btn primary" data-act="t4-chk-apply">ใช้ตามที่ AI แนะนำ</button><button class="btn" data-act="close-modal">ปิด</button></div>`);
+  }),
+  "t4-chk-apply": async () => {
+    const c = S.chkSel; if (!c || !S.plan) return; const sec = S.plan.sections;
+    if (c.k === "traits") sec.traits = c.sel; else sec.focus = { ...(sec.focus ?? {}), r3: c.sel.filter((t) => R3.includes(t)), c8: c.sel.filter((t) => C8.includes(t)) };
+    syncTraitRubric(sec); closeModal(); await savePlan(); renderPlanEditor(); toast(c.k === "traits" ? "ปรับข้อ 5 แล้ว (แบบประเมินข้อ 17 ปรับตาม)" : "ปรับข้อ 8 แล้ว", "ok");
+  },
   "t4-rub-ai": (b) => busy(b, async () => {
     collectPlan(); const c = S.course, all = await courseIndicators(), sec = S.plan.sections, which = b.dataset.i === "all" ? sec.assessment.map((_, k) => k).filter((k) => !isTraitItem(sec, k)) : [Number(b.dataset.i)];
     const out = await callAI(promptRubric({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: S.plan, indicators: all.filter((i) => S.plan.indicator_codes.includes(i.code)), assessment: sec.assessment, which }));
@@ -1859,6 +1883,22 @@ function syncTraitRubric(sec) {
   const ex = (sec.attachments ?? []).find((a) => a.title === rubTitle(sec, i)); if (ex) { ex.body = body; ex.compact = true; }
   return i;
 }
+// ตรวจว่าคุณลักษณะ (ข้อ 5) / จุดเน้น 3Rs 8Cs (ข้อ 8) ที่ติ๊กไว้ ตรงกับกิจกรรมจริงของแผนไหม
+function promptCheckSel(plan, kind) {
+  const x = plan.sections ?? {}, proc = (x.process ?? []).map((t, i) => `${PROCESS_STEPS[i]}: ${String(t || "-").replace(/\s+/g, " ").slice(0, 600)}`).join("\n");
+  const lists = kind === "traits" ? `คุณลักษณะอันพึงประสงค์ (เลือกจากรายการนี้เท่านั้น ใช้ข้อความตรงทุกตัวอักษร):\n${TRAITS.join("\n")}\nที่ครูติ๊กไว้ตอนนี้: ${(x.traits ?? []).join(", ") || "-"}`
+    : `3Rs (ข้อความตรงทุกตัวอักษร):\n${R3.join("\n")}\n8Cs (ข้อความตรงทุกตัวอักษร):\n${C8.join("\n")}\nที่ครูติ๊กไว้ตอนนี้: ${[...(x.focus?.r3 ?? []), ...(x.focus?.c8 ?? [])].join(", ") || "-"}`;
+  return `ตรวจสอบแผนการจัดการเรียนรู้ เรื่อง ${plan.title}
+จุดประสงค์: K ${x.objectives?.K || "-"} | P ${x.objectives?.P || "-"} | A ${x.objectives?.A || "-"}
+สาระการเรียนรู้: ${String(x.content || "-").slice(0, 600)}
+กิจกรรมการเรียนรู้:
+${proc}
+
+${lists}
+
+ให้เลือกเฉพาะรายการที่เห็นได้จริงจากกิจกรรม/จุดประสงค์ของแผนนี้ (ประเมินได้จริงในคาบ) ${kind === "traits" ? "2-4 ข้อ" : "3Rs 1-3 ข้อ และ 8Cs 2-4 ข้อ"} พร้อมเหตุผลสั้น ๆ ที่อ้างกิจกรรมในแผน
+ตอบ JSON: {"selected":["ข้อความตรงตามรายการ"],"reasons":{"ข้อความตรงตามรายการ":"เหตุผลสั้น ๆ อ้างกิจกรรม"},"summary":"สรุป 1-2 ประโยค ว่าที่ครูติ๊กไว้ตรงกับแผนหรือไม่"}`;
+}
 function collectPlan() {
   const p = S.plan; if (!p || !$("#pTitle")) return;
   p.title = $("#pTitle").value.trim() || p.title; p.hours = Math.max(1, num($("#pHours").value)); p.status = $("#pStatus").value;
@@ -2134,7 +2174,7 @@ Object.assign(actions, {
 // global listeners
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-act]"); if (!b) return;
-  const fn = actions[b.dataset.act]; if (fn) { if (b.tagName === "A") e.preventDefault(); fn(b, e); }
+  const fn = actions[b.dataset.act]; if (fn) { if (b.tagName === "A" || b.closest("summary")) e.preventDefault(); fn(b, e); }
 });
 document.addEventListener("input", (e) => {
   const t = e.target;
