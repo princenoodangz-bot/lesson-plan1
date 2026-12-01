@@ -2,7 +2,7 @@
 import { diagramSvg, diagCaption } from "./diagram.js";
 import { hiddenSecs } from "./export.js";
 import { qrSvg } from "./qr.js";
-import { lineKind, parseAttachment, attachmentSheets, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
+import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const lines = (v) => (Array.isArray(v) ? v : String(v ?? "").split(/\r?\n/)).map((l) => String(l).trim()).filter(Boolean);
@@ -74,7 +74,7 @@ export function planPreviewHtml(ctx, plan) {
   const toCell = (t) => (lines(t).length ? lines(t) : [""]).map((l) => `<div>${l ? "- " + esc(stripNum(l)) : "&nbsp;"}</div>`).join("");
   out.push(`<table class="pt"><tr><th>รายการประเมิน</th><th>วิธีการวัด</th><th>เครื่องมือวัด</th><th>เกณฑ์การประเมินผล</th></tr>${(sec.assessment ?? []).map((a) => {
     const k = /\(K\)/.test(a.item) ? "K" : /\(P\)/.test(a.item) ? "P" : /\(A\)/.test(a.item) ? "A" : /\(S\)/.test(a.item) ? "S" : null;
-    return `<tr><td><b>${esc(a.item)}</b>${k ? lines(sec.objectives?.[k]).map((l) => `<div>- ${esc(stripNum(l))}</div>`).join("") : ""}</td><td>${toCell(a.method)}</td><td>${toCell(a.tool)}</td><td>${toCell(a.criteria)}</td></tr>`;
+    return `<tr><td><b>${esc(a.item)}</b>${k ? lines(sec.objectives?.[k]).map((l) => `<div>- ${esc(stripNum(l))}</div>`).join("") : ""}${/สมรรถนะ/.test(a.item) ? compNames(sec).map((l) => `<div>- ${esc(l)}</div>`).join("") : ""}</td><td>${toCell(a.method)}</td><td>${toCell(a.tool)}</td><td>${toCell(a.criteria)}</td></tr>`;
   }).join("")}</table>`);
 
   const dl = (t = "") => `<div class="dl"><span>${esc(t)}</span></div>`;
@@ -97,7 +97,7 @@ export function planPreviewHtml(ctx, plan) {
   out.push(`<p class="b ind0">ความเห็นของผู้อำนวยการโรงเรียน</p>`, dl(), dl(), sign("", ctx.director, `ผู้อำนวยการ${ctx.school ?? ""}`));
 
   [...hid].sort((a, b) => b - a).forEach((n) => { const a = out.findIndex((x) => String(x).startsWith(`<!--S${n}-->`)), b = out.findIndex((x) => String(x).startsWith(`<!--S${n + 1}-->`)); if (a >= 0 && b > a) out.splice(a, b - a); });
-  attachmentSheets(sec.attachments).forEach((a, i) => {
+  attachmentSheets(orderAtts(sec)).forEach((a, i) => {
     out.push(`<hr>${(a.images ?? []).length ? "" : parseAttachment(a.body).map((b) => b.t === "tbl" ? `<table class="pt"><tr>${b.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${b.rows.map((r) => `<tr>${r.map((c, k) => `<td${k === 0 && b.head.length === 3 ? ' class="c"' : ""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>` : b.t === "dots" ? `<div class="dots"></div>` : b.t === "h" ? `<p class="b" style="text-align:center;font-size:1.1em">${esc(b.text)}</p>` : P(b.text, "ind0")).join("")}${(a.images ?? []).map((m) => `<img class="att" src="${m.data}" alt="">`).join("")}`);
   });
   const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.replace(/\s*[:：]\s*/g, (m, o) => (/\d/.test(t[o - 1] ?? "") && /\d/.test(t[o + m.length] ?? "") ? m : " ")).replace(/ {2,}/g, " "); };

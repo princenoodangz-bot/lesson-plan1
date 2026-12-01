@@ -456,6 +456,18 @@ ${nextNo}. ชื่อกิจกรรมสั้น ๆ: ครูทำ...
 }
 
 // each attachment -> separate sheets (A4 pages): a body containing a line starting "เฉลย" is split so the key gets its own page
+// rubric forms always follow the order of the assessment table (K, P, A, traits, S, competency); other attachments keep their place
+export function orderAtts(sec) {
+  const list = [...(sec?.attachments ?? [])], names = (sec?.assessment ?? []).map((a) => `แบบประเมิน${a.item}`);
+  const idx = (a) => names.indexOf(a.title), first = list.findIndex((a) => idx(a) >= 0);
+  if (first < 0) return list;
+  const rubs = list.filter((a) => idx(a) >= 0).sort((x, y) => idx(x) - idx(y)), rest = list.filter((a) => idx(a) < 0);
+  const at = list.slice(0, first).filter((a) => idx(a) < 0).length; rest.splice(at, 0, ...rubs); return rest;
+}
+// names of the competencies chosen in section 6 (one per line), e.g. "ความสามารถในการคิด"
+export function compNames(sec) {
+  return String(sec?.competencies?.key ?? "").split(/\r?\n/).map((l) => l.replace(/^\s*(\d+[.)]|[-•])\s*/, "").trim()).filter(Boolean).map((l) => { const m = l.match(/^ความสามารถใน\S+/); return m ? m[0].replace(/[:：,;]+$/, "") : l.split(/[(:：]| - /)[0].trim().slice(0, 60); });
+}
 export function attachmentSheets(list) {
   const out = [];
   (list ?? []).forEach((a) => {

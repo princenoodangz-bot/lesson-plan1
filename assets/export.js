@@ -2,7 +2,7 @@
 // A4, margins L3.17 R1.75 T2.30 B1.50 cm, TH SarabunIT๙ 16 pt, 12 numbered sections, 4-column assessment table.
 import { diagramSvg, svgToPng, diagCaption, DIAG_SIZE } from "./diagram.js";
 import { qrPng } from "./qr.js";
-import { lineKind, parseAttachment, attachmentSheets, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
+import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const DOCX_CDN = "https://cdn.jsdelivr.net/npm/docx@9.16.1/+esm";
 const FONT = "TH SarabunIT๙";
@@ -159,7 +159,8 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     const hdr = new TableRow({ tableHeader: true, children: ["รายการประเมิน", "วิธีการวัด", "เครื่องมือวัด", "เกณฑ์การประเมินผล"].map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER })], W[i], { fill: "F2F2F2" })) });
     const rows = (sec.assessment ?? []).map((a) => {
       const k = /\(K\)/.test(a.item) ? "K" : /\(P\)/.test(a.item) ? "P" : /\(A\)/.test(a.item) ? "A" : /\(S\)/.test(a.item) ? "S" : null;
-      const itemParas = [para(a.item, { bold: true }), ...(k ? lines(sec.objectives?.[k]).map((l) => para(`- ${stripNum(l)}`)) : [])];
+      const isC = /สมรรถนะ/.test(a.item);
+      const itemParas = [para(a.item, { bold: true }), ...(k ? lines(sec.objectives?.[k]).map((l) => para(`- ${stripNum(l)}`)) : []), ...(isC ? compNames(sec).map((l) => para(`- ${l}`)) : [])];
       const toParas = (t) => (lines(t).length ? lines(t) : [""]).map((l) => para(l ? `- ${stripNum(l)}` : ""));
       return new TableRow({ cantSplit: true, children: [cell(itemParas, W[0]), cell(toParas(a.method), W[1]), cell(toParas(a.tool), W[2]), cell(toParas(a.criteria).map((p) => p), W[3])] });
     });
@@ -197,7 +198,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     sign("", ctx.director, `ผู้อำนวยการ${sch}`);
     [...hid].sort((a, b) => b - a).forEach((n) => { if (starts[n] != null && starts[n + 1] != null) out.splice(starts[n], starts[n + 1] - starts[n]); });
     // attachments (worksheets / rubric)
-    attachmentSheets(sec.attachments).forEach((a, ai) => {
+    attachmentSheets(orderAtts(sec)).forEach((a, ai) => {
       const nl = String(a.body ?? "").split("\n").length, zs = undefined;
       if ((a.images ?? []).length) {
         const MAXW = Math.round((11906 - 2 * cm(1)) / 15), MAXH = Math.round((16838 - 2 * cm(1)) / 15 * 0.97);
