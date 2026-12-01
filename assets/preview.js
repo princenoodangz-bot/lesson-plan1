@@ -47,8 +47,7 @@ export function planPreviewHtml(ctx, plan) {
   out.push(H(5, SECTIONS[4].title)); out.push((sec.traits ?? []).map((t, i) => P(`${i + 1}. ${t}`, "ind1")).join("") || `<p class="ph ind1">(ว่าง)</p>`);
 
   out.push(H(6, SECTIONS[5].title));
-  out.push(`<p class="b ind0">สมรรถนะภูเก็ต</p>`); out.push(L(sec.competencies?.local) || `<p class="ph ind2">(ว่าง)</p>`);
-  out.push(`<p class="b ind0">สมรรถนะสำคัญของผู้เรียน</p>`); out.push(L(sec.competencies?.key) || `<p class="ph ind2">(ว่าง)</p>`);
+  out.push(lines(sec.competencies?.key).map((l, i) => P(/^\s*\d+[.)]/.test(l) ? l : `${i + 1}. ${l}`, "ind1")).join("") || `<p class="ph ind1">(ว่าง)</p>`);
 
   out.push(H(7, SECTIONS[6].title));
   const suf = SUFFICIENCY.filter(([k]) => sec.sufficiency?.[k]).map(([k, label]) => P(`${label}  ${sec.sufficiency[k]}`, "ind0")).join("");

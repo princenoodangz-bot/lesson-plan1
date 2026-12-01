@@ -103,10 +103,7 @@ export async function buildDoc(ctx, plans) {
 
     // 6
     out.push(head(6, SECTIONS[5].title));
-    out.push(para("สมรรถนะภูเก็ต", { bold: true, indent: { left: cm(0.6) } }));
-    lines(sec.competencies?.local).forEach((l) => out.push(body(l, { left: cm(0.6) })));
-    out.push(para("สมรรถนะสำคัญของผู้เรียน", { bold: true, indent: { left: cm(0.6) } }));
-    lines(sec.competencies?.key).forEach((l) => out.push(body(l, { left: cm(0.6) })));
+    lines(sec.competencies?.key).forEach((l, i) => out.push(body(/^\s*\d+[.)]/.test(l) ? l : `${i + 1}. ${l}`, { left: cm(0.6) })));
 
     // 7
     out.push(head(7, SECTIONS[6].title));

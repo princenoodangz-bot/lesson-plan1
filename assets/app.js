@@ -1009,7 +1009,7 @@ async function renderPlanEditor() {
     <details class="sec"><summary>3. ${SECTIONS[2].title}${hideBtn(sec, 3)}</summary><div class="body">${ta("content", "สาระการเรียนรู้ (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
     <details class="sec"><summary>4. ${SECTIONS[3].title}${hideBtn(sec, 4)}</summary><div class="body">${ta("key_idea", "สาระสำคัญ", 4)}</div></details>
     <details class="sec"><summary>5. ${SECTIONS[4].title}${hideBtn(sec, 5)} <button type="button" class="btn small accent" data-act="t4-chk-sel" data-k="traits">🔍 ตรวจสอบกับแผน</button></summary><div class="body">${chk("traits", TRAITS)}</div></details>
-    <details class="sec"><summary>6. ${SECTIONS[5].title}${hideBtn(sec, 6)}</summary><div class="body">${ta("competencies.local", "สมรรถนะภูเก็ต (หนึ่งบรรทัดต่อหนึ่งข้อ)", 4)}${ta("competencies.key", "สมรรถนะสำคัญของผู้เรียน (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}</div></details>
+    <details class="sec"><summary>6. ${SECTIONS[5].title}${hideBtn(sec, 6)}</summary><div class="body">${ta("competencies.key", "สมรรถนะหลักของผู้เรียน (หนึ่งบรรทัดต่อหนึ่งข้อ ตามหลักสูตรแกนกลาง)", 6)}</div></details>
     <details class="sec"><summary>7. ${SECTIONS[6].title}${hideBtn(sec, 7)}</summary><div class="body">${SUFFICIENCY.map(([k, l]) => ta("sufficiency." + k, l, 2)).join("")}</div></details>
     <details class="sec"><summary>8. ${SECTIONS[7].title}${hideBtn(sec, 8)} <button type="button" class="btn small accent" data-act="t4-chk-sel" data-k="focus">🔍 ตรวจสอบกับแผน</button></summary><div class="body"><b>3Rs</b>${chk("focus.r3", R3)}<b>8Cs</b>${chk("focus.c8", C8)}</div></details>
     <details class="sec"><summary>9. ${SECTIONS[8].title}${hideBtn(sec, 9)}</summary><div class="body">${PROCESS_STEPS.map((s, i) => ta("process." + i, s, 6) + diagBox(sec, i)).join("")}<div class="row"><button type="button" class="btn small" data-act="t5-diag-all">🖼 ให้ AI วาดรูปประกอบทุกขั้น</button><span class="muted small">เหมาะกับวิชาพลศึกษา/ทักษะ (แถว วงกลม ตำแหน่งครู)</span></div></div></details>
@@ -2033,7 +2033,7 @@ function collectPlan() {
   syncTraitRubric(p.sections);
 }
 
-const QA_PATHS = ["objectives.K", "objectives.P", "objectives.A", "objectives.S", "content", "key_idea", "media", "competencies.local", "competencies.key", "sufficiency.moderation", "sufficiency.reason", "sufficiency.immunity", "sufficiency.knowledge", "sufficiency.morality", "resources.inside", "resources.outside", "resources.local"];
+const QA_PATHS = ["objectives.K", "objectives.P", "objectives.A", "objectives.S", "content", "key_idea", "media", "competencies.key", "sufficiency.moderation", "sufficiency.reason", "sufficiency.immunity", "sufficiency.knowledge", "sufficiency.morality", "resources.inside", "resources.outside", "resources.local"];
 function cleanQA(sec) { let n = 0; const fix = (path) => { const v = pGet(sec, path); if (typeof v === "string" && /ครูถามว่า|^[\s\-•]*คำถาม\s*[:：]|ตัวอย่างคำตอบ/.test(v)) { pSet(sec, path, stripQA(v)); n++; } }; QA_PATHS.forEach(fix); (sec.assessment ?? []).forEach((a) => ["method", "tool", "criteria"].forEach((k) => { if (typeof a[k] === "string" && /ครูถามว่า|ตัวอย่างคำตอบ/.test(a[k])) { a[k] = stripQA(a[k]); n++; } })); return n; }
 // split a process answer that came back as one blob / one array item into 5 steps by "ขั้นที่ N" markers
 function splitProcess(v) {
@@ -2074,7 +2074,7 @@ async function aiDraftPlan(plan) {
   }));
   plan.sections = planFromOut(out, plan.sections ?? {});
 }
-const PLAN_FIELDS = ["objectives.K", "objectives.P", "objectives.A", "objectives.S", "content", "key_idea", "media", "competencies.local", "competencies.key", "sufficiency.moderation", "sufficiency.reason", "sufficiency.immunity", "sufficiency.knowledge", "sufficiency.morality", "resources.inside", "process.0", "process.1", "process.2", "process.3", "process.4", "traits", ...[0, 1, 2, 3].flatMap((i) => ["method", "tool", "criteria"].map((k) => `assessment.${i}.${k}`))];
+const PLAN_FIELDS = ["objectives.K", "objectives.P", "objectives.A", "objectives.S", "content", "key_idea", "media", "competencies.key", "sufficiency.moderation", "sufficiency.reason", "sufficiency.immunity", "sufficiency.knowledge", "sufficiency.morality", "resources.inside", "process.0", "process.1", "process.2", "process.3", "process.4", "traits", ...[0, 1, 2, 3].flatMap((i) => ["method", "tool", "criteria"].map((k) => `assessment.${i}.${k}`))];
 const pGet = (o, path) => path.split(".").reduce((x, k) => x?.[k], o);
 const pSet = (o, path, v) => { const ks = path.split("."), last = ks.pop(); ks.reduce((x, k) => (x[k] ??= {}), o)[last] = v; };
 const pEmpty = (v) => v == null || (Array.isArray(v) ? !v.length : !String(v).trim() || String(v).trim() === "-");
