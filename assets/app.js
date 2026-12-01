@@ -329,15 +329,32 @@ async function callAI(prompt, { json = true, system = SYSTEM_PROMPT, files, grou
   throw new Error("AI ตอบไม่เป็น JSON ลองกดอีกครั้ง (คำตอบยาวเกินหรือถูกตัด)");
 }
 
+async function mkAnswers(k) {
+  if (k.answers) return k.answers;
+  const out = await callAI(`เขียนเฉลยใบงานต่อไปนี้ สำหรับครู ชั้นประถมศึกษาปีที่ ${S.course?.grade ?? ""} เรื่อง ${S.plan?.title ?? ""}
+ใบงาน:
+${String(k.content || k.prompt || "").slice(0, 3000)}
+ตอบเป็น JSON: {"answers":["ข้อ 1: คำตอบสั้นกระชับ","ข้อ 2: ..."]} ให้ครบทุกข้อของใบงาน ภาษาไทยสะกดถูกต้อง`);
+  return (k.answers = (out.answers ?? []).map(String).join("\n"));
+}
 async function mkGenerate(sec, i, ask) {
   const k = sec.media_kit?.[i]; if (!k) return; const old = mkAtt(sec, k);
-  if (ask && !confirm(old ? `สร้างรูป "${k.name}" ใหม่ รูปเดิมจะถูกแทนที่ และใช้เครดิต OpenAI 1 รูป ดำเนินการต่อ?` : `สร้างรูป "${k.name}" ด้วย ChatGPT API 1 รูป จะใช้เครดิต OpenAI ของคุณ ดำเนินการต่อ?`)) return;
+  if (ask && !confirm(old ? `สร้างรูป "${k.name}" ใหม่ รูปเดิมจะถูกแทนที่ และใช้เครดิต OpenAI ${k.type === "ใบงาน" ? "2 รูป (ใบงาน + เฉลย)" : "1 รูป"} ดำเนินการต่อ?` : `สร้างรูป "${k.name}" ด้วย ChatGPT API ${k.type === "ใบงาน" ? "2 รูป (ใบงาน + เฉลย)" : "1 รูป"} จะใช้เครดิต OpenAI ของคุณ ดำเนินการต่อ?`)) return;
   if (ask) toast("ChatGPT กำลังวาดรูป อาจใช้เวลา 30-90 วินาที ห้ามปิดหน้าเว็บ...");
+  const isWs = k.type === "ใบงาน", answers = isWs ? await mkAnswers(k) : "";
   const img = await callOpenAIImage(mkFullPrompt(k)), atts = sec.attachments ??= [];
   const data = await imgToData(new File([b64Blob(img)], "media.png", { type: "image/png" }), 1800);
   let a = mkAtt(sec, k); if (!a) { a = { title: k.name, body: "", images: [] }; atts.push(a); }
   a.hidden = false; a.images = [data];
-  await savePlan(); if (ask) { renderPlanEditor(); toast(`✔ สร้างรูป "${k.name}" และแนบท้ายแผนแล้ว ตรวจคำสะกดก่อนใช้`, "ok"); }
+  await savePlan();
+  if (isWs) {
+    if (ask) toast("ได้ใบงานแล้ว กำลังสร้างเฉลยให้เหมือนกัน... (อีก 30-90 วินาที)");
+    const key = await callOpenAIImage(`Edit this worksheet image into its ANSWER KEY. Keep the black-and-white line-art design, layout, illustrations, fonts and ALL printed Thai text EXACTLY the same, do not redesign anything. Only add the correct answers on the answer lines in red handwriting-style Thai, and add a small badge "เฉลย" at the top corner. Answers (copy exactly):\n${answers}`, img);
+    const t = "เฉลย " + k.name; let ka = atts.find((x) => x.title === t); if (!ka) { ka = { title: t, body: "", images: [] }; atts.splice(atts.indexOf(a) + 1, 0, ka); }
+    ka.hidden = false; ka.images = [await imgToData(new File([b64Blob(key)], "key.png", { type: "image/png" }), 1800)];
+    await savePlan();
+  }
+  if (ask) { renderPlanEditor(); toast(`✔ สร้าง "${k.name}"${isWs ? " + เฉลย" : ""} และแนบท้ายแผนแล้ว ตรวจคำสะกดก่อนใช้`, "ok"); }
 }
 async function callOpenAIImage(prompt, refB64) {
   const { data: { session } } = await sb.auth.getSession();
@@ -355,12 +372,12 @@ async function callOpenAIImage(prompt, refB64) {
   return out.image.data;
 }
 const b64Blob = (b64, mime = "image/png") => new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: mime });
-async function callImage(prompt, { aspect = "3:4" } = {}) {
+async function callImage(prompt, { aspect = "3:4", files } = {}) {
   const { data: { session } } = await sb.auth.getSession();
   const res = await fetch(`${SUPABASE_URL}/functions/v1/ai-generate`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY },
-    body: JSON.stringify({ prompt, image: true, aspect }),
+    body: JSON.stringify({ prompt, image: true, aspect, files }),
   });
   const out = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(out.error || "สร้างรูปไม่สำเร็จ");
@@ -819,7 +836,7 @@ const wsThemeName = (a) => ({ blue: "ฟ้า", pink: "ชมพู", green: "�
 const aiBtns = (t) => `<div class="row"><button type="button" class="btn small accent" data-act="open-chatgpt" data-t="${t}" style="font-size:15px;padding:10px 14px">💬 คัดลอก + เปิด ChatGPT</button><button type="button" class="btn small accent" data-act="open-chatgpt" data-u="https://gemini.google.com/app" data-t="${t}" style="font-size:15px;padding:10px 14px">✨ คัดลอก + เปิด Gemini</button><button type="button" class="btn small" data-act="open-chatgpt" data-u="https://copilot.microsoft.com/" data-t="${t}" style="font-size:15px;padding:10px 14px">🪟 คัดลอก + เปิด Copilot</button></div>`;
 function quickPanel(a, i) {
   if (/แบบประเมิน|เฉลย|เกณฑ์/.test(a.title ?? "") || !String(a.body ?? "").trim()) return "";
-  const pr = `Create ONE beautiful, colourful, child-friendly printable worksheet page (A4 portrait, fills the page with 1.5 cm margins) for Thai primary school grade ${S.course?.grade ?? ""}. Clean white background, rounded boxes, simple cute cartoon illustrations related to the topic, decorative border.
+  const pr = `Create ONE printable BLACK-AND-WHITE LINE-ART worksheet page (ใบงานลายเส้น, A4 portrait, 1.5 cm margins) for Thai primary school grade ${S.course?.grade ?? ""}. Pure white background, ONLY clean black outlines (NO colour fills, NO gradients, NO shading, NO grey areas), simple black line border, rounded outline boxes, cute simple outline illustrations related to the topic like a coloring-book page, prints well on a black-and-white printer.
 CRITICAL: all text is Thai. Copy every Thai word below EXACTLY, letter by letter, with correct spelling, tone marks and vowels. Do not translate, shorten, rewrite or invent other text. Use large, clear, rounded Thai font.
 Layout: title banner at top; line "ชื่อ-นามสกุล ........ ชั้น ........ เลขที่ ........"; then the content below with space to write answers (dotted lines); small centered footer: ${a.title} · เรื่อง ${S.plan?.title ?? ""}
 TITLE: ${a.title}
@@ -892,12 +909,14 @@ const MK_COL = [["#ffe3ec", "#e0457b"], ["#d9f5e6", "#1f9d63"], ["#dcecff", "#2f
 const mkFullPrompt = (k) => {
   let base = String(k.prompt ?? "").replace(/No (Thai|English)( or (Thai|English))? text( in the image)?\.?/gi, "").replace(/ไม่ต้องมีตัวอักษร[^\n.]*\.?/g, "").trim();
   const topic = S.plan?.title ?? "";
+  if (k.type === "ใบงาน") base = base.replace(/colou?rful|full[- ]colou?r|สีสัน[^\n.]*/gi, "").trim() + `
+STYLE (ใบงานลายเส้น): BLACK-AND-WHITE LINE ART ONLY. Pure white background, clean black outlines, NO colour fills, NO gradients, NO shading, NO grey areas, simple black line border, cute simple outline illustrations (coloring-book style), prints well on a black-and-white printer.`;
   if (k.type === "ใบงาน" || k.type === "ใบความรู้") return `${base}
 
 LAYOUT (important):
 - ONE portrait A4 page, white background, decorative border, 1.5 cm clear margins, content centered and evenly spread so the page looks full but not crowded.
 - Big title banner at the top, then${k.type === "ใบงาน" ? ' a line "ชื่อ-นามสกุล ........ ชั้น ........ เลขที่ ........", an instruction box, numbered questions with dotted answer lines' : " short readable paragraphs with simple cute illustrations"}.
-- Child-friendly colourful style for Thai primary school. Use large, clear, rounded Thai font. Copy every Thai word EXACTLY with correct spelling, tone marks and vowels; do not invent other text.
+- Child-friendly ${k.type === "ใบงาน" ? "black-and-white line-art" : "colourful"} style for Thai primary school. Use large, clear, rounded Thai font. Copy every Thai word EXACTLY with correct spelling, tone marks and vowels; do not invent other text.
 - Small footer, centered: ${k.name} · เรื่อง ${topic}`;
   return `${base}
 
@@ -1780,7 +1799,7 @@ const actions = {
   "t4-mk-gpt-all": (b) => busy(b, async () => {
     collectPlan(); const sec = S.plan.sections, todo = (sec.media_kit ?? []).map((k, i) => ({ k, i })).filter(({ k }) => !mkAtt(sec, k));
     if (!todo.length) return toast("ทุกชิ้นมีรูปแล้ว", "ok");
-    if (!confirm(`สร้างรูป ${todo.length} ชิ้น ด้วย ChatGPT API จะใช้เครดิต OpenAI ${todo.length} รูป (ประมาณ ${todo.length * 1.5} นาที) ห้ามปิดหน้าเว็บ ดำเนินการต่อ?`)) return;
+    if (!confirm(`สร้างรูป ${todo.length} ชิ้น ด้วย ChatGPT API จะใช้เครดิต OpenAI ${todo.length + todo.filter(({ k }) => k.type === "ใบงาน").length} รูป (ใบงานแต่ละชิ้นสร้างเฉลยให้ด้วย ประมาณ ${Math.round((todo.length + todo.filter(({ k }) => k.type === "ใบงาน").length) * 1.5)} นาที) ห้ามปิดหน้าเว็บ ดำเนินการต่อ?`)) return;
     let ok = 0, fail = [];
     for (const { k, i } of todo) { try { toast(`กำลังสร้าง ${ok + fail.length + 1}/${todo.length}: ${k.name}`); await mkGenerate(sec, i, false); ok++; } catch (e) { fail.push(`${k.name}: ${e.message}`); } }
     renderPlanEditor(); toast(`เสร็จ ${ok}/${todo.length} ชิ้น${fail.length ? " — ไม่สำเร็จ: " + fail.join("; ") : ""}`, fail.length ? "err" : "ok");
@@ -1801,7 +1820,7 @@ const actions = {
     const w = await callOpenAIImage(base);
     a.images ??= []; a.images.push(await imgToData(new File([b64Blob(w)], "ws.png", { type: "image/png" }))); await savePlan(); renderPlanEditor();
     toast("ใบงานเสร็จแล้ว กำลังสร้างเฉลยให้เหมือนกัน... (อีก 30-90 วินาที)");
-    const k = await callOpenAIImage(`Edit this worksheet image into its ANSWER KEY. Keep the design, layout, illustrations, colours, fonts and ALL printed Thai text EXACTLY the same, do not redesign anything. Only add the correct answers on the answer lines in red handwriting-style Thai, and add a small badge "เฉลย" at the top corner. Answers (copy exactly):\n${wsKey(a.ws)}`, w);
+    const k = await callOpenAIImage(`Edit this worksheet image into its ANSWER KEY. Keep the black-and-white line-art design, layout, illustrations, fonts and ALL printed Thai text EXACTLY the same, do not redesign anything. Only add the correct answers on the answer lines in red handwriting-style Thai, and add a small badge "เฉลย" at the top corner. Answers (copy exactly):\n${wsKey(a.ws)}`, w);
     const t = "เฉลย " + a.title; let ka = list.find((x) => x.title === t); if (!ka) { ka = { title: t, body: "", images: [] }; list.splice(idx + 1, 0, ka); }
     ka.images ??= []; ka.hidden = false; ka.images.push(await imgToData(new File([b64Blob(k)], "key.png", { type: "image/png" })));
     await savePlan(); renderPlanEditor(); toast("เสร็จแล้ว ได้ใบงาน + เฉลย ตรวจคำสะกดในรูปก่อนใช้", "ok");
@@ -1810,7 +1829,11 @@ const actions = {
     collectPlan(); const a = S.plan.sections.attachments[Number(b.dataset.i)]; toast("Gemini กำลังวาดรูปใบงาน อาจใช้เวลา 20-60 วินาที...");
     const blob = await callImage(promptWorksheetImage(a.ws, { theme: wsThemeName(a), grade: S.course.grade, sub: a.sub }));
     a.images = [await imgToData(blob, 1800)]; a.body = "";
-    await savePlan(); renderPlanEditor(); toast("สร้างรูปใบงานแล้ว ตรวจคำไทยในรูปก่อนใช้", "ok");
+    await savePlan(); renderPlanEditor(); toast("ได้ใบงานแล้ว กำลังสร้างเฉลยให้เหมือนกัน...");
+    const kb = await callImage(`Edit this worksheet image into its ANSWER KEY. Keep the black-and-white line-art design, layout, illustrations, fonts and ALL printed Thai text EXACTLY the same, do not redesign anything. Only add the correct answers on the answer lines in red handwriting-style Thai and add a small badge "เฉลย" at the top corner. Answers (copy exactly):\n${wsKey(a.ws)}`, { files: [{ mime: "image/jpeg", data: a.images[0].data.split(",")[1] }] });
+    const list = S.plan.sections.attachments, t = "เฉลย " + a.title; let ka = list.find((x) => x.title === t); if (!ka) { ka = { title: t, body: "", images: [] }; list.splice(list.indexOf(a) + 1, 0, ka); }
+    ka.hidden = false; ka.images = [await imgToData(kb, 1800)]; ka.body = "";
+    await savePlan(); renderPlanEditor(); toast("เสร็จแล้ว ได้ใบงานลายเส้น + เฉลย ตรวจคำไทยในรูปก่อนใช้", "ok");
   }),
   "t4-ws-key": (b) => busy(b, async () => {
     collectPlan(); const a = S.plan.sections.attachments[Number(b.dataset.i)];

@@ -345,7 +345,7 @@ export function promptWorksheetImage(ws, { theme, grade, sub }) {
     const o = q.type === "choice" ? "\n   " + (q.options ?? []).map((x, k) => `${"กขคง"[k]}. ${x}`).join("   ") : "";
     return `${i + 1}. ${q.q} ${t}${o}`;
   }).join("\n");
-  return `Create ONE beautiful, colourful, child-friendly printable worksheet page (A4 portrait) for Thai primary school grade ${grade}, in a ${theme} colour theme. Clean white background, rounded boxes, cute simple cartoon illustrations related to the topic, decorative border, easy for children to read and write on.
+  return `Create ONE printable BLACK-AND-WHITE LINE-ART worksheet page (ใบงานลายเส้น, A4 portrait) for Thai primary school grade ${grade}. Pure white background. Use ONLY clean black outlines: NO colour fills, NO gradients, NO shading, NO grey areas, NO photos — like a coloring-book page. Simple black line border, rounded outline boxes, cute simple outline illustrations related to the topic (children can colour them in), easy for children to read and write on, prints well on a black-and-white printer.
 CRITICAL: all text is Thai. Copy every Thai word below EXACTLY, letter by letter, with correct spelling, tone marks and vowels. Do not translate, shorten, rewrite or invent any other Thai text. Use large, clear, rounded Thai font.
 Layout: big title banner at top; line for "ชื่อ-นามสกุล ........ ชั้น ........ เลขที่ ........"; instruction box; then the numbered questions each with space to write the answer (dotted lines) ; a small score box "คะแนน ..... / ${ws.total_score ?? (ws.questions ?? []).length}" at the bottom.
 TITLE: ${ws.title}

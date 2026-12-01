@@ -27,7 +27,10 @@ export async function buildDoc(ctx, plans) {
   const dpng = new Map();
   for (const pl of plans ?? []) for (const sp of pl.sections?.diagrams ?? []) if (sp && !dpng.has(sp)) { try { dpng.set(sp, await svgToPng(diagramSvg(sp))); } catch { /* no canvas: skip picture */ } }
 
-  const run = (text, o = {}) => new TextRun({ text: th(text), font: FONT, size: o.size ?? SZ, bold: o.bold, italics: o.italics, color: o.color, underline: o.underline ? {} : undefined, ...o.extra });
+  // Thai has no spaces: add zero-width spaces between dictionary words so Word wraps between words (never mid-word) in narrow table cells
+  const segTh = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter("th", { granularity: "word" }) : null;
+  const seg = (t) => { t = String(t ?? ""); if (!segTh || !/[\u0E00-\u0E7F]/.test(t) || /https?:\/\//.test(t)) return t; let o = ""; for (const { segment } of segTh.segment(t)) o += (/[\u0E00-\u0E7F]$/.test(o) && /^[\u0E00-\u0E7F]/.test(segment) ? "\u200B" : "") + segment; return o; };
+  const run = (text, o = {}) => new TextRun({ text: th(seg(text)), font: FONT, size: o.size ?? SZ, bold: o.bold, italics: o.italics, color: o.color, underline: o.underline ? {} : undefined, ...o.extra });
   const para = (children, o = {}) => new Paragraph({
     children: typeof children === "string" ? [run(children, o)] : children,
     alignment: o.align ?? AlignmentType.LEFT,
@@ -49,7 +52,7 @@ export async function buildDoc(ctx, plans) {
   const line = { style: BorderStyle.SINGLE, size: 4, color: "000000" };
   const cell = (children, w, o = {}) => new TableCell({
     children, width: { size: cm(w), type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP,
-    margins: o.tight ? { top: 20, bottom: 20, left: 80, right: 80 } : { top: 60, bottom: 60, left: 100, right: 100 },
+    margins: o.tight ? { top: 30, bottom: 30, left: 100, right: 100 } : { top: 60, bottom: 60, left: 100, right: 100 },
     borders: { top: line, bottom: line, left: line, right: line }, shading: o.fill ? { fill: o.fill } : undefined,
   });
 
@@ -207,13 +210,14 @@ export async function buildDoc(ctx, plans) {
         return;
       }
       out.push(para("", { pageBreakBefore: true, line: 20, rule: LineRuleType.EXACT, size: 2 }));
-      ((a.images ?? []).length ? [] : parseAttachment(a.body)).forEach((b) => {
+      ((a.images ?? []).length ? [] : parseAttachment(a.body)).forEach((b, bi, arr) => {
         if (b.t === "dots") return out.push(dl());
         if (b.t === "h") return out.push(para(b.text, { bold: true, align: AlignmentType.CENTER, size: zs, after: 40 }));
-        if (b.t === "p") return out.push(para(b.text, { indent: { left: cm(0.6) }, size: zs, line: a.compact ? 230 : undefined }));
-        const hdr = new TableRow({ tableHeader: true, children: b.head.map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER, size: zs })], b.w[i], { fill: "F2F2F2" })) });
-        const rws = b.rows.map((r) => new TableRow({ cantSplit: true, children: r.map((t, i) => cell([para(t, { ...(i === 0 && b.head.length === 3 ? { align: AlignmentType.CENTER } : i > 0 && a.compact ? { align: AlignmentType.CENTER } : {}), size: zs, line: a.compact ? 230 : undefined })], b.w[i], a.compact ? { tight: true } : {})) }));
-        out.push(new Table({ width: { size: cm(b.w.reduce((x, y) => x + y)), type: WidthType.DXA }, columnWidths: b.w.map(cm), rows: [hdr, ...rws], layout: TableLayoutType.FIXED }));
+        if (b.t === "p") return out.push(para(b.text, { indent: { left: cm(0.6) }, size: zs, line: a.compact ? 230 : undefined, keepNext: arr[bi + 1]?.t === "tbl" }));
+        const wsum = b.w.reduce((x, y) => x + y, 0), BW = b.w.map((x) => (x * 17.3) / wsum);
+        const hdr = new TableRow({ tableHeader: true, children: b.head.map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER, size: zs })], BW[i], { fill: "F2F2F2" })) });
+        const rws = b.rows.map((r) => new TableRow({ cantSplit: true, children: r.map((t, i) => cell([para(t, { ...(i === 0 && b.head.length === 3 ? { align: AlignmentType.CENTER } : {}), size: zs, line: a.compact ? 230 : undefined })], BW[i], a.compact ? { tight: true } : {})) }));
+        out.push(new Table({ width: { size: cm(17.3), type: WidthType.DXA }, columnWidths: BW.map(cm), rows: [hdr, ...rws], layout: TableLayoutType.FIXED }));
         out.push(para(""));
       });
       (a.images ?? []).forEach((m) => {
