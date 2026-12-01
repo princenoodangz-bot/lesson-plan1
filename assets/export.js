@@ -30,7 +30,8 @@ export async function buildDoc(ctx, plans) {
   // Thai has no spaces: add zero-width spaces between dictionary words so Word wraps between words (never mid-word) in narrow table cells
   const segTh = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter("th", { granularity: "word" }) : null;
   const seg = (t) => { t = String(t ?? ""); if (!segTh || !/[\u0E00-\u0E7F]/.test(t) || /https?:\/\//.test(t)) return t; let o = ""; for (const { segment } of segTh.segment(t)) o += (/[\u0E00-\u0E7F]$/.test(o) && /^[\u0E00-\u0E7F]/.test(segment) ? "\u200B" : "") + segment; return o; };
-  const run = (text, o = {}) => new TextRun({ text: th(seg(text)), font: FONT, size: o.size ?? SZ, bold: o.bold, italics: o.italics, color: o.color, underline: o.underline ? {} : undefined, ...o.extra });
+const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.replace(/\s*[:：]\s*/g, (m, o) => (/\d/.test(t[o - 1] ?? "") && /\d/.test(t[o + m.length] ?? "") ? m : " ")).replace(/ {2,}/g, " "); };
+  const run = (text, o = {}) => new TextRun({ text: th(seg(noColon(text))), font: FONT, size: o.size ?? SZ, bold: o.bold, italics: o.italics, color: o.color, underline: o.underline ? {} : undefined, ...o.extra });
   const para = (children, o = {}) => new Paragraph({
     children: typeof children === "string" ? [run(children, o)] : children,
     alignment: o.align ?? AlignmentType.LEFT,

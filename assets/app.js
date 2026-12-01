@@ -869,7 +869,7 @@ ${wsKey(a.ws)}`;
       <button type="button" class="btn small" data-act="t4-ws-key" data-i="${i}">＋ ใส่เฉลยเป็นเอกสารแนบท้ายแผน</button></div>
     <label class="small">🖼 ได้รูป "เฉลย" จาก AI แล้ว? แนบที่นี่ (ไปเป็นหน้าเฉลยแยกต่อจากใบงาน) <input type="file" accept="image/*" multiple data-keyimg="${i}"></label></div>`;
 }
-const RUB_NAMES = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์", "เศรษฐกิจพอเพียง (S)"];
+const RUB_NAMES = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์", "เศรษฐกิจพอเพียง (S)", "สมรรถนะผู้เรียน"];
 const rubName = (sec, i) => sec.assessment?.[i]?.item || RUB_NAMES[i] || `รายการที่ ${i + 1}`;
 const rubTitle = (sec, i) => `แบบประเมิน${rubName(sec, i)}`;
 const rubTable = (body) => {
@@ -985,7 +985,7 @@ async function renderPlanEditor() {
   if (!S.plan) { box.innerHTML = '<div class="card muted">เลือกหรือเพิ่มแผนทางซ้าย</div>'; return; }
   const p = S.plan, sec = { ...emptySections(), ...p.sections };
   sec.process = (((sec.process ?? []).slice(1).some((t) => String(t ?? "").trim())) ? sec.process : splitProcess(sec.process ?? [])).map((t) => String(t ?? "").replace(/ครูถามว่า\s*([:：])/g, "คำถาม$1"));
-  p.sections = sec; syncTraitRubric(sec); if (!(sec.assessment ?? []).some((a) => /เศรษฐกิจพอเพียง/.test(a.item))) (sec.assessment ??= []).push({ item: "เศรษฐกิจพอเพียง (S)", method: "สังเกตพฤติกรรม", tool: "แบบประเมินเศรษฐกิจพอเพียง", criteria: "ผ่านระดับ 2 ขึ้นไป" }); sec.objectives = { S: "", ...sec.objectives }; syncMediaKit(sec); if (cleanQA(sec)) { toast("ลบบรรทัดครูถาม/ตัวอย่างคำตอบที่อยู่นอกขั้นการสอนออกแล้ว (บันทึกเมื่อกดบันทึก)"); }
+  p.sections = sec; syncTraitRubric(sec); if (!(sec.assessment ?? []).some((a) => /เศรษฐกิจพอเพียง/.test(a.item))) (sec.assessment ??= []).push({ item: "เศรษฐกิจพอเพียง (S)", method: "สังเกตพฤติกรรม", tool: "แบบประเมินเศรษฐกิจพอเพียง", criteria: "ผ่านระดับ 2 ขึ้นไป" }); if (!(sec.assessment ?? []).some((a) => /สมรรถนะ/.test(a.item))) sec.assessment.push({ item: "สมรรถนะผู้เรียน", method: "สังเกตพฤติกรรมและตรวจผลงาน", tool: "แบบประเมินสมรรถนะผู้เรียน", criteria: "ผ่านระดับ 2 ขึ้นไป" }); sec.objectives = { S: "", ...sec.objectives }; syncMediaKit(sec); if (cleanQA(sec)) { toast("ลบบรรทัดครูถาม/ตัวอย่างคำตอบที่อยู่นอกขั้นการสอนออกแล้ว (บันทึกเมื่อกดบันทึก)"); }
   const allInds = await courseIndicators();
   const sel = allInds.filter((i) => p.indicator_codes.includes(i.code));
   const AIF = ["objectives.K", "objectives.P", "objectives.A", "content", "key_idea", "media", "process.0", "process.1", "process.2", "process.3", "process.4"];

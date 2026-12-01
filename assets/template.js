@@ -69,6 +69,7 @@ export const emptySections = () => ({
     { item: "จิตพิสัย (A)", method: "", tool: "", criteria: "" },
     { item: "คุณลักษณะอันพึงประสงค์", method: "", tool: "", criteria: "" },
     { item: "เศรษฐกิจพอเพียง (S)", method: "สังเกตพฤติกรรม", tool: "แบบประเมินเศรษฐกิจพอเพียง", criteria: "ผ่านระดับ 2 ขึ้นไป" },
+    { item: "สมรรถนะผู้เรียน", method: "สังเกตพฤติกรรมและตรวจผลงาน", tool: "แบบประเมินสมรรถนะผู้เรียน", criteria: "ผ่านระดับ 2 ขึ้นไป" },
   ],
 });
 
@@ -148,7 +149,7 @@ ${lines(indicators)}${skillGuide(indicators)}
 "process":["ขั้นที่ 1 ...","ขั้นที่ 2 ...","ขั้นที่ 3 ...","ขั้นที่ 4 ...","ขั้นที่ 5 ..."],${isSkillStrand(indicators) ? `\n"diagrams":[5 รายการ ตามขั้นที่ 1-5 รูปประกอบการสอนแผนผังการจัดแถว/ตำแหน่งครู-นักเรียน/อุปกรณ์ ให้ตรงกับกิจกรรมของขั้นนั้น: {"formation":"rows|columns|circle|semicircle|pairs|groups|scatter|line","students":10,"perRow":5,"teacher":"front|center|side|none","equipment":[{"type":"cone|ball|hoop|mat|line","at":"front|center|left|right|corners|far"}],"note":"ข้อความสั้น เช่น แถวละ 5 คน"}],` : ""}
 "media":"...",
 "resources":{"inside":"...","outside":"-","local":"-"},
-"assessment":[{"item":"พุทธิพิสัย (K)","method":"...","tool":"...","criteria":"..."},{"item":"ทักษะ/กระบวนการ (P)","method":"...","tool":"...","criteria":"..."},{"item":"จิตพิสัย (A)","method":"...","tool":"...","criteria":"..."},{"item":"คุณลักษณะอันพึงประสงค์","method":"...","tool":"...","criteria":"..."}]}`;
+"assessment":[{"item":"พุทธิพิสัย (K)","method":"...","tool":"...","criteria":"..."},{"item":"ทักษะ/กระบวนการ (P)","method":"...","tool":"...","criteria":"..."},{"item":"จิตพิสัย (A)","method":"...","tool":"...","criteria":"..."},{"item":"คุณลักษณะอันพึงประสงค์","method":"...","tool":"...","criteria":"..."},{"item":"สมรรถนะผู้เรียน","method":"...","tool":"...","criteria":"..."}]}`;
 }
 
 
@@ -399,7 +400,7 @@ export function worksheetText(sec) {
 }
 
 export function promptRubric({ subject, grade, unit, plan, indicators, assessment, which }) {
-  const names = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์", "เศรษฐกิจพอเพียง (S)"];
+  const names = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์", "เศรษฐกิจพอเพียง (S)", "สมรรถนะผู้เรียน"];
   const items = which.map((i) => `${i}. ${assessment?.[i]?.item || names[i] || `รายการที่ ${i + 1}`} — วิธีวัด: ${assessment?.[i]?.method || "-"} | เครื่องมือ: ${assessment?.[i]?.tool || "-"} | เกณฑ์เดิม: ${assessment?.[i]?.criteria || "-"}`).join("\n");
   return `เขียนเกณฑ์การประเมิน (รูบริก) ของแผนการจัดการเรียนรู้
 รายวิชา: ${subject} ชั้นประถมศึกษาปีที่ ${grade}
@@ -427,7 +428,7 @@ ${items}
 มีภูมิคุ้มกัน: ${plan?.sections?.sufficiency?.immunity || "-"}
 เงื่อนไขความรู้: ${plan?.sections?.sufficiency?.knowledge || "-"}
 เงื่อนไขคุณธรรม: ${plan?.sections?.sufficiency?.morality || "-"}
-ทุกข้อต้องมีรูบริกการให้คะแนน 3 ระดับ บอกพฤติกรรม/ผลงานที่ต่างกันชัดเจนของแต่ละระดับ (สั้น ไม่เกิน 15 คำต่อช่อง ให้ตรงกับประเด็นนั้น ไม่ใช้คำกว้าง ๆ ซ้ำกันทุกข้อ)
+(5) รายการ "สมรรถนะผู้เรียน" ต้องสร้างจากหัวข้อ 6 ของแผนนี้ (สมรรถนะหลักตามหลักสูตรแกนกลาง) ข้อละ 1 สมรรถนะ ใช้พฤติกรรมที่เด็กทำจริงในกิจกรรม:\n${plan?.sections?.competencies?.key || "-"}\nทุกข้อต้องมีรูบริกการให้คะแนน 3 ระดับ บอกพฤติกรรม/ผลงานที่ต่างกันชัดเจนของแต่ละระดับ (สั้น ไม่เกิน 15 คำต่อช่อง ให้ตรงกับประเด็นนั้น ไม่ใช้คำกว้าง ๆ ซ้ำกันทุกข้อ)
 ตอบ JSON: {"rubrics":[{"index":0,"items":[{"item":"1.1 ...","l3":"เกณฑ์ระดับ 3 (ดี)","l2":"เกณฑ์ระดับ 2 (พอใช้)","l1":"เกณฑ์ระดับ 1 (ปรับปรุง)"}]}]}`;
 }
 

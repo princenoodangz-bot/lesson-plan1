@@ -100,6 +100,7 @@ export function planPreviewHtml(ctx, plan) {
   attachmentSheets(sec.attachments).forEach((a, i) => {
     out.push(`<hr>${(a.images ?? []).length ? "" : parseAttachment(a.body).map((b) => b.t === "tbl" ? `<table class="pt"><tr>${b.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${b.rows.map((r) => `<tr>${r.map((c, k) => `<td${k === 0 && b.head.length === 3 ? ' class="c"' : ""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>` : b.t === "dots" ? `<div class="dots"></div>` : b.t === "h" ? `<p class="b" style="text-align:center;font-size:1.1em">${esc(b.text)}</p>` : P(b.text, "ind0")).join("")}${(a.images ?? []).map((m) => `<img class="att" src="${m.data}" alt="">`).join("")}`);
   });
-  const html = out.join("").replace(/>([^<]*)</g, (m, t) => ">" + th(t) + "<");
+  const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.replace(/\s*[:：]\s*/g, (m, o) => (/\d/.test(t[o - 1] ?? "") && /\d/.test(t[o + m.length] ?? "") ? m : " ")).replace(/ {2,}/g, " "); };
+  const html = out.join("").replace(/>([^<]*)</g, (m, t) => ">" + th(noColon(t)) + "<");
   return `<div class="paper">${html}</div>`;
 }
