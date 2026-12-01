@@ -329,13 +329,17 @@ async function callAI(prompt, { json = true, system = SYSTEM_PROMPT, files, grou
   throw new Error("AI ตอบไม่เป็น JSON ลองกดอีกครั้ง (คำตอบยาวเกินหรือถูกตัด)");
 }
 
+const KEY_STYLE = (answers, total) => `Edit this worksheet image into its ANSWER KEY. Keep the black-and-white line-art design, layout, illustrations, fonts and ALL printed Thai text EXACTLY the same, do not redesign anything. Add the correct answers on the answer lines in red handwriting-style Thai, write the score in red beside each item like "(1 คะแนน)", add a small badge "เฉลย" at the top corner, and in the score box at the bottom write "คะแนนเต็ม ${total} คะแนน". Answers (copy exactly):\n${answers}`;
+const wsScores = (n, count) => { const per = count ? Math.round((n / count) * 2) / 2 : 1; return per; };
 async function mkAnswers(k) {
   if (k.answers) return k.answers;
   const out = await callAI(`เขียนเฉลยใบงานต่อไปนี้ สำหรับครู ชั้นประถมศึกษาปีที่ ${S.course?.grade ?? ""} เรื่อง ${S.plan?.title ?? ""}
 ใบงาน:
 ${String(k.content || k.prompt || "").slice(0, 3000)}
-ตอบเป็น JSON: {"answers":["ข้อ 1: คำตอบสั้นกระชับ","ข้อ 2: ..."]} ให้ครบทุกข้อของใบงาน ภาษาไทยสะกดถูกต้อง`);
-  return (k.answers = (out.answers ?? []).map(String).join("\n"));
+ตอบเป็น JSON: {"answers":["ข้อ 1: คำตอบสั้นกระชับ (1 คะแนน)","ข้อ 2: ... (1 คะแนน)"],"total":จำนวนคะแนนเต็มรวม} ให้ครบทุกข้อของใบงาน ทุกข้อต้องมีคะแนนกำกับท้ายข้อ (ปกติข้อละ 1 คะแนน) และ total ต้องเท่ากับผลรวมคะแนนทุกข้อ ภาษาไทยสะกดถูกต้อง`);
+  const arr = (out.answers ?? []).map(String);
+  k.total = Number(out.total) > 0 ? Number(out.total) : arr.length;
+  return (k.answers = arr.join("\n") + `\nรวม ${k.total} คะแนน`);
 }
 async function mkGenerate(sec, i, ask) {
   const k = sec.media_kit?.[i]; if (!k) return; const old = mkAtt(sec, k);
@@ -349,7 +353,8 @@ async function mkGenerate(sec, i, ask) {
   await savePlan();
   if (isWs) {
     if (ask) toast("ได้ใบงานแล้ว กำลังสร้างเฉลยให้เหมือนกัน... (อีก 30-90 วินาที)");
-    const key = await callOpenAIImage(`Edit this worksheet image into its ANSWER KEY. Keep the black-and-white line-art design, layout, illustrations, fonts and ALL printed Thai text EXACTLY the same, do not redesign anything. Only add the correct answers on the answer lines in red handwriting-style Thai, and add a small badge "เฉลย" at the top corner. Answers (copy exactly):\n${answers}`, img);
+    if (ask) renderPlanEditor();
+    const key = await callOpenAIImage(KEY_STYLE(answers, k.total ?? ""), img);
     const t = "เฉลย " + k.name; let ka = atts.find((x) => x.title === t); if (!ka) { ka = { title: t, body: "", images: [] }; atts.splice(atts.indexOf(a) + 1, 0, ka); }
     ka.hidden = false; ka.images = [await imgToData(new File([b64Blob(key)], "key.png", { type: "image/png" }), 1800)];
     await savePlan();
@@ -831,7 +836,8 @@ function wsToText(ws) {
     return t;
   }).join("\n\n");
 }
-const wsKey = (ws) => (ws.questions ?? []).map((q, i) => `${i + 1}. ${q.answer ?? "-"}`).join("\n");
+const wsTotal = (ws) => ws.total_score ?? (ws.questions ?? []).length;
+const wsKey = (ws) => { const qs = ws.questions ?? [], per = wsScores(wsTotal(ws), qs.length); return qs.map((q, i) => `${i + 1}. ${q.answer ?? "-"} (${per} คะแนน)`).join("\n") + `\nรวม ${wsTotal(ws)} คะแนน`; };
 const wsThemeName = (a) => ({ blue: "ฟ้า", pink: "ชมพู", green: "เขียว", orange: "ส้ม", purple: "ม่วง" })[a.theme] ?? "ฟ้า";
 const aiBtns = (t) => `<div class="row"><button type="button" class="btn small accent" data-act="open-chatgpt" data-t="${t}" style="font-size:15px;padding:10px 14px">💬 คัดลอก + เปิด ChatGPT</button><button type="button" class="btn small accent" data-act="open-chatgpt" data-u="https://gemini.google.com/app" data-t="${t}" style="font-size:15px;padding:10px 14px">✨ คัดลอก + เปิด Gemini</button><button type="button" class="btn small" data-act="open-chatgpt" data-u="https://copilot.microsoft.com/" data-t="${t}" style="font-size:15px;padding:10px 14px">🪟 คัดลอก + เปิด Copilot</button></div>`;
 function quickPanel(a, i) {
@@ -910,7 +916,7 @@ const mkFullPrompt = (k) => {
   let base = String(k.prompt ?? "").replace(/No (Thai|English)( or (Thai|English))? text( in the image)?\.?/gi, "").replace(/ไม่ต้องมีตัวอักษร[^\n.]*\.?/g, "").trim();
   const topic = S.plan?.title ?? "";
   if (k.type === "ใบงาน") base = base.replace(/colou?rful|full[- ]colou?r|สีสัน[^\n.]*/gi, "").trim() + `
-STYLE (ใบงานลายเส้น): BLACK-AND-WHITE LINE ART ONLY. Pure white background, clean black outlines, NO colour fills, NO gradients, NO shading, NO grey areas, simple black line border, cute simple outline illustrations (coloring-book style), prints well on a black-and-white printer.`;
+STYLE (ใบงานลายเส้น): include a small score box at the bottom "คะแนน ..... / N" and next to each question its score like "(1 คะแนน)", N = total of all items (e.g. 5 items = 5 points). BLACK-AND-WHITE LINE ART ONLY. Pure white background, clean black outlines, NO colour fills, NO gradients, NO shading, NO grey areas, simple black line border, cute simple outline illustrations (coloring-book style), prints well on a black-and-white printer.`;
   if (k.type === "ใบงาน" || k.type === "ใบความรู้") return `${base}
 
 LAYOUT (important):
@@ -1017,8 +1023,8 @@ async function renderPlanEditor() {
     <details class="sec"><summary>11. ${SECTIONS[10].title}${hideBtn(sec, 11)}</summary><div class="body">${ta("resources.inside", "แหล่งเรียนรู้ภายในโรงเรียน", 2)}${ta("resources.outside", "แหล่งเรียนรู้ภายนอกห้องเรียน", 2)}${ta("resources.local", "ภูมิปัญญาท้องถิ่น", 2)}</div></details>
     <details class="sec"><summary>12. ${SECTIONS[11].title}</summary><div class="body"><div class="tablewrap"><table><tr><th>รายการประเมิน</th><th>วิธีการวัด</th><th>เครื่องมือวัด</th><th>เกณฑ์การประเมินผล</th><th></th></tr>
       ${sec.assessment.map((a, i) => `<tr><td><input data-p="assessment.${i}.item" value="${esc(a.item)}"></td><td><textarea data-p="assessment.${i}.method" rows="2">${esc(a.method)}</textarea></td><td><textarea data-p="assessment.${i}.tool" rows="2">${esc(a.tool)}</textarea></td><td><textarea data-p="assessment.${i}.criteria" rows="2">${esc(a.criteria)}</textarea></td><td><button class="btn small danger" data-act="t4-as-del" data-i="${i}">✕</button></td></tr>`).join("")}</table></div><button class="btn small" data-act="t4-as-add">+ เพิ่มรายการประเมิน</button></div></details>
-    <details class="sec"><summary>13. เอกสารแนบ (ใบงาน / เกณฑ์รูบริก) <span class="muted small">— ต่อท้ายไฟล์ Word</span></summary><div class="body">
-      ${(sec.attachments ?? []).map((a, i) => `<div class="card" style="padding:10px">${a.hidden ? '<div><span class="pill warn">ไม่ใส่ใน Word</span> ' : "<div>"}<button type="button" class="btn small ${a.hidden ? "" : "ghost"}" data-act="t4-att-hide" data-i="${i}">${a.hidden ? "👁 เอากลับมาใส่ใน Word" : "🚫 ไม่ใส่เอกสารนี้ใน Word"}</button></div><label>ชื่อเอกสาร<input data-p="attachments.${i}.title" value="${esc(a.title)}"></label><label>เนื้อหา<textarea data-p="attachments.${i}.body" rows="8">${esc(a.body)}</textarea></label>
+    <details class="sec" ${(sec.attachments ?? []).some((x) => (x.images ?? []).length) ? "open" : ""}><summary>13. เอกสารแนบ (ใบงาน / เกณฑ์รูบริก) <span class="muted small">— ต่อท้ายไฟล์ Word</span></summary><div class="body">
+      ${(sec.attachments ?? []).map((a, i) => `<div class="card" style="padding:10px"><div class="small"><b>${i + 1}. ${esc(a.title)}</b> ${(a.images ?? []).length ? `<span class="pill ok">🖼 มีรูป ${a.images.length} รูป</span>` : '<span class="pill">ไม่มีรูป</span>'}</div>${a.hidden ? '<div><span class="pill warn">ไม่ใส่ใน Word</span> ' : "<div>"}<button type="button" class="btn small ${a.hidden ? "" : "ghost"}" data-act="t4-att-hide" data-i="${i}">${a.hidden ? "👁 เอากลับมาใส่ใน Word" : "🚫 ไม่ใส่เอกสารนี้ใน Word"}</button></div><label>ชื่อเอกสาร<input data-p="attachments.${i}.title" value="${esc(a.title)}"></label><label>เนื้อหา<textarea data-p="attachments.${i}.body" rows="8">${esc(a.body)}</textarea></label>
         ${a.ws ? wsPanel(a, i) : quickPanel(a, i) + `<button type="button" class="btn small accent" data-act="t4-ws-prep" data-i="${i}">📋 เตรียมคำสั่งสร้างรูป + เฉลย จากใบงานนี้</button>`}
         <div class="small muted" style="margin-top:6px">🖼 รูปใบงาน/รูปประกอบ (เช่น รูปที่ ChatGPT สร้าง) — เมื่อแนบรูปแล้ว จะแสดงเฉพาะรูปเต็มความกว้างหน้ากระดาษ ไม่แสดงข้อความเนื้อหาของเอกสารนี้</div>
         <div class="row">${(a.images ?? []).map((m, k) => `<div style="position:relative"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t4-att-imgdel" data-i="${i}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button></div>`).join("")}</div>
@@ -1820,7 +1826,7 @@ const actions = {
     const w = await callOpenAIImage(base);
     a.images ??= []; a.images.push(await imgToData(new File([b64Blob(w)], "ws.png", { type: "image/png" }))); await savePlan(); renderPlanEditor();
     toast("ใบงานเสร็จแล้ว กำลังสร้างเฉลยให้เหมือนกัน... (อีก 30-90 วินาที)");
-    const k = await callOpenAIImage(`Edit this worksheet image into its ANSWER KEY. Keep the black-and-white line-art design, layout, illustrations, fonts and ALL printed Thai text EXACTLY the same, do not redesign anything. Only add the correct answers on the answer lines in red handwriting-style Thai, and add a small badge "เฉลย" at the top corner. Answers (copy exactly):\n${wsKey(a.ws)}`, w);
+    const k = await callOpenAIImage(KEY_STYLE(wsKey(a.ws), wsTotal(a.ws)), w);
     const t = "เฉลย " + a.title; let ka = list.find((x) => x.title === t); if (!ka) { ka = { title: t, body: "", images: [] }; list.splice(idx + 1, 0, ka); }
     ka.images ??= []; ka.hidden = false; ka.images.push(await imgToData(new File([b64Blob(k)], "key.png", { type: "image/png" })));
     await savePlan(); renderPlanEditor(); toast("เสร็จแล้ว ได้ใบงาน + เฉลย ตรวจคำสะกดในรูปก่อนใช้", "ok");
@@ -1830,7 +1836,7 @@ const actions = {
     const blob = await callImage(promptWorksheetImage(a.ws, { theme: wsThemeName(a), grade: S.course.grade, sub: a.sub }));
     a.images = [await imgToData(blob, 1800)]; a.body = "";
     await savePlan(); renderPlanEditor(); toast("ได้ใบงานแล้ว กำลังสร้างเฉลยให้เหมือนกัน...");
-    const kb = await callImage(`Edit this worksheet image into its ANSWER KEY. Keep the black-and-white line-art design, layout, illustrations, fonts and ALL printed Thai text EXACTLY the same, do not redesign anything. Only add the correct answers on the answer lines in red handwriting-style Thai and add a small badge "เฉลย" at the top corner. Answers (copy exactly):\n${wsKey(a.ws)}`, { files: [{ mime: "image/jpeg", data: a.images[0].data.split(",")[1] }] });
+    const kb = await callImage(KEY_STYLE(wsKey(a.ws), wsTotal(a.ws)), { files: [{ mime: "image/jpeg", data: a.images[0].data.split(",")[1] }] });
     const list = S.plan.sections.attachments, t = "เฉลย " + a.title; let ka = list.find((x) => x.title === t); if (!ka) { ka = { title: t, body: "", images: [] }; list.splice(list.indexOf(a) + 1, 0, ka); }
     ka.hidden = false; ka.images = [await imgToData(kb, 1800)]; ka.body = "";
     await savePlan(); renderPlanEditor(); toast("เสร็จแล้ว ได้ใบงานลายเส้น + เฉลย ตรวจคำไทยในรูปก่อนใช้", "ok");
