@@ -1360,6 +1360,41 @@ function walletCard() {
     <div class="small">เติมรวม <b>${wMoney(w.topup_usd)}</b> · ใช้ไปประมาณ <b>${wMoney(t.used)}</b> (${w.images} รูป · ${pct}%) · เหลือประมาณ <b>${wMoney(t.left)}</b> ≈ ${t.imgsLeft} รูป</div>
     <div class="row" style="margin-top:8px"><button class="btn small danger" data-act="w-reset">รีเซ็ตตัวนับ</button></div></div>`;
 }
+// ---------- คลังเอกสารอ้างอิง (ส่วนตัว) ----------
+const REF_COMP = [["สื่อสาร", "ความสามารถในการสื่อสาร"], ["คิด", "ความสามารถในการคิด"], ["แก้ปัญหา", "ความสามารถในการแก้ปัญหา"], ["ทักษะชีวิต", "ความสามารถในการใช้ทักษะชีวิต"], ["เทคโนโลยี", "ความสามารถในการใช้เทคโนโลยี"]];
+async function loadRefs() { try { S.refs = must(await sb.from("reference_docs").select("id,title,kind,source_name,data,created_at").order("created_at", { ascending: false })); } catch { S.refs = []; } return S.refs; }
+async function refBlock(sec) {
+  const refs = S.refs ?? await loadRefs(), d = refs.find((r) => r.kind === "competency" && r.data?.active) ?? refs.find((r) => r.kind === "competency");
+  const comps = d?.data?.competencies ?? []; if (!comps.length) return "";
+  const key = String(sec?.competencies?.key ?? ""), pick = comps.filter((c) => REF_COMP.some(([k]) => key.includes(k) && String(c.name).includes(k)));
+  const use = pick.length ? pick : comps;
+  return use.map((c) => `สมรรถนะ: ${c.name}\n` + (c.indicators ?? []).map((i) => `- ตัวชี้วัด ${i.no ?? ""} ${i.text ?? ""}\n` + (i.behaviors ?? []).map((b) => `   • พฤติกรรมบ่งชี้: ${b.text} | ดีเยี่ยม: ${b.l3 ?? "-"} | ดี: ${b.l2 ?? "-"} | ผ่าน: ${b.l1 ?? "-"}`).join("\n")).join("\n")).join("\n\n").slice(0, 9000);
+}
+async function readCompetencyDoc(file, name, progress) {
+  const part = await fileToPart(file), files = [part];
+  const list = await callAI(`จากเอกสารที่แนบ (คู่มือประเมินสมรรถนะสำคัญของผู้เรียน) ระบุรายชื่อสมรรถนะทั้งหมดที่เอกสารกำหนด และตัวชี้วัดของแต่ละสมรรถนะ
+ตอบเป็น JSON: {"competencies":[{"name":"ความสามารถในการสื่อสาร","indicators":[{"no":"1","text":"ข้อความตัวชี้วัด"}]}]} คัดลอกข้อความตามเอกสารให้ตรง ภาษาไทยสะกดถูกต้อง`, { files });
+  const comps = (list.competencies ?? []).filter((c) => c?.name); if (!comps.length) throw new Error("อ่านรายชื่อสมรรถนะจากเอกสารไม่ได้ ลองไฟล์อื่น");
+  const out = [];
+  for (let k = 0; k < comps.length; k++) {
+    progress?.(`กำลังอ่านสมรรถนะ ${k + 1}/${comps.length}: ${comps[k].name}`);
+    try {
+      const r = await callAI(`จากเอกสารที่แนบ ให้ถอด "เกณฑ์การประเมินคุณภาพ (Rubric)" ของสมรรถนะ "${comps[k].name}" ทุกตัวชี้วัด โดยแต่ละตัวชี้วัดมีพฤติกรรมบ่งชี้ และคำอธิบายระดับคุณภาพ ดีเยี่ยม(3) ดี(2) พอใช้/ผ่าน(1) ปรับปรุง(0)
+ตอบเป็น JSON: {"indicators":[{"no":"1","text":"ข้อความตัวชี้วัด","behaviors":[{"text":"พฤติกรรมบ่งชี้","l3":"คำอธิบายระดับดีเยี่ยม","l2":"ระดับดี","l1":"ระดับผ่าน","l0":"ระดับปรับปรุง"}]}]} คัดลอกถ้อยคำตามเอกสารให้ตรง ห้ามแต่งเอง ถ้าตารางอ่านไม่ชัดให้เว้นช่องนั้นเป็น ""`, { files });
+      out.push({ name: comps[k].name, indicators: (r.indicators ?? []).length ? r.indicators : comps[k].indicators ?? [] });
+    } catch (e) { out.push({ name: comps[k].name, indicators: comps[k].indicators ?? [], error: String(e.message ?? e).slice(0, 80) }); }
+  }
+  return { competencies: out };
+}
+function refCard() {
+  const refs = S.refs;
+  return `<div class="card"><h3>📚 คลังเอกสารอ้างอิง (ส่วนตัว)</h3>
+    <p class="muted small">อัปโหลดคู่มือประเมินสมรรถนะ (PDF) ให้ AI อ่านครั้งเดียว ระบบเก็บไว้ในบัญชีของคุณเท่านั้น แล้วใช้เป็นฐานเมื่อกด "AI เขียนเกณฑ์" ของแบบประเมินสมรรถนะผู้เรียน (ใช้เวลาประมาณ 1-3 นาที)</p>
+    <div class="grid"><label>ชื่อเอกสาร<input id="refTitle" placeholder="เช่น คู่มือประเมินสมรรถนะ ป.6 (สทศ.)"></label><label>ไฟล์ PDF (ไม่เกิน 15MB)<input id="refFile" type="file" accept="application/pdf"></label></div>
+    <div class="row" style="margin:8px 0"><button class="btn accent" data-act="ref-add">📥 อ่านและบันทึกเอกสาร</button></div>
+    <div class="list">${refs ? refs.map((r) => { const cs = r.data?.competencies ?? [], nb = cs.reduce((a, c) => a + (c.indicators ?? []).reduce((x, i) => x + (i.behaviors ?? []).length, 0), 0), bad = cs.filter((c) => c.error).length;
+      return `<div class="item"><div><div class="t">${esc(r.title)} ${r.data?.active ? '<span class="pill ok">ใช้อยู่</span>' : ""}${bad ? `<span class="pill warn">อ่านไม่ครบ ${bad} สมรรถนะ</span>` : ""}</div><div class="small muted">${cs.length} สมรรถนะ · ${nb} พฤติกรรมบ่งชี้ · ${esc(r.source_name ?? "")}</div></div><div class="row">${r.data?.active ? "" : `<button class="btn small primary" data-act="ref-use" data-id="${r.id}">ใช้เล่มนี้</button>`}<button class="btn small danger" data-act="ref-del" data-id="${r.id}">ลบ</button></div></div>`; }).join("") || '<div class="muted">ยังไม่มีเอกสาร</div>' : '<div class="muted">กำลังโหลด...</div>'}</div></div>`;
+}
 function render7() {
   const st = S.settings ?? {};
   $("#t7").innerHTML = `
@@ -1386,10 +1421,12 @@ function render7() {
     }).join("") || '<div class="muted">ยังไม่มีคีย์</div>'}</div>
   </div>
   ${walletCard()}
+  ${refCard()}
   <div class="card"><h3>สำรอง / กู้คืนข้อมูล</h3>
     <p class="muted small">ดาวน์โหลดโครงสร้าง หน่วย และแผนทั้งหมดเป็นไฟล์ .json เก็บไว้ (ไม่รวม API Key) และนำกลับเข้ามาได้ทุกเครื่อง</p>
     <div class="row"><button class="btn" data-act="bk-export">⬇ สำรองข้อมูล</button><label class="btn" style="cursor:pointer">⬆ กู้คืนจากไฟล์<input id="bkFile" type="file" accept=".json,application/json" style="display:none"></label></div>
   </div>`;
+  if (!S.refs) loadRefs().then(() => { if ($("#t7")?.classList.contains("active")) render7(); });
 }
 
 // =====================================================================
@@ -1436,7 +1473,7 @@ const actions = {
   },
   "t4-rub-ai": (b) => busy(b, async () => {
     collectPlan(); const c = S.course, all = await courseIndicators(), sec = S.plan.sections, which = b.dataset.i === "all" ? sec.assessment.map((_, k) => k).filter((k) => !isTraitItem(sec, k)) : [Number(b.dataset.i)];
-    const out = await callAI(promptRubric({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: S.plan, indicators: all.filter((i) => S.plan.indicator_codes.includes(i.code)), assessment: sec.assessment, which }));
+    const out = await callAI(promptRubric({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: S.plan, indicators: all.filter((i) => S.plan.indicator_codes.includes(i.code)), assessment: sec.assessment, which, reference: which.some((k) => /สมรรถนะ/.test(rubName(sec, k))) ? await refBlock(sec) : "" }));
     if (!Array.isArray(out.rubrics) || !out.rubrics.length) throw new Error("AI ตอบไม่ครบ ลองใหม่");
     sec.rubric ??= []; let n = 0;
     out.rubrics.forEach((r) => { const k = Number(r.index); if (!which.includes(k)) return;
@@ -1955,6 +1992,18 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: "application/json" }));
     a.download = `lesson-plan-backup-${new Date().toISOString().slice(0, 10)}.json`; document.body.append(a); a.click(); a.remove(); toast("ดาวน์โหลดไฟล์สำรองแล้ว", "ok");
   }),
+  "ref-add": (b) => busy(b, async () => {
+    const f = $("#refFile").files[0], title = $("#refTitle").value.trim(); if (!f) return toast("เลือกไฟล์ PDF ก่อน", "err"); if (!title) return toast("ใส่ชื่อเอกสารก่อน", "err");
+    if (f.type !== "application/pdf") return toast("ใช้ได้เฉพาะไฟล์ PDF", "err");
+    toast("AI กำลังอ่านเอกสาร ห้ามปิดหน้าเว็บ...");
+    const data = await readCompetencyDoc(f, title, (m) => toast(m));
+    const { data: { user } } = await sb.auth.getUser(); await loadRefs();
+    const had = (S.refs ?? []).some((r) => r.kind === "competency" && r.data?.active);
+    must(await sb.from("reference_docs").insert({ owner_id: user.id, title, kind: "competency", source_name: f.name, data: { ...data, active: !had } }));
+    await loadRefs(); render7(); toast(`บันทึกแล้ว อ่านได้ ${data.competencies.length} สมรรถนะ ตรวจรายละเอียดก่อนใช้งาน`, "ok");
+  }),
+  "ref-use": (b) => busy(b, async () => { await loadRefs(); for (const r of S.refs.filter((x) => x.kind === "competency")) must(await sb.from("reference_docs").update({ data: { ...r.data, active: r.id === b.dataset.id } }).eq("id", r.id)); await loadRefs(); render7(); toast("เปลี่ยนเล่มที่ใช้แล้ว", "ok"); }),
+  "ref-del": (b) => busy(b, async () => { if (!confirm("ลบเอกสารอ้างอิงนี้?")) return; must(await sb.from("reference_docs").delete().eq("id", b.dataset.id)); await loadRefs(); render7(); }),
   "s-save": (b) => busy(b, async () => {
     const row = { owner_id: S.user.id, school_name: $("#sSchool").value.trim(), teacher_name: $("#sTeacher").value.trim(), deputy_name: $("#sDeputy").value.trim(), director_name: $("#sDirector").value.trim(), academic_year: $("#sYear").value.trim(), ai_model: $("#sModel").value.trim() || "gemini-2.5-flash", updated_at: new Date().toISOString() };
     S.settings = must(await sb.from("app_settings").upsert(row, { onConflict: "owner_id" }).select().single()); toast("บันทึกแล้ว", "ok");
