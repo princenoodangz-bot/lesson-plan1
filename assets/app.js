@@ -985,7 +985,7 @@ async function renderPlanEditor() {
   if (!S.plan) { box.innerHTML = '<div class="card muted">เลือกหรือเพิ่มแผนทางซ้าย</div>'; return; }
   const p = S.plan, sec = { ...emptySections(), ...p.sections };
   sec.process = (((sec.process ?? []).slice(1).some((t) => String(t ?? "").trim())) ? sec.process : splitProcess(sec.process ?? [])).map((t) => String(t ?? "").replace(/ครูถามว่า\s*([:：])/g, "คำถาม$1"));
-  p.sections = sec; syncTraitRubric(sec); if (!(sec.assessment ?? []).some((a) => /เศรษฐกิจพอเพียง/.test(a.item))) (sec.assessment ??= []).push({ item: "เศรษฐกิจพอเพียง (S)", method: "สังเกตพฤติกรรม", tool: "แบบประเมินเศรษฐกิจพอเพียง", criteria: "ผ่านระดับ 2 ขึ้นไป" }); if (!(sec.assessment ?? []).some((a) => /สมรรถนะ/.test(a.item))) sec.assessment.push({ item: "สมรรถนะผู้เรียน", method: "สังเกตพฤติกรรมและตรวจผลงาน", tool: "แบบประเมินสมรรถนะผู้เรียน", criteria: "ผ่านระดับ 2 ขึ้นไป" }); sec.objectives = { S: "", ...sec.objectives }; syncMediaKit(sec); if (cleanQA(sec)) { toast("ลบบรรทัดครูถาม/ตัวอย่างคำตอบที่อยู่นอกขั้นการสอนออกแล้ว (บันทึกเมื่อกดบันทึก)"); }
+  p.sections = sec; syncTraitRubric(sec); if (!(sec.assessment ?? []).some((a) => /เศรษฐกิจพอเพียง/.test(a.item))) (sec.assessment ??= []).push({ item: "เศรษฐกิจพอเพียง (S)", method: "สังเกตพฤติกรรม", tool: "แบบประเมินเศรษฐกิจพอเพียง", criteria: "ผ่านระดับ 2 ขึ้นไป" }); sec.assessment?.forEach((a) => { if (/สมรรถนะ/.test(a.item) && /^ผ่านระดับ 2/.test(a.criteria ?? "")) a.criteria = "ผ่านเกณฑ์ระดับพอใช้ (1 คะแนน) ขึ้นไป เฉลี่ยร้อยละ 40 ขึ้นไป"; }); if (!(sec.assessment ?? []).some((a) => /สมรรถนะ/.test(a.item))) sec.assessment.push({ item: "สมรรถนะผู้เรียน", method: "สังเกตพฤติกรรมและตรวจผลงาน", tool: "แบบประเมินสมรรถนะผู้เรียน", criteria: "ผ่านเกณฑ์ระดับพอใช้ (1 คะแนน) ขึ้นไป เฉลี่ยร้อยละ 40 ขึ้นไป" }); sec.objectives = { S: "", ...sec.objectives }; syncMediaKit(sec); if (cleanQA(sec)) { toast("ลบบรรทัดครูถาม/ตัวอย่างคำตอบที่อยู่นอกขั้นการสอนออกแล้ว (บันทึกเมื่อกดบันทึก)"); }
   const allInds = await courseIndicators();
   const sel = allInds.filter((i) => p.indicator_codes.includes(i.code));
   const AIF = ["objectives.K", "objectives.P", "objectives.A", "content", "key_idea", "media", "process.0", "process.1", "process.2", "process.3", "process.4"];
@@ -1479,8 +1479,8 @@ const actions = {
     out.rubrics.forEach((r) => { const k = Number(r.index); if (!which.includes(k)) return;
       const raw = Array.isArray(r.items) ? r.items : [];
       const its = raw.map((x) => stripQA(String(typeof x === "object" && x ? x.item ?? "" : x ?? "")).trim()).filter(Boolean);
-      const levels = raw.filter((x) => x && typeof x === "object" && x.item).map((x) => ({ item: stripQA(String(x.item)).trim(), l3: String(x.l3 ?? "").trim(), l2: String(x.l2 ?? "").trim(), l1: String(x.l1 ?? "").trim() }));
-      if (its.length) { sec.rubric[k] = rubricFormBody({ title: rubHeading(sec, k), levels, rows: its, kind: /\(K\)/.test(rubName(sec, k)) ? "K" : /\(P\)/.test(rubName(sec, k)) ? "P" : "A" }); n++; }
+      const levels = raw.filter((x) => x && typeof x === "object" && x.item).map((x) => ({ item: stripQA(String(x.item)).trim(), l3: String(x.l3 ?? "").trim(), l2: String(x.l2 ?? "").trim(), l1: String(x.l1 ?? "").trim(), l0: String(x.l0 ?? "").trim() })), four = /สมรรถนะ/.test(rubName(sec, k));
+      if (its.length) { sec.rubric[k] = rubricFormBody({ title: rubHeading(sec, k), levels, rows: its, four, kind: /\(K\)/.test(rubName(sec, k)) ? "K" : /\(P\)/.test(rubName(sec, k)) ? "P" : "A" }); n++; }
       else if (r.table) { sec.rubric[k] = stripQA(Array.isArray(r.table) ? r.table.join("\n") : r.table); n++; } });
     if (!n) throw new Error("AI ตอบไม่ตรงรายการ ลองใหม่"); await savePlan(); renderPlanEditor(); toast(`AI เขียนเกณฑ์ ${n} รายการแล้ว ตรวจแล้วกด "แนบต่อท้ายไฟล์ Word"`, "ok");
   }),
