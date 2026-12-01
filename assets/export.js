@@ -189,13 +189,14 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     [...R3, ...C8].forEach((t) => out.push(dl(t, 1.2)));
     out.push(para(`${dn(13)}.3 ปัญหา/อุปสรรค (ถ้ามี)`, { bold: true, indent: { left: cm(0.6) }, before: 80 })); out.push(dl()); out.push(dl());
     out.push(para(`${dn(13)}.4 แนวทางแก้ไข (ถ้ามี)`, { bold: true, indent: { left: cm(0.6) }, before: 80 })); out.push(dl()); out.push(dl());
-    sign("ครูผู้สอน", ctx.teacher);
+    sign(ctx.teacherTitle || "ครูผู้สอน", ctx.teacher);
     out.push(head(14, "ความเห็นผู้บริหาร/ผู้ที่ได้รับมอบหมาย", { before: 240 }));
     const sch = ctx.school ?? "";
-    out.push(para("ความเห็นของรองผู้อำนวยการโรงเรียน", { bold: true, indent: { left: cm(0.6) } })); out.push(dl()); out.push(dl());
-    sign("", ctx.deputy, `รองผู้อำนวยการ${sch}`);
-    out.push(para("ความเห็นของผู้อำนวยการโรงเรียน", { bold: true, indent: { left: cm(0.6) }, before: 160 })); out.push(dl()); out.push(dl());
-    sign("", ctx.director, `ผู้อำนวยการ${sch}`);
+    const dT = ctx.deputyTitle || "รองผู้อำนวยการ", rT = ctx.directorTitle || "ผู้อำนวยการ", cmt = (t, base) => (t === base ? `ความเห็นของ${t}โรงเรียน` : `ความเห็นของ${t}`);
+    if (ctx.showDeputy !== false) { out.push(para(cmt(dT, "รองผู้อำนวยการ"), { bold: true, indent: { left: cm(0.6) } })); out.push(dl()); out.push(dl());
+    sign("", ctx.deputy, `${dT}${sch}`); }
+    out.push(para(cmt(rT, "ผู้อำนวยการ"), { bold: true, indent: { left: cm(0.6) }, before: 160 })); out.push(dl()); out.push(dl());
+    sign("", ctx.director, `${rT}${sch}`);
     [...hid].sort((a, b) => b - a).forEach((n) => { if (starts[n] != null && starts[n + 1] != null) out.splice(starts[n], starts[n + 1] - starts[n]); });
     // attachments (worksheets / rubric)
     attachmentSheets(orderAtts(sec)).forEach((a, ai) => {

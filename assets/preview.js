@@ -91,10 +91,11 @@ export function planPreviewHtml(ctx, plan) {
   out.push(`<p class="b ind0">${dn(13)}.2 ทักษะในศตวรรษที่ 21 ที่เน้นในแผนการจัดการเรียนรู้</p>`);
   [...R3, ...C8].forEach((t) => out.push(dl(t)));
   out.push(`<p class="b ind0">${dn(13)}.3 ปัญหา/อุปสรรค (ถ้ามี)</p>`, dl(), dl(), `<p class="b ind0">${dn(13)}.4 แนวทางแก้ไข (ถ้ามี)</p>`, dl(), dl());
-  out.push(sign("ครูผู้สอน", ctx.teacher));
+  out.push(sign(ctx.teacherTitle || "ครูผู้สอน", ctx.teacher));
   out.push(H(14, "ความเห็นผู้บริหาร/ผู้ที่ได้รับมอบหมาย"));
-  out.push(`<p class="b ind0">ความเห็นของรองผู้อำนวยการโรงเรียน</p>`, dl(), dl(), sign("", ctx.deputy, `รองผู้อำนวยการ${ctx.school ?? ""}`));
-  out.push(`<p class="b ind0">ความเห็นของผู้อำนวยการโรงเรียน</p>`, dl(), dl(), sign("", ctx.director, `ผู้อำนวยการ${ctx.school ?? ""}`));
+  const dT = ctx.deputyTitle || "รองผู้อำนวยการ", rT = ctx.directorTitle || "ผู้อำนวยการ", cmt = (t, base) => (t === base ? `ความเห็นของ${t}โรงเรียน` : `ความเห็นของ${t}`);
+  if (ctx.showDeputy !== false) out.push(`<p class="b ind0">${esc(cmt(dT, "รองผู้อำนวยการ"))}</p>`, dl(), dl(), sign("", ctx.deputy, `${dT}${ctx.school ?? ""}`));
+  out.push(`<p class="b ind0">${esc(cmt(rT, "ผู้อำนวยการ"))}</p>`, dl(), dl(), sign("", ctx.director, `${rT}${ctx.school ?? ""}`));
 
   [...hid].sort((a, b) => b - a).forEach((n) => { const a = out.findIndex((x) => String(x).startsWith(`<!--S${n}-->`)), b = out.findIndex((x) => String(x).startsWith(`<!--S${n + 1}-->`)); if (a >= 0 && b > a) out.splice(a, b - a); });
   attachmentSheets(orderAtts(sec)).forEach((a, i) => {
