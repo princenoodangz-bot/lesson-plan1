@@ -8,13 +8,31 @@ import fBI from "../assets/fonts/THSarabunNew_bolditalic-webfont.woff";
 window.APP_CONFIG = { SUPABASE_URL: "https://gas.local", SUPABASE_KEY: "gas", AUTO_EMAIL: "", AUTO_PASS: "" };
 window.__F = { r: fR, b: fB, i: fI, bi: fBI };
 
-const gsr = (fn, ...a) => new Promise((ok, no) => {
+export const gsr = (fn, ...a) => new Promise((ok, no) => {
   let done = false;
   const t = setTimeout(() => { if (!done) { done = true; no(new Error("เกินเวลารอ (5 นาที) ลองใหม่อีกครั้ง หรือลดจำนวนไฟล์ที่ติ๊ก \"ให้ AI ใช้\"")); } }, 300000);
   const fin = (f) => (v) => { if (done) return; done = true; clearTimeout(t); f(v); };
   const r = google.script.run.withSuccessHandler(fin(ok)).withFailureHandler(fin((e) => no(new Error((e && e.message) || String(e)))));
   r[fn](...a);
 });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// งานยาว (อ่านไฟล์ Drive): ให้เซิร์ฟเวอร์ทำเสร็จแล้วเก็บผลลงชีต ถ้าสัญญาณหลุด (iPad/แท็บพื้นหลัง) จะวนมาอ่านผลจากชีตแทน
+export async function edgeJob(name, body, onTick) {
+  const id = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), t0 = Date.now();
+  let direct = null;
+  gsr("edge", name, { ...body, job_id: id }).then((r) => { direct = r; }).catch(() => {});
+  while (Date.now() - t0 < 8 * 60000) {
+    for (let i = 0; i < 6 && !direct; i++) await sleep(1000);
+    if (direct) return direct;
+    onTick?.(Math.round((Date.now() - t0) / 1000));
+    try {
+      const j = await gsr("jobstatus", id);
+      if (j && j.status === "done" && j.result) return j.result;
+      if (j && j.status === "running" && Date.now() - new Date(j.at).getTime() > 8 * 60000) break;
+    } catch {}
+  }
+  return { status: 504, body: { error: "รอนานเกินไป ลองใหม่อีกครั้ง (ผลที่เสร็จแล้วจะอยู่ในชีต)" } };
+}
 const SEED_TABLES = ["subjects", "curricula", "standards", "indicators"];
 const SESSION = { user: { id: "me", email: "me@gas.local" }, access_token: "gas" };
 
@@ -77,7 +95,7 @@ window.fetch = async (url, opt) => {
     if (m[1] === "curriculum-fetch" && /คัดลอกข้อความจากเอกสาร/.test(body.system || "") && (window.__driveActive || []).length) body.drive_ids = window.__driveActive;
     if (m[1] === "ai-generate" && body.prompt && !body.image && !body.grounding && (window.__driveActive || []).length) body.drive_ids = window.__driveActive;
     try {
-      const r = await gsr("edge", m[1], body);
+      const r = (body.drive_ids || []).length ? await edgeJob(m[1], body) : await gsr("edge", m[1], body);
       return new Response(JSON.stringify(r.body), { status: r.status || 200, headers: { "Content-Type": "application/json" } });
     } catch (e) {
       return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { "Content-Type": "application/json" } });

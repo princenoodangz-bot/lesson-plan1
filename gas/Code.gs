@@ -174,10 +174,29 @@ function gem_(model, key, payload) {
   var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(payload), muteHttpExceptions: true });
   return { status: res.getResponseCode(), text: res.getContentText() };
 }
-function edge(name, body) {
+function jobPut_(id, o) {
+  var lock = LockService.getScriptLock(); try { lock.waitLock(20000); } catch (e) {}
+  try {
+    o.id = id; o.at = new Date().toISOString();
+    if (o.status === 'running') { var cut = new Date(Date.now() - 3600000).toISOString(), old = all_('jobs').filter(function (x) { return x.at < cut; }).map(function (x) { return x.id; }); if (old.length) del_('jobs', old); }
+    try { put_('jobs', [o]); } catch (e) { o.result = { status: 500, body: { error: 'ผลลัพธ์ใหญ่เกินจะเก็บ ' + String(e.message).substr(0, 80) } }; put_('jobs', [o]); }
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+function jobstatus(id) { var r = all_('jobs').filter(function (x) { return x.id === id; })[0]; return r || null; }
+function edge(name, body) { // งานยาว: ทำเสร็จแล้วเก็บผลลงชีต "jobs" เผื่อหน้าเว็บหลุดการเชื่อมต่อ (iPad) แล้วหน้าเว็บมาอ่านผลทีหลัง
+  body = body || {};
+  var jid = body.job_id;
+  if (!jid || !/^[\w-]{8,64}$/.test(String(jid))) return edgeRun_(name, body);
+  jobPut_(jid, { status: 'running', name: name });
+  var r; try { r = edgeRun_(name, body); } catch (e) { r = { status: 500, body: { error: String(e && e.message || e) } }; }
+  jobPut_(jid, { status: 'done', result: r });
+  return r;
+}
+function edgeRun_(name, body) {
   body = body || {};
   var lock = null;
   try {
+    if (name === 'extract-curriculum') return extractCurriculum_(body);
     if (name === 'ai-generate') return aiGenerate_(body);
     if (name === 'curriculum-fetch') return curFetch_(body);
     if (name === 'key-check') return keyCheck_(body);
@@ -388,6 +407,86 @@ function driveParts_(ids, parts) { // คืน {err} ถ้าดึงไม�
     } catch (e) { err = 'ดึงไฟล์จาก Drive ไม่ได้ (' + (r.title || '') + ') ' + e.message; }
   });
   return err;
+}
+
+// ---- ให้ AI อ่านหลักสูตรสถานศึกษาใน Drive แล้วเก็บลงชีต (ตัวชี้วัด/มาตรฐาน + แท็บอ่านง่าย)
+function thDigits_(s) { return String(s == null ? '' : s).replace(/[๐-๙]/g, function (d) { return '๐๑๒๓๔๕๖๗๘๙'.indexOf(d); }); }
+function plainSheet_(name, headers) {
+  var s = ss_().getSheetByName(name);
+  if (!s) { s = ss_().insertSheet(name); s.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#f3e9d2'); s.setFrozenRows(1); }
+  return s;
+}
+function replaceRows_(name, headers, subj, grade, rows) {
+  var s = plainSheet_(name, headers), n = s.getLastRow();
+  if (n >= 2) { var v = s.getRange(2, 1, n - 1, 2).getValues(); for (var i = v.length - 1; i >= 0; i--) if (String(v[i][0]) === String(subj) && String(v[i][1]) === String(grade)) s.deleteRow(i + 2); }
+  if (rows.length) { var r0 = s.getLastRow() + 1; s.getRange(r0, 1, rows.length, headers.length).setValues(rows).setWrap(true).setVerticalAlignment('top'); }
+}
+function upsertMany_(table, keys, list) { // เหมือน upsert ของแอป (อ่านชีตครั้งเดียว เขียนครั้งเดียว)
+  var rows = all_(table), out = [];
+  list.forEach(function (p) {
+    var ex = rows.filter(function (r) { return keys.every(function (k) { return same_(r[k], p[k]); }); })[0];
+    var o = ex || withDefaults_(table, {}); for (var k in p) o[k] = p[k];
+    if (!o.id) o.id = Utilities.getUuid(); o.owner_id = OWNER; if (!o.created_at) o.created_at = new Date().toISOString();
+    if (!ex) rows.push(o); out.push(o);
+  });
+  if (out.length) put_(table, out);
+}
+function parseJson_(t) {
+  t = String(t || '').replace(/^\s*```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+  try { return JSON.parse(t); } catch (e) { var i = t.indexOf('{'), j = t.lastIndexOf('}'); if (i >= 0 && j > i) return JSON.parse(t.substring(i, j + 1)); throw e; }
+}
+function extractCurriculum_(b) {
+  var t0 = Date.now(), keys = keyRows_();
+  if (!keys.length) return { status: 400, body: { error: 'ยังไม่มี API key ในหน้าตั้งค่า', code: 'NO_KEYS' } };
+  var grade = Number(b.grade), sname = String(b.subject_name || ''), sid = b.subject_id, cid = String(b.curriculum_id || '');
+  if (!(grade >= 1 && grade <= 6) || !sname || sid == null) return { status: 400, body: { error: 'ต้องระบุวิชาและชั้น' } };
+  if (!Array.isArray(b.drive_ids) || !b.drive_ids.length) return { status: 400, body: { error: 'ยังไม่ได้ติ๊ก "ให้ AI ใช้" ที่ไฟล์หลักสูตรสถานศึกษา' } };
+  var prompt = 'อ่านเอกสารหลักสูตรสถานศึกษาที่แนบ แล้วดึงข้อมูลของกลุ่มสาระ/วิชา "' + sname + '" ชั้นประถมศึกษาปีที่ ' + grade + ' เท่านั้น คัดลอกตามเอกสาร ห้ามแต่งเอง ถ้าไม่มีในเอกสารให้ใส่ "" หรือ [] หรือ null\n' +
+    'ตอบเป็น JSON อย่างเดียว รูปแบบ:\n{"course":{"code":"รหัสวิชา","name":"ชื่อรายวิชา","hours_per_year":0,"hours_per_week":0,"description":"คำอธิบายรายวิชาตามเอกสาร"},' +
+    '"standards":[{"standard_code":"ต 1.1","strand_no":"1","strand_name":"ชื่อสาระ","description":"ข้อความมาตรฐาน"}],' +
+    '"indicators":[{"code":"ต 1.1 ป.' + grade + '/1","standard_code":"ต 1.1","description":"ข้อความตัวชี้วัด","kind":"ระหว่างทาง หรือ ปลายทาง หรือ null"}],' +
+    '"units":[{"no":1,"name":"ชื่อหน่วยการเรียนรู้","semester":1,"hours":0,"plans":null,"indicator_codes":["ต 1.1 ป.' + grade + '/1"],"topics":["เรื่อง/เนื้อหาที่ต้องสอนในหน่วยนี้"]}],"assessment":"เกณฑ์การวัดและประเมินผลสั้น ๆ"}\n' +
+    'กติกา: รหัสมาตรฐาน = "อักษรกลุ่มสาระ เลขสาระ.เลขมาตรฐาน" (เช่น ต 1.1) รหัสตัวชี้วัด = "รหัสมาตรฐาน ป.' + grade + '/ลำดับ" ใช้เลขอารบิก; ตัวชี้วัดให้เอาเฉพาะ ป.' + grade + '; plans = จำนวนแผนการจัดการเรียนรู้ของหน่วยนั้นถ้าเอกสารระบุ ถ้าไม่ระบุให้ null อย่าเดา; hours เป็นตัวเลขชั่วโมง; topics ให้ครบทุกเรื่องของหน่วย';
+  var parts = [{ text: prompt }], dErr = driveParts_(b.drive_ids, parts);
+  if (parts.length < 2) return { status: 400, body: { error: dErr || 'อ่านไฟล์จาก Drive ไม่ได้' } };
+  var payload = { contents: [{ role: 'user', parts: parts }], generationConfig: { temperature: 0, maxOutputTokens: 30000, responseMimeType: 'application/json' } };
+  var models = [aiModel_(), MODEL_LITE].filter(function (x, i, a) { return a.indexOf(x) === i; }), attempts = [], data = null, used = '';
+  outer: for (var mi = 0; mi < models.length; mi++) for (var ki = 0; ki < keys.length; ki++) {
+    if (280000 - (Date.now() - t0) < 30000) break outer;
+    var pl = JSON.parse(JSON.stringify(payload)); if (/flash$/.test(models[mi]) && /^gemini-3/.test(models[mi])) pl.generationConfig.thinkingConfig = { thinkingLevel: 'low' };
+    var g; try { g = gem_(models[mi], keys[ki].api_key, pl); } catch (e) { attempts.push(models[mi] + ' เชื่อมต่อไม่ได้'); continue; }
+    if (g.status !== 200) { attempts.push(models[mi] + ' ' + g.status); continue; }
+    try {
+      var j = JSON.parse(g.text), pp = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+      data = parseJson_(pp.filter(function (x) { return !x.thought; }).map(function (x) { return x.text || ''; }).join('')); used = models[mi]; break outer;
+    } catch (e) { attempts.push(models[mi] + ' อ่านคำตอบไม่ได้'); }
+  }
+  if (!data) return { status: 502, body: { error: 'AI อ่านหลักสูตรไม่สำเร็จ [' + attempts.join(', ') + '] ลองใหม่อีกครั้ง', attempts: attempts } };
+  // normalise
+  var stdMap = {}, stds = [], inds = [];
+  (data.standards || []).forEach(function (s) { var code = thDigits_(s.standard_code).replace(/\s+/g, ' ').trim(); if (!code || stdMap[code]) return; stdMap[code] = 1; stds.push({ standard_code: code, strand_no: s.strand_no == null ? null : thDigits_(s.strand_no), strand_name: s.strand_name || null, description: String(s.description || '').trim() }); });
+  var seen = {};
+  (data.indicators || []).forEach(function (i) {
+    var code = thDigits_(i.code).replace(/\s+/g, ' ').replace(/ป\.?\s*(\d)\s*\/\s*(\d+)/, 'ป.$1/$2').trim(), m = /ป\.(\d)\/(\d+)/.exec(code);
+    if (!code || !m || Number(m[1]) !== grade || seen[code]) return; seen[code] = 1;
+    var sc = thDigits_(i.standard_code || code.replace(/\s*ป\.\d\/\d+.*/, '')).replace(/\s+/g, ' ').trim(), kind = /ระหว่างทาง|ปลายทาง/.test(i.kind || '') ? (/ระหว่างทาง/.test(i.kind) ? 'ระหว่างทาง' : 'ปลายทาง') : null;
+    inds.push({ code: code, grade: grade, standard_code: sc, description: String(i.description || '').trim(), kind: kind });
+  });
+  inds.forEach(function (i) { if (!stdMap[i.standard_code]) { stdMap[i.standard_code] = 1; stds.push({ standard_code: i.standard_code, strand_no: null, strand_name: null, description: '' }); } });
+  // เก็บลงตารางที่แอปใช้อยู่ (แอปจะเจอเองโดยไม่ต้องดึงซ้ำ)
+  upsertMany_('user_standards', ['curriculum_id', 'subject_id', 'standard_code'], stds.map(function (s) { return { curriculum_id: cid, subject_id: sid, standard_code: s.standard_code, description: s.description, strand_no: s.strand_no, strand_name: s.strand_name }; }));
+  upsertMany_('user_indicators', ['curriculum_id', 'subject_id', 'grade', 'code'], inds.map(function (i) { return { curriculum_id: cid, subject_id: sid, grade: grade, standard_code: i.standard_code, code: i.code, description: i.description, kind: i.kind }; }));
+  var co = data.course || {}, units = Array.isArray(data.units) ? data.units : [];
+  upsertMany_('curriculum_extract', ['key'], [{ key: cid + '|' + sid + '|' + grade, curriculum_id: cid, subject_id: sid, subject_name: sname, grade: grade, course: co, units: units, assessment: data.assessment || '', model: used, extracted_at: new Date().toISOString() }]);
+  // แท็บอ่านง่ายสำหรับครู
+  var gl = 'ป.' + grade, now = new Date();
+  replaceRows_('หน่วยการเรียนรู้', ['วิชา', 'ชั้น', 'หน่วยที่', 'ชื่อหน่วย', 'ภาคเรียน', 'ชั่วโมง', 'จำนวนแผน', 'ตัวชี้วัด', 'เรื่องที่ต้องสอน', 'อัปเดต'], sname, gl,
+    units.map(function (u, n) { return [sname, gl, u.no || n + 1, u.name || '', u.semester || '', u.hours == null ? '' : u.hours, u.plans == null ? 'เอกสารไม่ระบุ' : u.plans, (u.indicator_codes || []).join(', '), (u.topics || []).join('\n'), now]; }));
+  replaceRows_('ตัวชี้วัด', ['วิชา', 'ชั้น', 'รหัสตัวชี้วัด', 'มาตรฐาน', 'ข้อความตัวชี้วัด', 'ประเภท', 'อัปเดต'], sname, gl,
+    inds.map(function (i) { return [sname, gl, i.code, i.standard_code, i.description, i.kind || '', now]; }));
+  replaceRows_('คำอธิบายรายวิชา', ['วิชา', 'ชั้น', 'รหัสวิชา', 'ชื่อรายวิชา', 'ชั่วโมง/ปี', 'ชั่วโมง/สัปดาห์', 'คำอธิบายรายวิชา', 'การวัดและประเมินผล', 'อัปเดต'], sname, gl,
+    [[sname, gl, co.code || '', co.name || '', co.hours_per_year || '', co.hours_per_week || '', co.description || '', data.assessment || '', now]]);
+  return { status: 200, body: { standards: stds, indicators: inds, course: co, units: units, model: used, seconds: Math.round((Date.now() - t0) / 1000) } };
 }
 function driveBlobs_(id) { // file or folder -> blobs Gemini can read (pdf/image; Google Docs/Slides/Sheets exported as PDF)
   var out = [];

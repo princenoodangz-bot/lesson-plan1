@@ -1,5 +1,5 @@
 // "คลังไฟล์อ้างอิง (ลิงก์ Google Drive)" + "สิ่งที่ครูต้องระบุก่อนเขียนแผน" — only in the Apps Script edition
-import { createClient } from "./gas.js";
+import { createClient, edgeJob } from "./gas.js";
 const sb = createClient();
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const KINDS = [
@@ -36,7 +36,7 @@ function cardInner() {
   <label>ชื่อเรียก<input id="drvTitle" placeholder="เช่น ตัวชี้วัดสุขศึกษา ป.3"></label>
   <label>ลิงก์ Google Drive<input id="drvUrl" placeholder="https://drive.google.com/file/d/..."></label></div>
   <div class="row" style="margin:8px 0"><button class="btn accent" data-act="drv-add">+ เพิ่มลิงก์</button></div>
-  <div class="row" style="margin:6px 0"><label style="flex-direction:row;align-items:center;gap:6px">วิชา <select id="drvSubj">${subjOpts()}</select></label><label style="flex-direction:row;align-items:center;gap:6px">ชั้น <select id="drvGrade">${[1,2,3,4,5,6].map((g) => `<option value="${g}" ${g === curGrade() ? "selected" : ""}>ป.${g}</option>`).join("")}</select></label><button class="btn" data-act="drv-scan">🔍 ให้ AI ตรวจเอกสารที่ติ๊ก "ให้ AI ใช้" แล้วทำเช็กลิสต์</button></div>
+  <div class="row" style="margin:6px 0"><label style="flex-direction:row;align-items:center;gap:6px">วิชา <select id="drvSubj">${subjOpts()}</select></label><label style="flex-direction:row;align-items:center;gap:6px">ชั้น <select id="drvGrade">${[1,2,3,4,5,6].map((g) => `<option value="${g}" ${g === curGrade() ? "selected" : ""}>ป.${g}</option>`).join("")}</select></label><button class="btn" data-act="drv-scan">🔍 ให้ AI ตรวจเอกสารที่ติ๊ก "ให้ AI ใช้" แล้วทำเช็กลิสต์</button><button class="btn accent" data-act="drv-extract">📥 ให้ AI ดึงหลักสูตรของวิชา/ชั้นนี้เก็บลงชีต (ตัวชี้วัด หน่วย จำนวนแผน เรื่องที่สอน)</button></div>
   <div id="drvScan">${state.scan || ""}</div>
   <div class="list">${refs ? refs.map((r) => `<div class="item"><div><div class="t">${esc(r.title)} <span class="pill">${esc(kindName(r.kind))}</span>${r.active ? ' <span class="pill ok">AI ใช้อยู่</span>' : ""}</div><div class="muted small" style="word-break:break-all">${esc(r.url)}</div></div>
   <div class="row"><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" data-act="drv-use" data-id="${r.id}" ${r.active ? "checked" : ""} style="width:auto"> ให้ AI ใช้</label><button class="btn small" data-act="drv-check" data-id="${r.id}">ตรวจลิงก์</button><a class="btn small" href="${esc(r.url)}" target="_blank" rel="noopener">เปิด</a><button class="btn small" data-act="drv-del" data-id="${r.id}">ลบ</button></div></div>`).join("") || '<div class="muted">ยังไม่มีลิงก์</div>' : '<div class="muted">กำลังโหลด...</div>'}</div>`;
@@ -54,6 +54,21 @@ function needInner() {
 window.__needCard = () => { if (!state.refs) load().then(drawNow); return `<div class="card" id="needCard">${needInner()}</div>`; };
 window.__driveCard = () => { if (!state.refs) load().then(drawNow); return `<div class="card" id="drvCard">${cardInner()}</div>`; };
 load();
+
+// ให้ AI อ่านหลักสูตรสถานศึกษาใน Drive ของวิชา/ชั้นนี้ แล้วเก็บตัวชี้วัด/หน่วย/คำอธิบายลงชีต (ใช้ทั้งจากปุ่มในตั้งค่าและตอนกด "ดึงมาตรฐานและตัวชี้วัด")
+window.__extractCurr = async (subjectId, grade, curriculum) => {
+  if (!state.refs) await load();
+  const ids = (window.__driveActive || []);
+  if (!ids.length) return null;
+  const S = window.__S || {}, sname = (S.subjects || []).find((x) => String(x.id) === String(subjectId))?.name || "";
+  toast("AI กำลังอ่านหลักสูตรสถานศึกษาแล้วเก็บลงชีต ใช้เวลา 1-4 นาที ไม่ต้องปิดหน้านี้");
+  const res = await edgeJob("extract-curriculum", { subject_id: subjectId, subject_name: sname, grade, curriculum_id: curriculum, drive_ids: ids }, (s) => { const el = document.getElementById("drvExtractMsg"); if (el) el.textContent = `กำลังอ่านหลักสูตร... ${s} วินาที`; });
+  if (res.status !== 200) throw new Error(res.body?.error || "ดึงหลักสูตรไม่สำเร็จ");
+  const b = res.body;
+  if (!b.indicators?.length) return null;
+  toast(`เก็บลงชีตแล้ว: ตัวชี้วัด ${b.indicators.length} ข้อ หน่วย ${b.units?.length || 0} หน่วย`);
+  return { standards: b.standards, indicators: b.indicators, extract: b };
+};
 
 document.addEventListener("click", async (e) => {
   const b = e.target.closest?.("[data-act^='drv-']"); if (!b) return;
@@ -82,6 +97,14 @@ document.addEventListener("click", async (e) => {
       let j; try { j = JSON.parse(String(out.text).replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim()); } catch { throw new Error("AI ตอบไม่เป็น JSON ลองกดอีกครั้ง"); }
       state.scan = `<div class="list">${(j.items || []).map((i) => `<div class="item"><div><div class="t">${i.found ? "✅" : "⬜"} ${esc(i.name)}</div><div class="muted small">${esc(i.detail || "")}</div></div></div>`).join("")}</div>${j.note ? `<p class="muted small">${esc(j.note)}</p>` : ""}`;
       drawNow();
+    } else if (act === "drv-extract") {
+      if (!(state.refs || []).some((r) => r.active)) return toast("ติ๊ก \"ให้ AI ใช้\" ที่หลักสูตรสถานศึกษาก่อน");
+      const sid = document.getElementById("drvSubj").value, grade = Number(document.getElementById("drvGrade").value), cur = document.getElementById("t1c")?.value || window.__S?.course?.curriculum_id || "2551r60";
+      b.disabled = true; document.getElementById("drvScan").innerHTML = '<p class="muted" id="drvExtractMsg">AI กำลังอ่านหลักสูตร... (ไม่ต้องปิดหน้านี้)</p>';
+      const x = await window.__extractCurr(isNaN(Number(sid)) ? sid : Number(sid), grade, cur);
+      if (!x) throw new Error("ไม่พบข้อมูลของวิชา/ชั้นนี้ในไฟล์ที่ติ๊กไว้");
+      const e = x.extract, u = e.units || [];
+      document.getElementById("drvScan").innerHTML = `<p>✅ เก็บลงชีตแล้ว (แท็บ "ตัวชี้วัด", "หน่วยการเรียนรู้", "คำอธิบายรายวิชา") ตัวชี้วัด ${x.indicators.length} ข้อ · ${u.length} หน่วย</p><div class="list">${u.map((a) => `<div class="item"><div><div class="t">หน่วยที่ ${esc(a.no)} ${esc(a.name)}</div><div class="muted small">${a.hours ? esc(a.hours) + " ชม. · " : ""}${a.plans != null ? esc(a.plans) + " แผน" : "จำนวนแผน: เอกสารไม่ระบุ"} · ${(a.topics || []).length} เรื่อง</div></div></div>`).join("")}</div>`;
     } else if (act === "drv-check") {
       const r = state.refs.find((x) => x.id === b.dataset.id); toast("กำลังตรวจ...");
       const out = await gsr("edge", "drive-check", { url: r.url, file_id: r.file_id });

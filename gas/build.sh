@@ -14,6 +14,7 @@ sed -i 's#\$("\#sModel").value.trim() || "gemini-2.5-flash"#$("\#sModel").value.
 sed -i 's#navigator.serviceWorker.register("sw.js")#Promise.resolve()#' assets/app.js
 sed -i 's#^  \${refCard()}$#  ${refCard()}\n  ${window.__driveCard?.() ?? ""}#' assets/app.js
 sed -i 's#\$("\#t7").innerHTML = `$#$("\#t7").innerHTML = `${window.__needCard?.() ?? ""}#' assets/app.js
+sed -i 's#^async function fetchOfficial(subject, grade, curriculum) {$#async function fetchOfficial(subject, grade, curriculum) {\n  if (window.__extractCurr) { const x = await window.__extractCurr(subject, grade, curriculum); if (x) return { standards: x.standards, indicators: x.indicators, expect: null }; }#' assets/app.js
 echo 'window.__S = S;' >> assets/app.js
 /tmp/eb/node_modules/.bin/esbuild gas/entry.js --bundle --format=esm --charset=utf8 --minify-whitespace --loader:.woff=dataurl --loader:.json=json '--external:https://*' --outfile=out.js --log-level=warning
 node -e '
