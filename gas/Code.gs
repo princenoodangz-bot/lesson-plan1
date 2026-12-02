@@ -272,11 +272,33 @@ function aiGenerate_(b) {
   return { status: 503, body: { error: 'ทุกคีย์หมดโควตาหรือใช้ไม่ได้ในขณะนี้ (ถ้าเพิ่งใช้ไป ลองรอ 1 นาที)' + tag, code: 'ALL_KEYS_FAILED', attempts: attempts } };
 }
 function curFetch_(b) {
-  var t0 = Date.now(), keys = keyRows_();
+  var t0 = Date.now(), keys = keyRows_(), attempts = [];
   if (!b.prompt) return { status: 400, body: { error: 'ไม่มี prompt' } };
   if (!keys.length) return { status: 400, body: { error: 'ยังไม่มี API key', code: 'NO_KEYS' } };
   var m1 = aiModel_(), models = [m1, MODEL_DEFAULT, MODEL_LITE].filter(function (x, i, a) { return a.indexOf(x) === i; });
-  var sets = [['url+search', [{ url_context: {} }, { google_search: {} }]], ['url', [{ url_context: {} }]], ['search', [{ google_search: {} }]]], attempts = [];
+  if (Array.isArray(b.drive_ids) && b.drive_ids.length) { // อ่านจากไฟล์หลักสูตรสถานศึกษาใน Drive ก่อน
+    var dp = [{ text: 'อ่านจากเอกสารแนบ (หลักสูตรสถานศึกษา) เป็นหลัก ห้ามแต่งขึ้นเอง ถ้าเอกสารแนบไม่มีข้อมูลที่ขอ ให้ตอบว่า NOTFOUND\n\n' + b.prompt }], dtot = 0, derr = '';
+    var drefs = all_('drive_refs');
+    b.drive_ids.slice(0, 3).forEach(function (rid) {
+      var r = drefs.filter(function (x) { return x.id === rid; })[0]; if (!r) return;
+      try { driveBlobs_(r.file_id).forEach(function (bl) { dtot += bl.getBytes().length; if (dtot > 18 * 1024 * 1024) throw new Error('ไฟล์รวมใหญ่เกิน 18 MB'); dp.push({ inline_data: { mime_type: bl.getContentType(), data: Utilities.base64Encode(bl.getBytes()) } }); }); } catch (e) { derr = r.title + ': ' + e.message; }
+    });
+    if (dp.length > 1) {
+      var dpl = { contents: [{ role: 'user', parts: dp }], generationConfig: { temperature: 0, maxOutputTokens: 16384 } };
+      if (b.system) dpl.systemInstruction = { parts: [{ text: String(b.system) }] };
+      var dat = [];
+      for (var di = 0; di < keys.length; di++) for (var dm = 0; dm < models.length; dm++) {
+        if (280000 - (Date.now() - t0) < 90000) break;
+        try {
+          var dg = gem_(models[dm], keys[di].api_key, dpl);
+          if (dg.status === 200) { var dj = JSON.parse(dg.text), dpp = (((dj.candidates || [])[0] || {}).content || {}).parts || [], dtx = dpp.filter(function (x) { return !x.thought; }).map(function (x) { return x.text || ''; }).join(''); if (dtx && !/^\s*NOTFOUND\s*$/.test(dtx)) return { status: 200, body: { text: dtx, model: models[dm], tools: 'drive-file', key_label: keys[di].label, attempts: dat } }; dat.push({ model: models[dm], tools: 'drive-file', status: 200, note: 'ไม่พบในไฟล์' }); break; }
+          dat.push({ model: models[dm], tools: 'drive-file', status: dg.status, note: dg.text.replace(/\s+/g, ' ').substr(0, 160) });
+        } catch (e) { dat.push({ model: models[dm], tools: 'drive-file', status: 0, note: String(e.message).substr(0, 120) }); }
+      }
+      attempts = dat;
+    } else if (derr) attempts.push({ model: '-', tools: 'drive-file', status: 400, note: derr });
+  }
+  var sets = [['url+search', [{ url_context: {} }, { google_search: {} }]], ['url', [{ url_context: {} }]], ['search', [{ google_search: {} }]]];
   for (var i = 0; i < keys.length; i++) for (var m = 0; m < models.length; m++) for (var s = 0; s < sets.length; s++) {
     if (280000 - (Date.now() - t0) < 20000) return { status: 504, body: { error: 'หมดเวลารอโมเดล', attempts: attempts } };
     var payload = { contents: [{ role: 'user', parts: [{ text: b.prompt }] }], tools: sets[s][1], generationConfig: { temperature: 0 } };
