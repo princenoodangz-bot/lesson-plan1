@@ -223,6 +223,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
         ]);
         const qc = (qs) => new TableCell({ children: col(qs), width: { size: cm(W / 2), type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, margins: { top: 30, bottom: 30, left: 140, right: 140 }, borders: { top: line, bottom: line, left: line, right: line } });
         out.push(new Table({ width: { size: cm(W), type: WidthType.DXA }, columnWidths: [cm(W / 2), cm(W / 2)], layout: TableLayoutType.FIXED, rows: [new TableRow({ children: [qc(ex.questions.slice(0, half)), qc(ex.questions.slice(half))] })] }));
+        if (ctx.teacher) out.push(para(`${ctx.teacher}  :  ผู้ออกข้อสอบ`, { align: AlignmentType.CENTER, size: 26, before: 60, line: 220 }));
         return;
       }
       ((a.images ?? []).length ? [] : parseAttachment(a.body)).forEach((b, bi, arr) => {
