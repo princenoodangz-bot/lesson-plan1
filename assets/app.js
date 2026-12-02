@@ -2,7 +2,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");
 const { createClient } = await import(DEMO ? "./demo.js" : "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
 import { traitFormBody, rubricFormBody } from "./traits.js";
 import { knowledgeFor } from "./knowledge.js";
-import { fixRubricNumbers, parseAttachment as parseAtt } from "./template.js";
+import { fixRubricNumbers, parseAttachment as parseAtt, ROSTER_PREFIX } from "./template.js";
 import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHERS, EQUIP, EPOS_LABEL } from "./diagram.js";
 import { qrSvg } from "./qr.js";
 import {
@@ -886,6 +886,45 @@ const rubImagePrompt = (sec, i) => `Create ONE clean printable assessment form p
 CRITICAL: all text is Thai. Copy every Thai word below EXACTLY, letter by letter, with correct spelling, tone marks and vowels. Do not translate, shorten, rewrite or invent other text. Keep the table layout; checkbox cells stay empty.
 CONTENT:
 ${String(sec.rubric?.[i] ?? "").replace(/^#\s+/gm, "TITLE (centered, bold): ").replace(/ \| /g, "  |  ")}`;
+
+// ---------- รายชื่อนักเรียนสำหรับประเมิน (เก็บใน reference_docs kind="roster") ----------
+const rosterTitle = (sec, i) => `${ROSTER_PREFIX}${rubName(sec, i)}`;
+const activeRoster = () => { const r = (S.refs ?? []).filter((x) => x.kind === "roster"); return r.find((x) => x.data?.active) ?? r[0] ?? null; };
+function parseRosterText(text) {
+  const t = String(text ?? "").replace(/^﻿/, ""), delim = t.includes("\t") ? "\t" : (t.split(/\r?\n/)[0] ?? "").includes(";") && !(t.split(/\r?\n/)[0] ?? "").includes(",") ? ";" : ",";
+  const rows = t.split(/\r?\n/).map((l) => { const out = []; let cur = "", q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === delim && !q) { out.push(cur); cur = ""; } else cur += ch; } out.push(cur); return out.map((c) => c.trim()); }).filter((r) => r.some(Boolean));
+  const out = []; let n = 0;
+  for (let r of rows) {
+    if (r.length === 1) { const m = r[0].match(/^([0-9๐-๙]+)[.)\s]+(.+)$/); if (m) r = [m[1], m[2]]; }
+    if (/เลขที่|ชื่อ\s*-?\s*สกุล|^no$/i.test(r[0] ?? "") && !/\d/.test((r[0] ?? "").replace(/เลขที่/g, ""))) continue;
+    const num = /^[0-9๐-๙]+$/.test(r[0] ?? "") ? r[0] : null, name = (num !== null ? r.slice(1).filter(Boolean).join(" ") : r.filter(Boolean).join(" ")).replace(/\|/g, "/").trim();
+    if (!name) continue; n++; out.push({ no: num !== null ? String(Number(String(num).replace(/[๐-๙]/g, (d) => "๐๑๒๓๔๕๖๗๘๙".indexOf(d)))) || String(n) : String(n), name });
+  }
+  return out;
+}
+const rosterBody = (sec, i, roster) => {
+  const num = !(/คุณลักษณะ|เศรษฐกิจ|สมรรถนะ/.test(rubName(sec, i))), c1 = num ? "คะแนนที่ได้" : "ระดับคุณภาพ (0–3)";
+  return `# บัญชีรายชื่อนักเรียนเพื่อประเมิน เรื่อง ${S.plan?.title ?? ""} : ${rubName(sec, i)}${roster.data?.room ? ` (${roster.data.room})` : ""}\nเลขที่ | ชื่อ - สกุล | ${c1} | ผ่าน | ไม่ผ่าน | หมายเหตุ\n` + (roster.data?.students ?? []).map((s) => `${s.no} | ${s.name} |   |   |   |   `).join("\n");
+};
+function rosterSection(sec, i) {
+  const n = (sec.assessment ?? []).length, no = 14 + n + i, r = activeRoster(), title = rosterTitle(sec, i), att = (sec.attachments ?? []).some((a) => a.title === title);
+  const pill = att ? '<span class="pill ok">แนบ Word แล้ว</span>' : '<span class="pill bad">ยังไม่แนบ Word</span>';
+  const body = r ? `<div class="muted small">ใช้รายชื่อ: <b>${esc(r.title)}</b> · ${(r.data?.students ?? []).length} คน (เปลี่ยน/อัปโหลดรายชื่อที่หน้าตั้งค่า)</div>
+    <div class="tablewrap" style="max-height:220px;overflow:auto"><table><tr><th>เลขที่</th><th>ชื่อ - สกุล</th></tr>${(r.data?.students ?? []).map((s) => `<tr><td>${esc(s.no)}</td><td>${esc(s.name)}</td></tr>`).join("")}</table></div>
+    <div class="row"><button type="button" class="btn small ${att ? "green" : "danger"}" data-act="t4-ros-att" data-i="${i}">${att ? "✔ แนบแล้ว (กดเพื่ออัปเดตใน Word)" : "＋ แนบรายชื่อต่อท้ายไฟล์ Word"}</button>${i === 0 ? '<button type="button" class="btn small accent" data-act="t4-ros-att" data-i="all">＋ แนบรายชื่อครบทุกรายการ</button>' : ""}${att ? `<button type="button" class="btn small danger" data-act="t4-ros-del" data-i="${i}">🗑 เอาออกจาก Word</button>` : ""}</div>`
+    : `<div class="muted small">ยังไม่มีรายชื่อนักเรียน ไปที่ <a href="#" data-act="go-settings">⚙ ตั้งค่า → 👩‍🎓 รายชื่อนักเรียน</a> ดาวน์โหลดไฟล์ตัวอย่าง กรอกแล้วอัปโหลด</div>`;
+  return `<details class="sec"><summary>${no}. รายชื่อนักเรียนเพื่อประเมิน: ${esc(rubName(sec, i))} ${pill}</summary><div class="body">${body}</div></details>`;
+}
+function rosterCard() {
+  const refs = S.refs, list = (refs ?? []).filter((x) => x.kind === "roster");
+  return `<div class="card"><h3>👩‍🎓 รายชื่อนักเรียน (สำหรับแบบประเมินข้อ 20–25 ในแผน)</h3>
+    <p class="muted small">ทุกการประเมิน (พุทธิพิสัย ทักษะ จิตพิสัย คุณลักษณะ เศรษฐกิจพอเพียง สมรรถนะ) ต้องแนบรายชื่อนักเรียน อัปโหลดครั้งเดียว ระบบเอาไปใส่ท้ายแผนให้ทุกรายการ</p>
+    <div class="row"><button class="btn" data-act="ros-template">⬇ ดาวน์โหลดไฟล์ตัวอย่าง (.csv เปิดด้วย Excel/Google Sheets)</button></div>
+    <div class="grid" style="margin-top:8px"><label>ชื่อห้อง/ชั้น<input id="rosTitle" placeholder="เช่น ป.5/1"></label><label>ไฟล์รายชื่อ (.csv)<input id="rosFile" type="file" accept=".csv,.txt,text/csv,text/plain"></label></div>
+    <label>หรือวางรายชื่อที่นี่ (บรรทัดละ 1 คน: เลขที่ ชื่อ-สกุล)<textarea id="rosText" rows="4" placeholder="1 เด็กชายสมชาย ใจดี&#10;2 เด็กหญิงสมใจ รักเรียน"></textarea></label>
+    <div class="row" style="margin:8px 0"><button class="btn accent" data-act="ros-add">📥 บันทึกรายชื่อ</button></div>
+    <div class="list">${refs ? list.map((r) => `<div class="item"><div><div class="t">${esc(r.title)} ${r.data?.active ? '<span class="pill ok">ใช้อยู่</span>' : ""}</div><div class="small muted">${(r.data?.students ?? []).length} คน</div></div><div class="row">${r.data?.active ? "" : `<button class="btn small primary" data-act="ros-use" data-id="${r.id}">ใช้ห้องนี้</button>`}<button class="btn small danger" data-act="ref-del" data-id="${r.id}">ลบ</button></div></div>`).join("") || '<div class="muted">ยังไม่มีรายชื่อ</div>' : '<div class="muted">กำลังโหลด...</div>'}</div></div>`;
+}
 function rubricSection(sec, i) {
   sec.rubric ??= []; sec.rubric[i] = rubEnsureHead(sec, i, sec.rubric[i] ?? ""); const att = (sec.attachments ?? []).some((a) => a.title === rubTitle(sec, i)), as = sec.assessment?.[i] ?? {}, tr = isTraitItem(sec, i);
   const pill = att ? '<span class="pill ok">แนบ Word แล้ว</span>' : '<span class="pill bad">ยังไม่แนบ Word</span>';
@@ -986,6 +1025,7 @@ async function renderPlanEditor() {
   const p = S.plan, sec = { ...emptySections(), ...p.sections };
   sec.process = (((sec.process ?? []).slice(1).some((t) => String(t ?? "").trim())) ? sec.process : splitProcess(sec.process ?? [])).map((t) => String(t ?? "").replace(/ครูถามว่า\s*([:：])/g, "คำถาม$1"));
   p.sections = sec; syncTraitRubric(sec); if (!(sec.assessment ?? []).some((a) => /เศรษฐกิจพอเพียง/.test(a.item))) (sec.assessment ??= []).push({ item: "เศรษฐกิจพอเพียง (S)", method: "สังเกตพฤติกรรม", tool: "แบบประเมินเศรษฐกิจพอเพียง", criteria: "ผ่านระดับ 2 ขึ้นไป" }); fixRubricNumbers(sec); sec.assessment?.forEach((a) => { if (/สมรรถนะ/.test(a.item) && /^ผ่านระดับ 2/.test(a.criteria ?? "")) a.criteria = "ผ่านเกณฑ์ระดับพอใช้ (1 คะแนน) ขึ้นไป เฉลี่ยร้อยละ 40 ขึ้นไป"; }); if (!(sec.assessment ?? []).some((a) => /สมรรถนะ/.test(a.item))) sec.assessment.push({ item: "สมรรถนะผู้เรียน", method: "สังเกตพฤติกรรมและตรวจผลงาน", tool: "แบบประเมินสมรรถนะผู้เรียน", criteria: "ผ่านเกณฑ์ระดับพอใช้ (1 คะแนน) ขึ้นไป เฉลี่ยร้อยละ 40 ขึ้นไป" }); sec.objectives = { S: "", ...sec.objectives }; syncMediaKit(sec); if (cleanQA(sec)) { toast("ลบบรรทัดครูถาม/ตัวอย่างคำตอบที่อยู่นอกขั้นการสอนออกแล้ว (บันทึกเมื่อกดบันทึก)"); }
+  if (!S.refs) await loadRefs();
   const allInds = await courseIndicators();
   const sel = allInds.filter((i) => p.indicator_codes.includes(i.code));
   const AIF = ["objectives.K", "objectives.P", "objectives.A", "content", "key_idea", "media", "process.0", "process.1", "process.2", "process.3", "process.4"];
@@ -1033,7 +1073,8 @@ async function renderPlanEditor() {
       <div class="card" style="padding:10px;border-style:dashed"><b class="small">🧾 สร้างใบงาน (ข้อความ + คำสั่งสร้างรูป + เฉลย)</b><div class="row" style="margin-top:6px"><label class="small" style="flex-direction:row;gap:6px;align-items:center">จำนวนข้อ<input type="number" id="wsN" value="7" min="3" max="12" style="width:70px"></label><label class="small" style="flex-direction:row;gap:6px;align-items:center">สี<select id="wsTheme" style="width:auto"><option value="blue">ฟ้า</option><option value="pink">ชมพู</option><option value="green">เขียว</option><option value="orange">ส้ม</option><option value="purple">ม่วง</option></select></label><input id="wsExtra" placeholder="ข้อความเพิ่มเติม (ถ้ามี) เช่น เน้นข้อวาดภาพ" style="flex:1;min-width:180px"><button class="btn small primary" data-act="t4-ws">✨ สร้างใบงาน</button></div></div>
       <div class="row"><button class="btn small" data-act="t4-att-add">+ เพิ่มเอกสารแนบ</button><button class="btn small accent" data-act="t4-att-ai">✨ AI ร่างใบงาน + รูบริก</button></div></div></details>
     ${(sec.assessment ?? []).map((_, i) => rubricSection(sec, i)).join("")}
-    <details class="sec" ${(sec.media_kit ?? []).length ? "open" : ""}><summary>${14 + (sec.assessment ?? []).length}. พร้อมสร้างสื่อการสอน <span class="muted small">— คำสั่งคัดลอกไปสร้างสื่อ + แนบรูปที่ได้ต่อท้าย Word</span></summary><div class="body">
+    ${(sec.assessment ?? []).map((_, i) => rosterSection(sec, i)).join("")}
+    <details class="sec" ${(sec.media_kit ?? []).length ? "open" : ""}><summary>${14 + 2 * (sec.assessment ?? []).length}. พร้อมสร้างสื่อการสอน <span class="muted small">— คำสั่งคัดลอกไปสร้างสื่อ + แนบรูปที่ได้ต่อท้าย Word</span></summary><div class="body">
       <p class="muted small">ระบบอ่านรายการสื่อในข้อ 10 แล้วเตรียมคำสั่งให้ทีละชิ้น คัดลอกไปสร้างใน ChatGPT/Gemini แล้วนำรูปที่ได้มาแนบกลับที่นี่</p>
       <div class="row"><button type="button" class="btn small accent" data-act="t4-media-kit">📋 เตรียมคำสั่งสร้างสื่อทุกชิ้น (คัดลอกไปสร้าง)</button></div><div id="mkPanel">${mediaKitPanel(sec)}</div></div></details>
     <div class="card" style="padding:10px;margin-top:10px;background:var(--panel2)"><b>⬇ ดาวน์โหลดแผนนี้ (รวมเอกสารแนบทุกแผ่น)</b>
@@ -1387,7 +1428,7 @@ async function readCompetencyDoc(file, name, progress) {
   return { competencies: out };
 }
 function refCard() {
-  const refs = S.refs;
+  const refs = S.refs && S.refs.filter((x) => x.kind !== "roster");
   return `<div class="card"><h3>📚 คลังเอกสารอ้างอิง (ส่วนตัว)</h3>
     <p class="muted small">อัปโหลดคู่มือประเมินสมรรถนะ (PDF) ให้ AI อ่านครั้งเดียว ระบบเก็บไว้ในบัญชีของคุณเท่านั้น แล้วใช้เป็นฐานเมื่อกด "AI เขียนเกณฑ์" ของแบบประเมินสมรรถนะผู้เรียน (ใช้เวลาประมาณ 1-3 นาที)</p>
     <div class="grid"><label>ชื่อเอกสาร<input id="refTitle" placeholder="เช่น คู่มือประเมินสมรรถนะ ป.6 (สทศ.)"></label><label>ไฟล์ PDF (ไม่เกิน 15MB)<input id="refFile" type="file" accept="application/pdf"></label></div>
@@ -1426,6 +1467,7 @@ function render7() {
   </div>
   ${walletCard()}
   ${refCard()}
+  ${rosterCard()}
   <div class="card"><h3>สำรอง / กู้คืนข้อมูล</h3>
     <p class="muted small">ดาวน์โหลดโครงสร้าง หน่วย และแผนทั้งหมดเป็นไฟล์ .json เก็บไว้ (ไม่รวม API Key) และนำกลับเข้ามาได้ทุกเครื่อง</p>
     <div class="row"><button class="btn" data-act="bk-export">⬇ สำรองข้อมูล</button><label class="btn" style="cursor:pointer">⬆ กู้คืนจากไฟล์<input id="bkFile" type="file" accept=".json,application/json" style="display:none"></label></div>
@@ -1997,6 +2039,24 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: "application/json" }));
     a.download = `lesson-plan-backup-${new Date().toISOString().slice(0, 10)}.json`; document.body.append(a); a.click(); a.remove(); toast("ดาวน์โหลดไฟล์สำรองแล้ว", "ok");
   }),
+  "ros-template": () => { const csv = "﻿เลขที่,ชื่อ-สกุล\n1,เด็กชายตัวอย่าง ใจดี\n2,เด็กหญิงตัวอย่าง รักเรียน\n3,\n"; return t8Download(new Blob([csv], { type: "text/csv;charset=utf-8" }), "แบบฟอร์มรายชื่อนักเรียน.csv"); },
+  "ros-add": (b) => busy(b, async () => {
+    const f = $("#rosFile").files[0], title = $("#rosTitle").value.trim() || "รายชื่อนักเรียน"; let text = $("#rosText").value;
+    if (f) text = await f.text(); const students = parseRosterText(text);
+    if (!students.length) return toast("ไม่พบรายชื่อ เลือกไฟล์หรือวางรายชื่อก่อน", "err");
+    const { data: { user } } = await sb.auth.getUser(); await loadRefs(); const had = (S.refs ?? []).some((r) => r.kind === "roster" && r.data?.active);
+    must(await sb.from("reference_docs").insert({ owner_id: user.id, title, kind: "roster", source_name: f?.name ?? "วางข้อความ", data: { room: title, students, active: !had } }));
+    await loadRefs(); render7(); toast(`บันทึกรายชื่อ ${students.length} คนแล้ว`, "ok");
+  }),
+  "ros-use": (b) => busy(b, async () => { await loadRefs(); for (const r of S.refs.filter((x) => x.kind === "roster")) must(await sb.from("reference_docs").update({ data: { ...r.data, active: r.id === b.dataset.id } }).eq("id", r.id)); await loadRefs(); render7(); toast("เปลี่ยนห้องที่ใช้แล้ว (กดแนบใหม่ในแผนเพื่ออัปเดต Word)", "ok"); }),
+  "t4-ros-att": (b) => busy(b, async () => {
+    collectPlan(); const sec = S.plan.sections, r = activeRoster(); if (!r) throw new Error("ยังไม่มีรายชื่อนักเรียน อัปโหลดที่หน้าตั้งค่าก่อน");
+    const which = b.dataset.i === "all" ? sec.assessment.map((_, k) => k) : [Number(b.dataset.i)]; sec.attachments ??= [];
+    for (const i of which) { const title = rosterTitle(sec, i), body = rosterBody(sec, i, r), ex = sec.attachments.find((a) => a.title === title); if (ex) { ex.body = body; ex.compact = true; } else sec.attachments.push({ title, body, compact: true }); }
+    await savePlan(); renderPlanEditor(); toast(`แนบรายชื่อต่อท้ายไฟล์ Word แล้ว (${which.length} รายการ)`, "ok");
+  }),
+  "t4-ros-del": (b) => busy(b, async () => { collectPlan(); const sec = S.plan.sections, title = rosterTitle(sec, Number(b.dataset.i)); sec.attachments = (sec.attachments ?? []).filter((a) => a.title !== title); await savePlan(); renderPlanEditor(); }),
+  "go-settings": () => document.querySelector('[data-tab="t7"]')?.click(),
   "ref-add": (b) => busy(b, async () => {
     const f = $("#refFile").files[0], title = $("#refTitle").value.trim(); if (!f) return toast("เลือกไฟล์ PDF ก่อน", "err"); if (!title) return toast("ใส่ชื่อเอกสารก่อน", "err");
     if (f.type !== "application/pdf") return toast("ใช้ได้เฉพาะไฟล์ PDF", "err");

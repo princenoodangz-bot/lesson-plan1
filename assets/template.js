@@ -466,13 +466,16 @@ export function fixRubricNumbers(sec) {
     (sec.attachments ?? []).forEach((t) => { if (t.title === `แบบประเมิน${a.item}` && typeof t.body === "string" && t.body) t.body = fix(t.body, k); });
   });
 }
+export const ROSTER_PREFIX = "บัญชีรายชื่อประเมิน";
 export function orderAtts(sec) {
   fixRubricNumbers(sec);
   const list = [...(sec?.attachments ?? [])], names = (sec?.assessment ?? []).map((a) => `แบบประเมิน${a.item}`);
   const idx = (a) => names.indexOf(a.title), first = list.findIndex((a) => idx(a) >= 0);
-  if (first < 0) return list;
+  if (first < 0) { const rn0 = names.map((n) => n.replace("แบบประเมิน", ROSTER_PREFIX)); return [...list.filter((a) => rn0.indexOf(a.title) < 0), ...list.filter((a) => rn0.indexOf(a.title) >= 0).sort((x, y) => rn0.indexOf(x.title) - rn0.indexOf(y.title))]; }
   const rubs = list.filter((a) => idx(a) >= 0).sort((x, y) => idx(x) - idx(y)), rest = list.filter((a) => idx(a) < 0);
-  const at = list.slice(0, first).filter((a) => idx(a) < 0).length; rest.splice(at, 0, ...rubs); return rest;
+  const rn = (sec?.assessment ?? []).map((a) => `${ROSTER_PREFIX}${a.item}`), ri = (a) => rn.indexOf(a.title);
+  const ros = rest.filter((a) => ri(a) >= 0).sort((x, y) => ri(x) - ri(y)), rest2 = rest.filter((a) => ri(a) < 0);
+  const at = list.slice(0, first).filter((a) => idx(a) < 0 && ri(a) < 0).length; rest2.splice(at, 0, ...rubs, ...ros); return rest2;
 }
 // names of the competencies chosen in section 6 (one per line), e.g. "ความสามารถในการคิด"
 export function compNames(sec) {
