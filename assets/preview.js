@@ -82,6 +82,16 @@ export function planPreviewHtml(ctx, plan) {
   const sign = (role, name, extra) => `<div class="sg"><p>ลงชื่อ .........................................${role ? ` (${esc(role)})` : ""}</p><p>(${esc(name || "........................................")})</p>${extra ? `<p>${esc(extra)}</p>` : ""}<p>........../............../..........</p></div>`;
   out.push(`<div class="pgbreak"></div>`);
   out.push(H(13, "บันทึกหลังการสอน"));
+  if (sec.post_note?.items?.length) {
+    let hn = 0;
+    sec.post_note.items.forEach((it) => {
+      const t = String(it.t ?? ""), v = String(it.v ?? "").trim();
+      if (it.k === "h") { hn++; out.push(`<p class="b ind0">${dn(13)}.${hn} ${esc(t)}</p>`); }
+      else if (it.k === "p" || it.k === "p2") out.push(P(t, it.k === "p" ? "ind1" : "ind2"));
+      else if (it.k === "d") { if (v) v.split("\n").forEach((x) => out.push(P(x, "ind1"))); else out.push(dl(), dl()); }
+      else out.push(v ? P(`${t}  ${v}`, "ind1") : dl(t));
+    });
+  } else {
   out.push(`<p class="b ind0">${dn(13)}.1 ผลการเรียนรู้</p>`);
   out.push(P(`1) นักเรียนที่ผ่านตัวชี้วัด  มีจำนวน ${dots} คน  คิดเป็นร้อยละ ${dots}`, "ind1"));
   out.push(P(`2) นักเรียนที่ไม่ผ่านตัวชี้วัด มีจำนวน ${dots} คน  คิดเป็นร้อยละ ${dots}`, "ind1"));
@@ -91,6 +101,7 @@ export function planPreviewHtml(ctx, plan) {
   out.push(`<p class="b ind0">${dn(13)}.2 ทักษะในศตวรรษที่ 21 ที่เน้นในแผนการจัดการเรียนรู้</p>`);
   [...R3, ...C8].forEach((t) => out.push(dl(t)));
   out.push(`<p class="b ind0">${dn(13)}.3 ปัญหา/อุปสรรค (ถ้ามี)</p>`, dl(), dl(), `<p class="b ind0">${dn(13)}.4 แนวทางแก้ไข (ถ้ามี)</p>`, dl(), dl());
+  }
   out.push(sign(ctx.teacherTitle || "ครูผู้สอน", ctx.teacher));
   out.push(H(14, "ความเห็นผู้บริหาร/ผู้ที่ได้รับมอบหมาย"));
   const dT = ctx.deputyTitle || "รองผู้อำนวยการ", rT = ctx.directorTitle || "ผู้อำนวยการ", cmt = (t, base) => (t === base ? `ความเห็นของ${t}โรงเรียน` : `ความเห็นของ${t}`);

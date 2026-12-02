@@ -7,7 +7,7 @@ import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHER
 import { qrSvg } from "./qr.js";
 import {
   withMaterial, stripQA, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
-  emptySections, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptField, promptAttachments,
+  emptySections, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptField, promptAttachments,
 } from "./template.js";
 
 const { SUPABASE_URL, SUPABASE_KEY } = window.APP_CONFIG;
@@ -274,7 +274,7 @@ function go(tab) {
   $$(".step").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   const c = S.course ? `${subjName(S.course.subject_id)} ป.${S.course.grade} · ${S.course.curriculum_id}` : S.cs ? `${subjName(S.cs.subject_id)} ป.${S.cs.grade} · ${S.cs.curriculum_id}` : "";
   $("#crumb").textContent = c;
-  ({ t11: render11, t10: render10, t1: render1, t2: render2, t3: render3, t4: render4, t5: render5, t6: render6, t7: render7, t8: render8, t9: render9, t0: render0 })[tab]();
+  ({ t12: render12, t11: render11, t10: render10, t1: render1, t2: render2, t3: render3, t4: render4, t5: render5, t6: render6, t7: render7, t8: render8, t9: render9, t0: render0 })[tab]();
 }
 $("#steps").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); });
 
@@ -911,6 +911,60 @@ async function render11() {
 function cenPreview(rs) {
   const view = (body) => parseAtt(body).map((b) => b.t === "tbl" ? `<div class="tablewrap"><table><tr>${b.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${b.rows.map((r) => `<tr>${r.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</table></div>` : b.t === "h" ? `<b>${esc(b.text ?? "")}</b>` : `<div class="small">${esc(b.text ?? "")}</div>`).join("");
   return `<details class="sec" open><summary>👁 พรีวิวเกณฑ์กลาง (อ่านอย่างเดียว · ตามที่พิมพ์/ร่างไว้ด้านล่าง)</summary><div class="body">${RUB_NAMES.map((n, i) => `<details class="sec"><summary>${i + 1}. ${esc(n)} ${rs[i] ? '<span class="pill ok">มี</span>' : '<span class="pill bad">ยังไม่มี</span>'}</summary><div class="body">${rs[i] ? view(rs[i]) : '<div class="muted small">ยังไม่มีเกณฑ์</div>'}</div></details>`).join("")}</div></details>`;
+}
+
+// ---------- แท็บ 11: บันทึกหลังแผน (หัวข้อข้อ 13 ปรับได้ + AI ตรวจแผนแล้วเขียน) ----------
+const PN = { items: [], criteria: "", plans: [], loaded: null };
+const pnDoc = () => (S.refs ?? []).find((r) => r.kind === "post_note" && r.data?.course_id === S.course?.id) ?? null;
+const PN_KIND = { h: "หัวข้อ (13.1, 13.2…)", l: "ช่องให้เขียน", d: "ช่องว่างเส้นประ", p: "ข้อความคงที่", p2: "ข้อความคงที่ (เยื้อง)" };
+function pnSync() {
+  const rows = [...document.querySelectorAll("#t12 [data-pnrow]")]; if (!rows.length) return;
+  PN.items = rows.map((r) => ({ k: r.querySelector("[data-pnk]").value, t: r.querySelector("[data-pnt]").value.trim() }));
+  const cr = $("#pnCrit"); if (cr) PN.criteria = cr.value;
+}
+async function render12() {
+  const el = $("#t12"), c = S.course;
+  if (!c) { el.innerHTML = '<div class="card">เลือกรายวิชาที่แถบ 3 ก่อน</div>'; return; }
+  if (!S.refs) await loadRefs();
+  const doc = pnDoc(); if (PN.loaded !== c.id) { PN.items = (doc?.data?.items ?? PN_DEFAULT()).map((x) => ({ ...x })); PN.criteria = doc?.data?.criteria ?? PN_CRITERIA; PN.loaded = c.id; }
+  const units = S.units ?? [], ids = units.map((u) => u.id);
+  PN.plans = ids.length ? must(await sb.from("lesson_plans").select("id,unit_id,seq,title,sections,indicator_codes").in("unit_id", ids).order("seq")) : [];
+  let hn = 0;
+  const row = (it, i) => { const lab = it.k === "h" ? `13.${++hn}` : ""; return `<div class="row" data-pnrow style="gap:4px;margin:2px 0;flex-wrap:nowrap"><span class="small muted" style="width:34px">${lab}</span>
+    <select data-pnk style="width:128px">${Object.entries(PN_KIND).map(([k, v]) => `<option value="${k}" ${it.k === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+    <input data-pnt value="${esc(it.t)}" placeholder="${it.k === "d" ? "(ไม่ต้องพิมพ์)" : "ข้อความ"}" style="flex:1;min-width:0">
+    <button type="button" class="btn small ghost" data-act="pn-mv" data-i="${i}" data-d="-1">↑</button><button type="button" class="btn small ghost" data-act="pn-mv" data-i="${i}" data-d="1">↓</button><button type="button" class="btn small danger" data-act="pn-rm" data-i="${i}">✕</button></div>`; };
+  const filled = (p) => (p.sections?.post_note?.items ?? []).filter((x) => String(x.v ?? "").trim()).length;
+  el.innerHTML = `<div class="card accent"><h2>11 · บันทึกหลังแผน <span class="muted small">— หัวข้อข้อ 13 ในแผน · ${esc(subjName(c.subject_id))} ป.${c.grade}</span></h2>
+    <p class="muted small">แก้/เพิ่มหัวข้อได้ แล้วให้ AI อ่านหัวข้อ ตรวจเทียบกับแผน และเขียนบันทึกให้ (ไม่แต่งตัวเลขผลสอนจริง) ติ๊กแผนที่ต้องการให้ <b>แสดง</b> ข้อ 13 ใน Word ส่วนแผนที่ไม่ติ๊กจะซ่อนข้อ 13 (ข้อมูลยังอยู่)</p>
+    <details class="sec" open><summary>1. หัวข้อบันทึกหลังการสอน <span class="pill ok">${PN.items.filter((x) => x.k === "h").length} หัวข้อ</span></summary><div class="body">
+      ${PN.items.map(row).join("")}
+      <div class="row" style="margin-top:6px"><button type="button" class="btn small accent" data-act="pn-add" data-k="h">＋ หัวข้อ</button><button type="button" class="btn small accent" data-act="pn-add" data-k="l">＋ ช่องให้เขียน</button><button type="button" class="btn small" data-act="pn-add" data-k="d">＋ ช่องว่างเส้นประ</button><button type="button" class="btn small danger" data-act="pn-reset">↺ กลับค่าเริ่มต้น</button></div></div></details>
+    <details class="sec"><summary>2. เกณฑ์ที่ AI ใช้ตรวจ (ดู/แก้ได้)</summary><div class="body"><textarea id="pnCrit" rows="9" style="width:100%">${esc(PN.criteria)}</textarea>
+      <div class="row"><button type="button" class="btn small danger" data-act="pn-crit-reset">↺ กลับเกณฑ์เริ่มต้น</button></div></div></details>
+    <h3 style="margin-top:12px">3. เลือกแผนที่แสดงบันทึกหลังแผน</h3>
+    <div class="row"><button class="btn small" data-act="pn-all" data-v="1">เลือกทั้งหมด</button><button class="btn small" data-act="pn-all" data-v="0">ไม่เลือกเลย</button></div>
+    ${units.map((u) => { const ps = PN.plans.filter((p) => p.unit_id === u.id); return `<div class="card" style="padding:8px"><b>หน่วยที่ ${u.seq} ${esc(u.name)}</b> <span class="muted small">(${ps.length} แผน)</span>
+      ${ps.map((p) => `<label style="flex-direction:row;gap:8px;align-items:center;margin-left:14px;color:var(--text)"><input type="checkbox" data-pnplan="${p.id}" ${p.sections?.hide?.[13] ? "" : "checked"}> แผนที่ ${p.seq} ${esc(p.title)} ${filled(p) ? `<span class="pill ok">AI เขียนแล้ว ${filled(p)} ช่อง</span>` : ""}${p.sections?.hide?.[13] ? ' <span class="pill warn">ไม่แสดงใน Word</span>' : ""}</label>`).join("")}</div>`; }).join("")}
+    <div class="row" style="margin-top:10px"><button class="btn primary" data-act="pn-save">💾 บันทึกหัวข้อ + ใช้กับแผนที่เลือก</button><button class="btn accent" data-act="pn-ai">✨ AI ตรวจแผนที่เลือก แล้วเขียนบันทึก</button></div>
+    <div class="muted small">AI เขียนทีละแผน (ประมาณ 20-60 วินาทีต่อแผน) แผนที่เคยเขียนแล้วจะถูกเขียนทับ</div>
+    ${PN.plans.some(filled) ? `<h3 style="margin-top:12px">4. ตรวจ/แก้ข้อความที่ AI เขียน</h3>${PN.plans.filter(filled).map((p) => `<details class="sec"><summary>แผนที่ ${p.seq} ${esc(p.title)}</summary><div class="body">${p.sections.post_note.items.map((it, i) => (it.k === "l" || it.k === "d") ? `<label class="small">${esc(it.t || "(ช่องว่าง)")}<textarea rows="2" data-pv="${p.id}:${i}">${esc(it.v ?? "")}</textarea></label>` : "").join("")}</div></details>`).join("")}<div class="row" style="margin-top:8px"><button class="btn small primary" data-act="pn-vsave">💾 บันทึกข้อความที่แก้</button></div>` : ""}</div>`;
+}
+async function pnApply(items, selIds, valsOf) {
+  for (const p of PN.plans) {
+    const want = selIds.has(p.id), old = p.sections?.post_note?.items ?? [], used = new Set(); let sections = { ...(p.sections ?? {}) };
+    if (want) {
+      const its = items.map((it) => { const j = old.findIndex((o, k) => !used.has(k) && o.k === it.k && o.t === it.t); if (j >= 0) used.add(j); const v = valsOf?.(p, it, items.indexOf(it)) ?? (j >= 0 ? old[j].v : undefined); return v ? { ...it, v } : { ...it }; });
+      sections.post_note = { items: its }; sections.hide = { ...(sections.hide ?? {}), 13: false };
+    } else sections.hide = { ...(sections.hide ?? {}), 13: true };
+    must(await sb.from("lesson_plans").update({ sections, updated_at: new Date().toISOString() }).eq("id", p.id)); p.sections = sections;
+    if (S.plan?.id === p.id) S.plan.sections = { ...S.plan.sections, post_note: sections.post_note, hide: sections.hide };
+  }
+}
+async function pnSaveDoc() {
+  const c = S.course, { data: { user } } = await sb.auth.getUser(); await loadRefs(); const doc = pnDoc(), data = { course_id: c.id, items: PN.items, criteria: PN.criteria }, title = `บันทึกหลังแผน ${subjName(c.subject_id)} ป.${c.grade}`;
+  if (doc) must(await sb.from("reference_docs").update({ data, title }).eq("id", doc.id)); else must(await sb.from("reference_docs").insert({ owner_id: user.id, title, kind: "post_note", source_name: "บันทึกหลังแผน", data }));
+  await loadRefs();
 }
 const RUB_NAMES = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์", "เศรษฐกิจพอเพียง (S)", "สมรรถนะผู้เรียน"];
 const rubName = (sec, i) => sec.assessment?.[i]?.item || RUB_NAMES[i] || `รายการที่ ${i + 1}`;
@@ -2170,6 +2224,36 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
     collectPlan(); const qs = utFromDom(); if (qs?.length) await utSaveDoc(qs); const sec = S.plan.sections;
     if (sec.use_unit_test) { delete sec.use_unit_test; delete sec.unit_test_snap; } else { const sn = utSnap(S.plan); if (!sn) throw new Error("ยังไม่มีข้อสอบของหน่วย"); sec.use_unit_test = true; sec.unit_test_snap = sn; }
     await savePlan(); renderPlanEditor(); toast(sec.use_unit_test ? "แนบข้อสอบลงแผนนี้แล้ว (แผ่นข้อสอบ + แผ่นเฉลย)" : "เอาข้อสอบออกจากแผนนี้แล้ว", "ok");
+  }),
+  "pn-add": (b) => { pnSync(); PN.items.push({ k: b.dataset.k, t: "" }); render12(); },
+  "pn-rm": (b) => { pnSync(); PN.items.splice(Number(b.dataset.i), 1); render12(); },
+  "pn-mv": (b) => { pnSync(); const i = Number(b.dataset.i), j = i + Number(b.dataset.d); if (j < 0 || j >= PN.items.length) return; [PN.items[i], PN.items[j]] = [PN.items[j], PN.items[i]]; render12(); },
+  "pn-reset": () => { if (!confirm("กลับไปใช้หัวข้อเริ่มต้นทั้งหมด?")) return; PN.items = PN_DEFAULT(); render12(); },
+  "pn-crit-reset": () => { PN.criteria = PN_CRITERIA; pnSync(); PN.criteria = PN_CRITERIA; render12(); },
+  "pn-all": (b) => { document.querySelectorAll("[data-pnplan]").forEach((x) => { x.checked = b.dataset.v === "1"; }); },
+  "pn-save": (b) => busy(b, async () => {
+    pnSync(); if (!PN.items.some((x) => x.k === "h")) throw new Error("ต้องมีอย่างน้อย 1 หัวข้อ");
+    const sel = new Set([...document.querySelectorAll("[data-pnplan]:checked")].map((x) => x.dataset.pnplan));
+    await pnSaveDoc(); await pnApply(PN.items, sel); render12(); toast(`บันทึกแล้ว · แสดงข้อ 13 ใน ${sel.size} แผน · ซ่อน ${PN.plans.length - sel.size} แผน`, "ok");
+  }),
+  "pn-ai": (b) => busy(b, async () => {
+    pnSync(); if (!PN.items.some((x) => x.k === "l" || x.k === "d")) throw new Error("ยังไม่มีช่องให้เขียน เพิ่ม ＋ ช่องให้เขียน ก่อน");
+    const sel = [...document.querySelectorAll("[data-pnplan]:checked")].map((x) => x.dataset.pnplan), c = S.course, inds = await courseIndicators(); if (!sel.length) throw new Error("ยังไม่ได้เลือกแผน");
+    await pnSaveDoc(); await pnApply(PN.items, new Set(sel)); let n = 0;
+    for (const id of sel) {
+      const p = PN.plans.find((x) => x.id === id), u = (S.units ?? []).find((x) => x.id === p.unit_id); toast(`AI กำลังตรวจแผนที่ ${p.seq} (${++n}/${sel.length})...`);
+      const out = await callAI(promptPostNote({ subject: subjName(c.subject_id), grade: c.grade, unit: u, plan: p, items: PN.items, criteria: PN.criteria, indicators: inds.filter((i) => (p.indicator_codes ?? []).includes(i.code)) }));
+      const m = new Map((out.items ?? []).map((x) => [Number(x.i), String(x.text ?? "").trim()]));
+      await pnApply(PN.items, new Set([id]), (pl, it, i) => (it.k === "l" || it.k === "d") ? (m.get(i) ?? "") : undefined);
+    }
+    render12(); toast(`AI เขียนบันทึกหลังแผนให้ ${sel.length} แผนแล้ว ตรวจ/แก้ที่ข้อ 4 ด้านล่าง`, "ok");
+  }),
+  "pn-vsave": (b) => busy(b, async () => {
+    const by = new Map(); document.querySelectorAll("[data-pv]").forEach((t) => { const [id, i] = t.dataset.pv.split(":"); (by.get(id) ?? by.set(id, {}).get(id))[i] = t.value.trim(); });
+    for (const [id, vals] of by) { const p = PN.plans.find((x) => x.id === id); if (!p?.sections?.post_note) continue;
+      const items = p.sections.post_note.items.map((it, i) => ({ ...it, v: vals[i] ?? it.v })).map((it) => (it.v ? it : { k: it.k, t: it.t }));
+      const sections = { ...p.sections, post_note: { items } }; must(await sb.from("lesson_plans").update({ sections, updated_at: new Date().toISOString() }).eq("id", id)); p.sections = sections; if (S.plan?.id === id) S.plan.sections = { ...S.plan.sections, post_note: sections.post_note }; }
+    render12(); toast("บันทึกข้อความแล้ว", "ok");
   }),
   "cen-all": (b) => { document.querySelectorAll("[data-cenplan],[data-act=cen-unit]").forEach((x) => { x.checked = b.dataset.v === "1"; }); },
   "cen-unit": (b) => { document.querySelectorAll(`[data-cenplan][data-cu="${b.dataset.u}"]`).forEach((x) => { x.checked = b.checked; }); },

@@ -13,7 +13,7 @@ const SZ_S = 32; // 16 pt
 async function getDocx() {
   return globalThis.__docx ?? (await import(DOCX_CDN));
 }
-export const HIDEABLE = [3, 4, 5, 6, 7, 8, 9, 10, 11];
+export const HIDEABLE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13];
 export const hiddenSecs = (sec) => new Set(HIDEABLE.filter((n) => sec?.hide?.[n]));
 const lines = (s) => String(s ?? "").split(/\r?\n/).map((x) => x.replace(/\s+$/, "")).filter((x) => x.trim() !== "");
 const stripNum = (s) => s.replace(/^\s*(\d+[.)]|[-•])\s*/, "");
@@ -175,6 +175,16 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
       out.push(para("........../............../..........", { indent: { left: cm(9.2) } }));
     };
     out.push(head(13, "บันทึกหลังการสอน", { pageBreakBefore: true }));
+    if (sec.post_note?.items?.length) {
+      let hn = 0;
+      sec.post_note.items.forEach((it) => {
+        const t = String(it.t ?? ""), v = String(it.v ?? "").trim();
+        if (it.k === "h") { hn++; out.push(para(`${dn(13)}.${hn} ${t}`, { bold: true, indent: { left: cm(0.6) }, before: hn > 1 ? 80 : 0 })); }
+        else if (it.k === "p" || it.k === "p2") out.push(para(t, { indent: { left: cm(it.k === "p" ? 1.2 : 1.8) } }));
+        else if (it.k === "d") { if (v) v.split("\n").forEach((x) => out.push(para(x, { indent: { left: cm(1.2) } }))); else { out.push(dl()); out.push(dl()); } }
+        else out.push(v ? para(`${t}  ${v}`, { indent: { left: cm(1.2) } }) : dl(t, 1.2));
+      });
+    } else {
     out.push(para(`${dn(13)}.1 ผลการเรียนรู้`, { bold: true, indent: { left: cm(0.6) } }));
     out.push(para(`1) นักเรียนที่ผ่านตัวชี้วัด  มีจำนวน ${dots} คน  คิดเป็นร้อยละ ${dots}`, { indent: { left: cm(1.2) } }));
     out.push(para(`2) นักเรียนที่ไม่ผ่านตัวชี้วัด มีจำนวน ${dots} คน  คิดเป็นร้อยละ ${dots}`, { indent: { left: cm(1.2) } }));
@@ -189,6 +199,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     [...R3, ...C8].forEach((t) => out.push(dl(t, 1.2)));
     out.push(para(`${dn(13)}.3 ปัญหา/อุปสรรค (ถ้ามี)`, { bold: true, indent: { left: cm(0.6) }, before: 80 })); out.push(dl()); out.push(dl());
     out.push(para(`${dn(13)}.4 แนวทางแก้ไข (ถ้ามี)`, { bold: true, indent: { left: cm(0.6) }, before: 80 })); out.push(dl()); out.push(dl());
+    }
     sign(ctx.teacherTitle || "ครูผู้สอน", ctx.teacher);
     out.push(head(14, "ความเห็นผู้บริหาร/ผู้ที่ได้รับมอบหมาย", { before: 240 }));
     const sch = ctx.school ?? "";
