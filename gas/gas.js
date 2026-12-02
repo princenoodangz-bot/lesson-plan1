@@ -9,7 +9,10 @@ window.APP_CONFIG = { SUPABASE_URL: "https://gas.local", SUPABASE_KEY: "gas", AU
 window.__F = { r: fR, b: fB, i: fI, bi: fBI };
 
 const gsr = (fn, ...a) => new Promise((ok, no) => {
-  const r = google.script.run.withSuccessHandler(ok).withFailureHandler((e) => no(new Error((e && e.message) || String(e))));
+  let done = false;
+  const t = setTimeout(() => { if (!done) { done = true; no(new Error("เกินเวลารอ (5 นาที) ลองใหม่อีกครั้ง หรือลดจำนวนไฟล์ที่ติ๊ก \"ให้ AI ใช้\"")); } }, 300000);
+  const fin = (f) => (v) => { if (done) return; done = true; clearTimeout(t); f(v); };
+  const r = google.script.run.withSuccessHandler(fin(ok)).withFailureHandler(fin((e) => no(new Error((e && e.message) || String(e)))));
   r[fn](...a);
 });
 const SEED_TABLES = ["subjects", "curricula", "standards", "indicators"];

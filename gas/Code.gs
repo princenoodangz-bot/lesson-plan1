@@ -46,7 +46,7 @@ function digest_(str) { return Utilities.computeDigest(Utilities.DigestAlgorithm
 function packBlobs_(obj) {
   var found = {};
   var j = JSON.stringify(obj, function (k, v) {
-    if (typeof v === 'string' && v.length > 20000 && v.indexOf('data:') === 0) { var id = digest_(v); found[id] = v; return 'blob:' + id; }
+    if (typeof v === 'string' && v.length > 20000 && (v.indexOf('data:') === 0 || k === 'text')) { var id = digest_(v); found[id] = v; return 'blob:' + id; }
     return v;
   });
   var ids = Object.keys(found);
@@ -214,13 +214,8 @@ function aiGenerate_(b) {
     }
   }
   if (Array.isArray(b.drive_ids) && b.drive_ids.length && !isImg) {
-    var refs = all_('drive_refs'), total = 0, driveErr = null;
-    b.drive_ids.slice(0, 3).forEach(function (rid) {
-      var r = refs.filter(function (x) { return x.id === rid; })[0]; if (!r) return;
-      try { driveBlobs_(r.file_id).forEach(function (bl) { total += bl.getBytes().length; if (total > 18 * 1024 * 1024) throw new Error('ไฟล์อ้างอิงรวมใหญ่เกิน 18 MB'); parts.push({ inline_data: { mime_type: bl.getContentType(), data: Utilities.base64Encode(bl.getBytes()) } }); }); }
-      catch (e) { driveErr = { status: 400, body: { error: 'ดึงไฟล์จาก Drive ไม่ได้ (' + r.title + ') ' + e.message } }; }
-    });
-    if (driveErr) return driveErr;
+    var dErr = driveParts_(b.drive_ids, parts);
+    if (dErr) return { status: 400, body: { error: dErr } };
   }
   var payload = { contents: [{ role: 'user', parts: parts }], generationConfig: { temperature: b.grounding === true ? 0 : 0.4, maxOutputTokens: 16384 } };
   if (isImg) {
@@ -277,12 +272,8 @@ function curFetch_(b) {
   if (!keys.length) return { status: 400, body: { error: 'ยังไม่มี API key', code: 'NO_KEYS' } };
   var m1 = aiModel_(), models = [m1, MODEL_DEFAULT, MODEL_LITE].filter(function (x, i, a) { return a.indexOf(x) === i; });
   if (Array.isArray(b.drive_ids) && b.drive_ids.length) { // อ่านจากไฟล์หลักสูตรสถานศึกษาใน Drive ก่อน
-    var dp = [{ text: 'อ่านจากเอกสารแนบ (หลักสูตรสถานศึกษา) เป็นหลัก ห้ามแต่งขึ้นเอง ถ้าเอกสารแนบไม่มีข้อมูลที่ขอ ให้ตอบว่า NOTFOUND\n\n' + b.prompt }], dtot = 0, derr = '';
-    var drefs = all_('drive_refs');
-    b.drive_ids.slice(0, 3).forEach(function (rid) {
-      var r = drefs.filter(function (x) { return x.id === rid; })[0]; if (!r) return;
-      try { driveBlobs_(r.file_id).forEach(function (bl) { dtot += bl.getBytes().length; if (dtot > 18 * 1024 * 1024) throw new Error('ไฟล์รวมใหญ่เกิน 18 MB'); dp.push({ inline_data: { mime_type: bl.getContentType(), data: Utilities.base64Encode(bl.getBytes()) } }); }); } catch (e) { derr = r.title + ': ' + e.message; }
-    });
+    var dp = [{ text: 'ใช้เอกสารแนบ (หลักสูตรสถานศึกษา) เป็นหลัก ห้ามแต่งขึ้นเอง ถ้าเอกสารแนบไม่มีข้อมูลที่ขอ ให้ตอบว่า NOTFOUND\n\n' + b.prompt }];
+    var derr = driveParts_(b.drive_ids, dp);
     if (dp.length > 1) {
       var dpl = { contents: [{ role: 'user', parts: dp }], generationConfig: { temperature: 0, maxOutputTokens: 16384 } };
       if (b.system) dpl.systemInstruction = { parts: [{ text: String(b.system) }] };
@@ -366,6 +357,41 @@ function openaiImage_(b) {
 
 // ---- Google Drive links
 var OKMIME_ = /^(image\/(png|jpeg|webp|heic|heif)|application\/pdf)$/;
+function exportText_(id, tok) {
+  var r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id + '/export?mimeType=text/plain', { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('อ่านข้อความจากไฟล์ไม่ได้ (' + r.getResponseCode() + ')');
+  return r.getContentText();
+}
+function docText_(fid) { // Drive file -> plain text (PDF/Docs/Word แปลงเป็น Google Docs ชั่วคราวแล้วลบทิ้ง)
+  var tok = ScriptApp.getOAuthToken(), f = DriveApp.getFileById(fid), mt = f.getMimeType();
+  if (mt === MimeType.GOOGLE_DOCS) return exportText_(fid, tok);
+  if (mt === MimeType.PLAIN_TEXT) return f.getBlob().getDataAsString();
+  var r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + fid + '/copy?ocrLanguage=th', { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + tok }, payload: JSON.stringify({ name: 'ชั่วคราว-แปลงข้อความ', mimeType: 'application/vnd.google-apps.document' }), muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('แปลงไฟล์เป็นข้อความไม่ได้ ' + r.getContentText().replace(/\s+/g, ' ').substr(0, 150));
+  var nid = JSON.parse(r.getContentText()).id;
+  try { return exportText_(nid, tok); } finally { try { DriveApp.getFileById(nid).setTrashed(true); } catch (e) {} }
+}
+function driveText_(fid, force) { // cache ข้อความไว้ในชีต drive_text เพื่อไม่ต้องส่งไฟล์ใหญ่ทุกครั้ง
+  var rows = all_('drive_text'), hit = rows.filter(function (x) { return x.id === fid; })[0];
+  if (hit && hit.text && !force) return hit.text;
+  var t = String(docText_(fid) || '').replace(/\u0000/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  if (t.length > 400000) t = t.substr(0, 400000);
+  if (t) put_('drive_text', [{ id: fid, text: t, chars: t.length, at: new Date().toISOString() }]);
+  return t;
+}
+function driveParts_(ids, parts) { // คืน {err} ถ้าดึงไม่ได้; ใส่ข้อความ (หรือไฟล์ถ้าแปลงข้อความไม่ได้) ลง parts
+  var refs = all_('drive_refs'), total = 0, err = null;
+  (ids || []).slice(0, 3).forEach(function (rid) {
+    var r = refs.filter(function (x) { return x.id === rid; })[0]; if (!r) return;
+    try {
+      var txt = '';
+      try { txt = driveText_(r.file_id); } catch (e) { txt = ''; }
+      if (txt && txt.length > 500) { parts.push({ text: '\n\n===== เอกสารอ้างอิง: ' + (r.title || '') + ' =====\n' + txt + '\n===== จบเอกสาร =====\n' }); return; }
+      driveBlobs_(r.file_id).forEach(function (bl) { total += bl.getBytes().length; if (total > 18 * 1024 * 1024) throw new Error('ไฟล์อ้างอิงรวมใหญ่เกิน 18 MB'); parts.push({ inline_data: { mime_type: bl.getContentType(), data: Utilities.base64Encode(bl.getBytes()) } }); });
+    } catch (e) { err = 'ดึงไฟล์จาก Drive ไม่ได้ (' + (r.title || '') + ') ' + e.message; }
+  });
+  return err;
+}
 function driveBlobs_(id) { // file or folder -> blobs Gemini can read (pdf/image; Google Docs/Slides/Sheets exported as PDF)
   var out = [];
   function one(f) {
@@ -385,7 +411,11 @@ function driveCheck_(b) {
   if (!/^[\w-]{15,}$/.test(id)) return { status: 400, body: { error: 'ลิงก์ไม่ถูกต้อง' } };
   try {
     var f = null; try { f = DriveApp.getFileById(id); } catch (e) {}
-    if (f) { var bl = driveBlobs_(id); return { status: 200, body: { name: f.getName(), mime: f.getMimeType(), size: f.getSize(), folder: false } }; }
+    if (f) {
+      var bl = driveBlobs_(id), chars = 0, terr = '';
+      try { chars = String(driveText_(id, b.refresh === true) || '').length; } catch (e) { terr = String(e.message).substr(0, 140); }
+      return { status: 200, body: { name: f.getName(), mime: f.getMimeType(), size: f.getSize(), folder: false, chars: chars, text_error: terr } };
+    }
     var fo = DriveApp.getFolderById(id), bs = driveBlobs_(id); return { status: 200, body: { name: fo.getName(), mime: 'folder', folder: true, count: bs.length } };
   } catch (e) { return { status: 400, body: { error: 'เปิดไม่ได้ ตรวจว่าลิงก์ถูกต้อง และไฟล์เป็นของบัญชีนี้หรือแชร์ให้บัญชีนี้แล้ว (' + String(e.message).substr(0, 120) + ')' } }; }
 }

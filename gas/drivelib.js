@@ -85,7 +85,7 @@ document.addEventListener("click", async (e) => {
     } else if (act === "drv-check") {
       const r = state.refs.find((x) => x.id === b.dataset.id); toast("กำลังตรวจ...");
       const out = await gsr("edge", "drive-check", { url: r.url, file_id: r.file_id });
-      toast(out.status === 200 ? "เปิดได้ " + out.body.name + (out.body.folder ? " (โฟลเดอร์ " + out.body.count + " ไฟล์)" : "") : out.body.error);
+      toast(out.status === 200 ? "เปิดได้ " + out.body.name + (out.body.folder ? " (โฟลเดอร์ " + out.body.count + " ไฟล์)" : out.body.chars ? " · ดึงข้อความเก็บในชีตแล้ว " + out.body.chars.toLocaleString() + " ตัวอักษร" : " · แปลงเป็นข้อความไม่ได้ จะส่งทั้งไฟล์ให้ AI (ช้ากว่า)") : out.body.error);
     } else if (act === "drv-del") {
       if (!confirm("ลบลิงก์นี้ออกจากรายการ? (ไฟล์ใน Drive ไม่ถูกลบ)")) return;
       await sb.from("drive_refs").delete().eq("id", b.dataset.id); await load(); drawNow();
