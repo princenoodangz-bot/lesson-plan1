@@ -937,9 +937,25 @@ function parseRosterText(text) {
   }
   return out;
 }
+// รายการประเมินจากเกณฑ์ที่ใช้อยู่ของแผน (เกณฑ์กลางถ้าเปิดใช้, ไม่งั้นเกณฑ์ของแผน) -> ใช้เป็นคอลัมน์ในตารางรายชื่อ
+function rubItems(body) {
+  const L = String(body ?? "").split(/\r?\n/), h = L.findIndex((l) => /^รายการประเมิน\s*\|/.test(l)), out = []; if (h < 0) return out;
+  for (let k = h + 1; k < L.length; k++) { const l = L[k]; if (!l.includes("|")) break; const c = l.split("|")[0].trim(); if (!c || /^(เกณฑ์|ประเด็น|ช่วงคะแนน)/.test(c)) break; if (/\|\s*☐/.test(l)) out.push(c.replace(/^\d+(\.\d+)*[.)]?\s*/, "")); }
+  return out;
+}
+const bandsText = (mx) => { const a = Math.ceil(mx * 8 / 9), b = Math.ceil(mx * 6 / 9), c = Math.ceil(mx * 4 / 9); return `เกณฑ์ตัดสินระดับคุณภาพ (คะแนนเต็ม ${mx}): ${a}-${mx} คะแนน ดีมาก, ${b}-${a - 1} ดี (ผ่านเกณฑ์), ${c}-${b - 1} พอใช้, ต่ำกว่า ${c} ปรับปรุง`; };
 const rosterBody = (sec, i, roster) => {
-  const num = !(/คุณลักษณะ|เศรษฐกิจ|สมรรถนะ/.test(rubName(sec, i))), c1 = num ? "คะแนนที่ได้" : "ระดับคุณภาพ (0–3)";
-  return `# บัญชีรายชื่อนักเรียนเพื่อประเมิน เรื่อง ${S.plan?.title ?? ""} : ${rubName(sec, i)}${roster.data?.room ? ` (${roster.data.room})` : ""}\nเลขที่ | ชื่อ - สกุล | ${c1} | ผ่าน | ไม่ผ่าน | หมายเหตุ\n` + (roster.data?.students ?? []).map((s) => `${s.no} | ${s.name} |   |   |   |   `).join("\n");
+  const name = rubName(sec, i), cen = sec.use_central ? (sec.central_rubric ?? []).find((x) => x.name === name)?.body : null, own = cen ?? sec.rubric?.[i] ?? "";
+  const kws = i === kIndex(sec) && sec.k_ws && !cen && (sec.attachments ?? []).find((a) => a.ws)?.ws;
+  const head = `# บัญชีรายชื่อนักเรียนเพื่อประเมิน เรื่อง ${S.plan?.title ?? ""} : ${name}${roster.data?.room ? ` (${roster.data.room})` : ""}`, st = roster.data?.students ?? [];
+  let cols, mx, tail = [];
+  if (kws) { cols = (kws.questions ?? []).map((q, k) => `ข้อ ${k + 1} (${q.score} คะแนน)`); mx = 10; tail = ["รวม (10 คะแนน)", "ร้อยละ", "ผลการประเมิน (ผ่าน/ไม่ผ่าน)"]; }
+  else { const its = rubItems(own); if (its.length && its.length <= 5) { cols = its.map((t) => `${t.length > 34 ? t.slice(0, 33) + "…" : t} (3 คะแนน)`); mx = its.length * 3; } else { cols = []; mx = its.length ? its.length * 3 : 9; }
+    tail = [cols.length ? `รวม (${mx} คะแนน)` : `คะแนนรวม (เต็ม ${mx})`, "ระดับคุณภาพ", "สรุปผล (ผ่าน/ไม่ผ่าน)"]; }
+  const all = [...cols, ...tail], blank = all.map(() => "   ").join(" | ");
+  return [head, `เลขที่ | ชื่อ - สกุล | ${all.join(" | ")}`, ...st.map((s) => `${s.no} | ${s.name} | ${blank}`),
+    kws ? "เกณฑ์การผ่าน ได้คะแนน 6 คะแนนขึ้นไป (ร้อยละ 60) ถือว่าผ่านเกณฑ์" : bandsText(mx),
+    "ลงชื่อ ..................................................... ผู้ประเมิน"].join("\n");
 };
 function rosterSection(sec, i) {
   const n = (sec.assessment ?? []).length, no = 15 + n + i, r = activeRoster(), title = rosterTitle(sec, i), att = (sec.attachments ?? []).some((a) => a.title === title);
@@ -2151,7 +2167,7 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
     toast("AI กำลังร่างเกณฑ์กลาง... (ประมาณ 20-60 วินาที)");
     const out = await callAI(promptCentralRubric({ subject: subjName(c.subject_id), grade: c.grade, which })); let n = 0;
     (out.rubrics ?? []).forEach((r) => { const k = Number(r.index); if (!which.includes(k)) return; const raw = Array.isArray(r.items) ? r.items.filter((x) => x && typeof x === "object" && x.item) : [];
-      const rn = (t, j) => `${k + 1}.${j + 1} ${String(t).replace(/^\s*\d+(\.\d+)*[.)]?\s*/, "")}`, four = k === 5;
+      const rn = (t, j) => `${k + 1}.${j + 1} ${String(t).replace(/^\s*\d+(\.\d+)*[.)]?\s*/, "")}`, four = false;
       const levels = raw.map((x, j) => ({ item: rn(stripQA(String(x.item)).trim(), j), l3: String(x.l3 ?? "").trim(), l2: String(x.l2 ?? "").trim(), l1: String(x.l1 ?? "").trim(), l0: String(x.l0 ?? "").trim() }));
       if (levels.length) { CEN.draft[k] = rubricFormBody({ title: cenHead(RUB_NAMES[k]), levels, rows: levels.map((l) => l.item), four, kind: k === 0 ? "K" : k === 1 ? "P" : "A" }); n++; } });
     if (all) CEN.draft[3] = CEN.draft[3] || traitFormBody(TRAITS, cenHead(RUB_NAMES[3]));
