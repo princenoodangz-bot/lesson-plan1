@@ -275,7 +275,7 @@ function curFetch_(b) {
   var t0 = Date.now(), keys = keyRows_();
   if (!b.prompt) return { status: 400, body: { error: 'ไม่มี prompt' } };
   if (!keys.length) return { status: 400, body: { error: 'ยังไม่มี API key', code: 'NO_KEYS' } };
-  var m1 = aiModel_(), models = m1 === MODEL_DEFAULT ? [m1] : [m1, MODEL_DEFAULT];
+  var m1 = aiModel_(), models = [m1, MODEL_DEFAULT, MODEL_LITE].filter(function (x, i, a) { return a.indexOf(x) === i; });
   var sets = [['url+search', [{ url_context: {} }, { google_search: {} }]], ['url', [{ url_context: {} }]], ['search', [{ google_search: {} }]]], attempts = [];
   for (var i = 0; i < keys.length; i++) for (var m = 0; m < models.length; m++) for (var s = 0; s < sets.length; s++) {
     if (280000 - (Date.now() - t0) < 20000) return { status: 504, body: { error: 'หมดเวลารอโมเดล', attempts: attempts } };
