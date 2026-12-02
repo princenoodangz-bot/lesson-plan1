@@ -274,7 +274,7 @@ function go(tab) {
   $$(".step").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   const c = S.course ? `${subjName(S.course.subject_id)} ป.${S.course.grade} · ${S.course.curriculum_id}` : S.cs ? `${subjName(S.cs.subject_id)} ป.${S.cs.grade} · ${S.cs.curriculum_id}` : "";
   $("#crumb").textContent = c;
-  ({ t12: render12, t11: render11, t10: render10, t1: render1, t2: render2, t3: render3, t4: render4, t5: render5, t6: render6, t7: render7, t8: render8, t9: render9, t0: render0 })[tab]();
+  ({ t11: render11, t10: render10, t1: render1, t2: render2, t3: render3, t4: render4, t5: render5, t6: render6, t7: render7, t8: render8, t9: render9, t0: render0 })[tab]();
 }
 $("#steps").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); });
 
@@ -895,6 +895,8 @@ async function render11() {
     <p class="muted small">เกณฑ์ทั้ง 6 รายการ (K, P, A, คุณลักษณะ, เศรษฐกิจพอเพียง, สมรรถนะ) พิมพ์/แก้ในตารางได้เลย หรือกดให้ AI ร่าง แล้วเลือกแผนที่จะใช้ด้านล่าง แผนที่เลือกจะขึ้นว่า "ใช้เกณฑ์กลางอยู่" และใน Word จะใช้เกณฑ์กลางแทนเกณฑ์เดิมของแผน</p>
     ${activeRoster() ? "" : '<div class="warnbox" style="margin:8px 0">⚠ <b>ยังไม่มีรายชื่อนักเรียน</b> — เกณฑ์กลางใช้ได้ แต่ระบบยังทำตารางรายชื่อนักเรียนท้ายแผนไม่ได้ กรุณาไปที่ <a href="#" data-act="go-settings">⚙ ตั้งค่า → 👩‍🎓 รายชื่อนักเรียน</a> ดาวน์โหลดไฟล์ตัวอย่าง กรอกแล้วอัปโหลด จากนั้นกลับมากด "บันทึกเกณฑ์กลาง" อีกครั้ง</div>'}
     <div class="row"><button class="btn small accent" data-act="cen-ai" data-i="all">✨ AI ร่างเกณฑ์กลางทั้งหมด</button></div>
+    ${cenPreview(CEN.draft)}
+    <h3 style="margin-top:10px">✏ แก้ไขเกณฑ์</h3>
     ${RUB_NAMES.map((n, i) => `<details class="sec"><summary>${i + 1}. ${esc(n)} ${CEN.draft[i] ? '<span class="pill ok">มีเกณฑ์แล้ว</span>' : '<span class="pill bad">ยังไม่มี</span>'}</summary><div class="body">
       <div class="muted small">แตะที่ช่องในตารางเพื่อแก้ไขได้</div><div data-cenbox="${i}">${rubTable(CEN.draft[i] ?? "")}</div>
       <div class="row">${i === 3 ? '<button type="button" class="btn small accent" data-act="cen-trait">📝 สร้างจากคุณลักษณะ 8 ประการ (สพฐ.)</button>' : `<button type="button" class="btn small accent" data-act="cen-ai" data-i="${i}">✨ AI ร่างข้อนี้</button>`}${CEN.draft[i] ? `<button type="button" class="btn small danger" data-act="cen-del" data-i="${i}">🗑 ลบ</button>` : ""}</div></div></details>`).join("")}
@@ -906,15 +908,9 @@ async function render11() {
     <div class="muted small">แผนที่ติ๊กออกจะกลับไปใช้เกณฑ์เดิมของแผนนั้น</div></div>`;
 }
 
-async function render12() {
-  const el = $("#t12"), c = S.course;
-  if (!c) { el.innerHTML = '<div class="card">เลือกรายวิชาที่แถบ 3 ก่อน</div>'; return; }
-  if (!S.refs) await loadRefs();
-  const doc = cenDoc(), rs = doc?.data?.rubrics ?? [], np = (doc?.data?.plans ?? []).length;
+function cenPreview(rs) {
   const view = (body) => parseAtt(body).map((b) => b.t === "tbl" ? `<div class="tablewrap"><table><tr>${b.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${b.rows.map((r) => `<tr>${r.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</table></div>` : b.t === "h" ? `<b>${esc(b.text ?? "")}</b>` : `<div class="small">${esc(b.text ?? "")}</div>`).join("");
-  el.innerHTML = `<div class="card accent"><h2>👁 พรีวิวเกณฑ์ประเมินกลาง <span class="muted small">— ${esc(subjName(c.subject_id))} ป.${c.grade} · ใช้กับ ${np} แผน</span></h2>
-    <div class="row"><button class="btn small" data-act="go-cen">✏ ไปแก้ที่หน้า 10</button></div>
-    ${doc ? RUB_NAMES.map((n, i) => `<details class="sec"><summary>${i + 1}. ${esc(n)} ${rs[i] ? '<span class="pill ok">มี</span>' : '<span class="pill bad">ยังไม่มี</span>'}</summary><div class="body">${rs[i] ? view(rs[i]) : '<div class="muted small">ยังไม่มีเกณฑ์</div>'}</div></details>`).join("") : '<div class="muted">ยังไม่ได้บันทึกเกณฑ์กลาง ไปเขียนที่หน้า 10 แล้วกดบันทึก</div>'}</div>`;
+  return `<details class="sec" open><summary>👁 พรีวิวเกณฑ์กลาง (อ่านอย่างเดียว · ตามที่พิมพ์/ร่างไว้ด้านล่าง)</summary><div class="body">${RUB_NAMES.map((n, i) => `<details class="sec"><summary>${i + 1}. ${esc(n)} ${rs[i] ? '<span class="pill ok">มี</span>' : '<span class="pill bad">ยังไม่มี</span>'}</summary><div class="body">${rs[i] ? view(rs[i]) : '<div class="muted small">ยังไม่มีเกณฑ์</div>'}</div></details>`).join("")}</div></details>`;
 }
 const RUB_NAMES = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์", "เศรษฐกิจพอเพียง (S)", "สมรรถนะผู้เรียน"];
 const rubName = (sec, i) => sec.assessment?.[i]?.item || RUB_NAMES[i] || `รายการที่ ${i + 1}`;
@@ -2175,7 +2171,6 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
     if (sec.use_unit_test) { delete sec.use_unit_test; delete sec.unit_test_snap; } else { const sn = utSnap(S.plan); if (!sn) throw new Error("ยังไม่มีข้อสอบของหน่วย"); sec.use_unit_test = true; sec.unit_test_snap = sn; }
     await savePlan(); renderPlanEditor(); toast(sec.use_unit_test ? "แนบข้อสอบลงแผนนี้แล้ว (แผ่นข้อสอบ + แผ่นเฉลย)" : "เอาข้อสอบออกจากแผนนี้แล้ว", "ok");
   }),
-  "go-cen": () => go("t11"),
   "cen-all": (b) => { document.querySelectorAll("[data-cenplan],[data-act=cen-unit]").forEach((x) => { x.checked = b.dataset.v === "1"; }); },
   "cen-unit": (b) => { document.querySelectorAll(`[data-cenplan][data-cu="${b.dataset.u}"]`).forEach((x) => { x.checked = b.checked; }); },
   "cen-del": (b) => { cenSync(); CEN.draft[Number(b.dataset.i)] = ""; render11(); },
