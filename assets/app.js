@@ -925,6 +925,18 @@ function rosterCard() {
     <div class="row" style="margin:8px 0"><button class="btn accent" data-act="ros-add">📥 บันทึกรายชื่อ</button></div>
     <div class="list">${refs ? list.map((r) => `<div class="item"><div><div class="t">${esc(r.title)} ${r.data?.active ? '<span class="pill ok">ใช้อยู่</span>' : ""}</div><div class="small muted">${(r.data?.students ?? []).length} คน</div></div><div class="row">${r.data?.active ? "" : `<button class="btn small primary" data-act="ros-use" data-id="${r.id}">ใช้ห้องนี้</button>`}<button class="btn small danger" data-act="ref-del" data-id="${r.id}">ลบ</button></div></div>`).join("") || '<div class="muted">ยังไม่มีรายชื่อ</div>' : '<div class="muted">กำลังโหลด...</div>'}</div></div>`;
 }
+
+// ใบงาน -> เกณฑ์ประเมินด้าน K (พุทธิพิสัย): แต่ละข้อของใบงาน = ข้อละ 1 คะแนน เฉลยเป็นแนวให้คะแนน
+const kIndex = (sec) => Math.max(0, (sec.assessment ?? []).findIndex((a) => /พุทธิ|\(K\)/.test(a.item ?? "")));
+function kRubricFromWs(sec, ws) {
+  const k = kIndex(sec), qs = ws.questions ?? [], total = qs.length, pass = Math.ceil(total * 0.6), cl = (t) => String(t ?? "").replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").trim();
+  const what = { short: "เขียนตอบ", choice: "เลือกคำตอบ", tf: "ถูก/ผิด", fill: "เติมคำ", draw: "วาดภาพ/ผังความคิด" };
+  const body = `ข้อที่ | รายการที่ประเมิน (จากใบงาน) | เฉลย / แนวการให้คะแนน | คะแนน\n` + qs.map((q, i) => `${i + 1} | ${cl(q.q).slice(0, 140)} (${what[q.type] ?? "ตอบ"}) | ${cl(q.answer) || "-"} | 1`).join("\n") + `\nรวม |  |  | ${total}`
+    + `\nเกณฑ์ตัดสิน: ได้คะแนนตั้งแต่ ${pass} คะแนนขึ้นไป จากคะแนนเต็ม ${total} คะแนน (ร้อยละ 60) ถือว่าผ่าน`;
+  sec.rubric ??= []; sec.rubric[k] = rubEnsureHead(sec, k, body); sec.k_ws = true;
+  const a = sec.assessment[k]; a.tool = `ใบงาน ${ws.title ?? ""}`.trim(); a.criteria = `ได้คะแนนตั้งแต่ ${pass} จาก ${total} คะแนน (ร้อยละ 60) ขึ้นไป`;
+  const at = (sec.attachments ?? []).find((x) => x.title === rubTitle(sec, k)); if (at) at.body = sec.rubric[k];
+}
 function rubricSection(sec, i) {
   sec.rubric ??= []; sec.rubric[i] = rubEnsureHead(sec, i, sec.rubric[i] ?? ""); const att = (sec.attachments ?? []).some((a) => a.title === rubTitle(sec, i)), as = sec.assessment?.[i] ?? {}, tr = isTraitItem(sec, i);
   const pill = att ? '<span class="pill ok">แนบ Word แล้ว</span>' : '<span class="pill bad">ยังไม่แนบ Word</span>';
@@ -1518,7 +1530,7 @@ const actions = {
     syncTraitRubric(sec); closeModal(); await savePlan(); renderPlanEditor(); toast(c.k === "traits" ? "ปรับข้อ 5 แล้ว (แบบประเมินข้อ 17 ปรับตาม)" : "ปรับข้อ 8 แล้ว", "ok");
   },
   "t4-rub-ai": (b) => busy(b, async () => {
-    collectPlan(); const c = S.course, all = await courseIndicators(), sec = S.plan.sections, which = b.dataset.i === "all" ? sec.assessment.map((_, k) => k).filter((k) => !isTraitItem(sec, k)) : [Number(b.dataset.i)];
+    collectPlan(); const c = S.course, all = await courseIndicators(), sec = S.plan.sections, which = b.dataset.i === "all" ? sec.assessment.map((_, k) => k).filter((k) => !isTraitItem(sec, k) && !(sec.k_ws && k === kIndex(sec))) : [Number(b.dataset.i)];
     const out = await callAI(promptRubric({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: S.plan, indicators: all.filter((i) => S.plan.indicator_codes.includes(i.code)), assessment: sec.assessment, which, reference: which.some((k) => /สมรรถนะ/.test(rubName(sec, k))) ? await refBlock(sec) : "" }));
     if (!Array.isArray(out.rubrics) || !out.rubrics.length) throw new Error("AI ตอบไม่ครบ ลองใหม่");
     sec.rubric ??= []; let n = 0;
@@ -1862,10 +1874,12 @@ const actions = {
     collectPlan(); const all = await courseIndicators(), c = S.course, p = S.plan;
     const count = Math.max(3, Math.min(12, num($("#wsN")?.value) || 7)), theme = $("#wsTheme")?.value || "blue";
     toast("AI กำลังออกแบบใบงาน... (รอสักครู่ ประมาณ 10-30 วินาที)");
-    const ws = await callAI(promptWorksheet({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: p, indicators: all.filter((i) => p.indicator_codes.includes(i.code)), count, extra: $("#wsExtra")?.value }));
+    const ws = await callAI(promptWorksheet({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: p, indicators: all.filter((i) => p.indicator_codes.includes(i.code)), count, extra: $("#wsExtra")?.value, kObj: p.sections.objectives?.K, kAssess: p.sections.assessment?.[kIndex(p.sections)] }));
     if (!Array.isArray(ws.questions) || !ws.questions.length) throw new Error("AI ไม่ได้ส่งข้อคำถามมา ลองใหม่อีกครั้ง");
+    ws.total_score = ws.questions.length;
     (p.sections.attachments ??= []).push({ title: String(ws.title || "ใบงาน " + p.title), body: wsToText(ws), ws, theme, sub: `${subjName(c.subject_id)} ป.${c.grade} · หน่วยที่ ${S.unit.seq} ${S.unit.name}`, images: [] });
-    await savePlan(); renderPlanEditor(); toast("สร้างใบงานแล้ว — ด้านล่างมีคำสั่งสร้างรูปและเฉลยให้คัดลอก", "ok");
+    kRubricFromWs(p.sections, ws);
+    await savePlan(); renderPlanEditor(); toast("สร้างใบงานแล้ว และเขียนเกณฑ์ประเมินข้อ K จากใบงานให้แล้ว (ดูข้อ 14)", "ok");
   }),
   "t4-ws-prep": (b) => busy(b, async () => {
     collectPlan(); const a = S.plan.sections.attachments[Number(b.dataset.i)], c = S.course, all = await courseIndicators();
@@ -1873,6 +1887,7 @@ const actions = {
     toast("AI กำลังอ่านใบงานและเขียนเฉลย...");
     const ws = await callAI(promptWorksheetFromText({ subject: subjName(c.subject_id), grade: c.grade, title: a.title, body: a.body, indicators: all.filter((i) => S.plan.indicator_codes.includes(i.code)) }));
     if (!Array.isArray(ws.questions) || !ws.questions.length) throw new Error("AI อ่านข้อคำถามไม่ได้ ลองใหม่อีกครั้ง");
+    ws.total_score = ws.questions.length; kRubricFromWs(S.plan.sections, ws);
     a.ws = ws; a.theme ??= "blue"; a.sub = `${subjName(c.subject_id)} ป.${c.grade} · หน่วยที่ ${S.unit.seq} ${S.unit.name}`;
     await savePlan(); renderPlanEditor(); toast("พร้อมแล้ว — เลื่อนดูกรอบ \"พร้อมใช้งาน\" ใต้ใบงาน", "ok");
   }),
