@@ -457,7 +457,17 @@ ${nextNo}. ชื่อกิจกรรมสั้น ๆ: ครูทำ...
 
 // each attachment -> separate sheets (A4 pages): a body containing a line starting "เฉลย" is split so the key gets its own page
 // rubric forms always follow the order of the assessment table (K, P, A, traits, S, competency); other attachments keep their place
+// old forms numbered items from 0.x (zero-based form index): renumber to 1.x, 2.x ... (idempotent)
+export function fixRubricNumbers(sec) {
+  const fix = (txt, k) => String(txt ?? "").split("\n").map((l) => l.replace(new RegExp("^" + k + "\\.(\\d+)(?=\\s)"), (m, d) => `${k + 1}.${d}`)).join("\n");
+  (sec?.assessment ?? []).forEach((a, k) => {
+    if (/คุณลักษณะ/.test(a.item ?? "")) return;
+    if (typeof sec.rubric?.[k] === "string" && sec.rubric[k]) sec.rubric[k] = fix(sec.rubric[k], k);
+    (sec.attachments ?? []).forEach((t) => { if (t.title === `แบบประเมิน${a.item}` && typeof t.body === "string" && t.body) t.body = fix(t.body, k); });
+  });
+}
 export function orderAtts(sec) {
+  fixRubricNumbers(sec);
   const list = [...(sec?.attachments ?? [])], names = (sec?.assessment ?? []).map((a) => `แบบประเมิน${a.item}`);
   const idx = (a) => names.indexOf(a.title), first = list.findIndex((a) => idx(a) >= 0);
   if (first < 0) return list;
