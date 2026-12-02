@@ -482,10 +482,33 @@ export function fixRubricNumbers(sec) {
     (sec.attachments ?? []).forEach((t) => { if (t.title === `แบบประเมิน${a.item}` && typeof t.body === "string" && t.body) t.body = fix(t.body, k); });
   });
 }
+export function promptUnitTest({ subject, grade, unit, plans, indicators }) {
+  return `ออกข้อสอบปรนัย 10 ข้อ สำหรับใช้เป็นแบบทดสอบก่อนเรียนและหลังเรียน (ชุดเดียวกัน) ของหน่วยการเรียนรู้
+รายวิชา: ${subject} ชั้นประถมศึกษาปีที่ ${grade}
+หน่วย: ${unit?.name ?? "-"}
+สาระสำคัญของหน่วย: ${unit?.key_concept || "-"}
+ตัวชี้วัด:
+${lines(indicators ?? [])}
+เรื่องของแผนทั้งหมดในหน่วย (ข้อสอบต้องครอบคลุมทั้งหน่วย):
+${(plans ?? []).map((p) => `แผนที่ ${p.seq}: ${p.title}${p.sections?.objectives?.K ? " — K: " + String(p.sections.objectives.K).replace(/\s+/g, " ").slice(0, 160) : ""}`).join("\n")}
+กฎ: 10 ข้อ ข้อละ 1 คะแนน (รวม 10) ตัวเลือก 4 ข้อ (ก ข ค ง) คำตอบถูกข้อเดียว กระจายตำแหน่งคำตอบให้หลากหลาย เรียงจากง่ายไปยาก ภาษาง่ายเหมาะกับ ป.${grade} วัดตามตัวชี้วัดและเรื่องของแผนในหน่วยนี้เท่านั้น ตัวเลือกไม่ต้องขึ้นต้นด้วย ก. ข.
+ตอบ JSON เท่านั้น: {"questions":[{"q":"...","options":["...","...","...","..."],"answer":0,"why":"เหตุผลสั้น ๆ"}]} (answer = ตำแหน่งตัวเลือกที่ถูก 0-3)`;
+}
 export const ROSTER_PREFIX = "บัญชีรายชื่อประเมิน";
 export function orderAtts(sec) {
   fixRubricNumbers(sec);
   let list = [...(sec?.attachments ?? [])]; const names = (sec?.assessment ?? []).map((a) => `แบบประเมิน${a.item}`);
+  if (sec?.use_unit_test && sec.unit_test_snap?.questions?.length) { // แบบทดสอบก่อน/หลังเรียน: แผ่นข้อสอบ + แผ่นเฉลย
+    const sn = sec.unit_test_snap, L = ["ก", "ข", "ค", "ง"], cl = (t) => String(t ?? "").replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").trim();
+    (sn.roles ?? []).forEach((role) => {
+      const hd = `แบบทดสอบ${role} หน่วยการเรียนรู้ที่ ${sn.unitSeq} ${sn.unitName}`;
+      const ex = [`# ${hd}`, "ชื่อ-สกุล ........................................ ชั้น ........ เลขที่ ........ คะแนน ........ / 10", "คำชี้แจง : แบบทดสอบมี 10 ข้อ ข้อละ 1 คะแนน ให้นักเรียนเลือกคำตอบที่ถูกที่สุดเพียงข้อเดียว"];
+      sn.questions.forEach((q, i) => { ex.push(`${i + 1}. ${cl(q.q)}`); const o = (q.options ?? []).map((t, k) => `${L[k]}. ${cl(t)}`); ex.push(`      ${o[0] ?? ""}      ${o[1] ?? ""}`); ex.push(`      ${o[2] ?? ""}      ${o[3] ?? ""}`); });
+      list.push({ title: hd, body: ex.join("\n"), compact: true, images: [] });
+      const ky = [`# เฉลย${hd}`, "ข้อ | คำตอบที่ถูก | เหตุผลสั้น ๆ", ...sn.questions.map((q, i) => `${i + 1} | ${L[Number(q.answer)] ?? "ก"}. ${cl(q.options?.[Number(q.answer)])} | ${cl(q.why) || "-"}`), "คะแนนเต็ม 10 คะแนน (ข้อละ 1 คะแนน)"];
+      list.push({ title: `เฉลย${hd}`, body: ky.join("\n"), compact: true, images: [] });
+    });
+  }
   if (sec?.use_central && (sec.central_rubric ?? []).length) { // เกณฑ์กลางแทนเกณฑ์ของแผน (ไม่แก้ของเดิม)
     sec.central_rubric.forEach((c) => { const t = `แบบประเมิน${c.name}`, k = list.findIndex((a) => a.title === t); const nb = { title: t, body: c.body, compact: true, images: [] }; if (k >= 0) list[k] = { ...list[k], ...nb, hidden: false }; else list.push(nb); });
   }
