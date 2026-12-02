@@ -508,7 +508,8 @@ export function orderAtts(sec) {
     (sn.roles ?? []).forEach((role) => {
       const hd = `แบบทดสอบ${role} หน่วยการเรียนรู้ที่ ${sn.unitSeq} ${sn.unitName}`;
       const ex = [`# ${hd}`, "ชื่อ-สกุล ........................................ ชั้น ........ เลขที่ ........ คะแนน ........ / 10", "คำชี้แจง : แบบทดสอบมี 10 ข้อ ข้อละ 1 คะแนน ให้นักเรียนเลือกคำตอบที่ถูกที่สุดเพียงข้อเดียว"];
-      sn.questions.forEach((q, i) => { ex.push(`${i + 1}. ${cl(q.q)}`); const o = (q.options ?? []).map((t, k) => `${L[k]}. ${cl(t)}`); ex.push(`      ${o[0] ?? ""}      ${o[1] ?? ""}`); ex.push(`      ${o[2] ?? ""}      ${o[3] ?? ""}`); });
+      sn.questions.forEach((q, i) => { ex.push(`${i + 1}. ${cl(q.q)}`); const o = (q.options ?? []).map((t, k) => `${L[k]}. ${cl(t)}`); if (o.join("").length <= 56) ex.push(`      ${o.join("     ")}`); else { ex.push(`      ${o[0] ?? ""}      ${o[1] ?? ""}`); ex.push(`      ${o[2] ?? ""}      ${o[3] ?? ""}`); }
+        const tg = [(q.ind ?? []).length ? `ตัวชี้วัด ${q.ind.join(", ")}` : "", q.level ? `พุทธิพิสัย: ${q.level}` : ""].filter(Boolean).join(" · "); if (tg) ex.push(`      [${cl(tg)}]`); });
       list.push({ title: hd, body: ex.join("\n"), compact: true, images: [] });
       const cnt = {}; sn.questions.forEach((q) => { if (q.level) cnt[q.level] = (cnt[q.level] ?? 0) + 1; });
       const ky = [`# เฉลย${hd}`, "ข้อ | คำตอบที่ถูก | ตัวชี้วัด | พุทธิพิสัย | เหตุผลสั้น ๆ", ...sn.questions.map((q, i) => `${i + 1} | ${L[Number(q.answer)] ?? "ก"}. ${cl(q.options?.[Number(q.answer)])} | ${cl((q.ind ?? []).join(", ")) || "-"} | ${cl(q.level) || "-"} | ${cl(q.why) || "-"}`), "คะแนนเต็ม 10 คะแนน (ข้อละ 1 คะแนน)", ...(Object.keys(cnt).length ? [`สรุปพุทธิพิสัย: ${Object.entries(cnt).map(([k, v]) => `${k} ${v} ข้อ`).join(", ")}`] : [])];
