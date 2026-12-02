@@ -363,3 +363,26 @@ function driveCheck_(b) {
     var fo = DriveApp.getFolderById(id), bs = driveBlobs_(id); return { status: 200, body: { name: fo.getName(), mime: 'folder', folder: true, count: bs.length } };
   } catch (e) { return { status: 400, body: { error: 'เปิดไม่ได้ ตรวจว่าลิงก์ถูกต้อง และไฟล์เป็นของบัญชีนี้หรือแชร์ให้บัญชีนี้แล้ว (' + String(e.message).substr(0, 120) + ')' } }; }
 }
+
+// ---- เตรียมชีตต้นแบบสำหรับแจก (รันครั้งเดียวโดยเจ้าของ): ล้างข้อมูลทดสอบ เหลือแท็บ "อ่านก่อน"
+function prepareTemplate() {
+  var ss = ss_(), g = ss.getSheetByName('อ่านก่อน') || ss.insertSheet('อ่านก่อน', 0);
+  g.clear();
+  var L = [
+    ['วิธีเริ่มใช้ระบบสร้างแผนการสอน (ทำครั้งเดียว)'],
+    ['1  ทำสำเนาชีตนี้เป็นของคุณครูเอง (ถ้ามาจากลิงก์ "ทำสำเนา" แล้ว ข้ามข้อนี้ได้)'],
+    ['2  เมนู ส่วนขยาย > Apps Script'],
+    ['3  กดปุ่ม Deploy (ทำให้ใช้งานได้) > New deployment (การทำให้ใช้งานได้รายการใหม่) > เลือกประเภท Web app (เว็บแอป)'],
+    ['4  ตั้งค่า Execute as (เรียกใช้ในฐานะ) = Me (ฉัน) และ Who has access (ผู้มีสิทธิ์เข้าถึง) = Only myself (เฉพาะตัวฉัน) แล้วกด Deploy'],
+    ['5  กดอนุญาตสิทธิ์ ตรวจสอบสิทธิ์ > เลือกบัญชีของคุณครู > Advanced (ขั้นสูง) > Go to ... (unsafe) > Allow (อนุญาต)  ขึ้นเตือนเพราะเป็นสคริปต์ของคุณครูเอง ปลอดภัย'],
+    ['6  คัดลอก Web app URL ที่ได้ เก็บเป็นบุ๊กมาร์ก แล้วเปิดใช้งานได้เลย'],
+    ['7  ในระบบ ไปที่แถบ ตั้งค่า กรอกชื่อโรงเรียน ชื่อครู ผู้อำนวยการ ใส่ Gemini API Key (รับฟรีที่ aistudio.google.com/apikey) และวางลิงก์ Google Drive ของเอกสารอ้างอิง'],
+    [''],
+    ['ข้อมูลทั้งหมดเก็บในชีตนี้ของคุณครูคนเดียว ไม่ปนกับครูท่านอื่น และ API Key เก็บในสคริปต์ของคุณครู ไม่ถูกคัดลอกไปกับชีต'],
+    ['ห้ามลบหรือแก้แท็บข้อมูลที่ระบบสร้างขึ้นเอง ถ้าต้องการสำรองข้อมูล ใช้ปุ่ม สำรองข้อมูล ในหน้าตั้งค่าของระบบ']
+  ];
+  g.getRange(1, 1, L.length, 1).setValues(L); g.setColumnWidth(1, 900); g.getRange(1, 1).setFontWeight('bold').setFontSize(14);
+  ss.getSheets().forEach(function (s) { if (s.getName() !== 'อ่านก่อน') ss.deleteSheet(s); });
+  PropertiesService.getScriptProperties().deleteAllProperties();
+  return ss.getId();
+}
