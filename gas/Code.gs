@@ -362,19 +362,11 @@ function exportText_(id, tok) {
   if (r.getResponseCode() !== 200) throw new Error('อ่านข้อความจากไฟล์ไม่ได้ (' + r.getResponseCode() + ')');
   return r.getContentText();
 }
-function docText_(fid) { // Drive file -> plain text (PDF/Word อัปโหลดซ้ำเป็น Google Docs ชั่วคราวแล้วลบทิ้ง)
-  var tok = ScriptApp.getOAuthToken(), f = DriveApp.getFileById(fid), mt = f.getMimeType();
-  if (mt === MimeType.GOOGLE_DOCS) return exportText_(fid, tok);
+function docText_(fid) { // อ่านข้อความได้เฉพาะ Google Docs / ไฟล์ข้อความ (PDF จะส่งทั้งไฟล์ให้ AI แทน)
+  var f = DriveApp.getFileById(fid), mt = f.getMimeType();
+  if (mt === MimeType.GOOGLE_DOCS) return exportText_(fid, ScriptApp.getOAuthToken());
   if (mt === MimeType.PLAIN_TEXT) return f.getBlob().getDataAsString();
-  var bl = f.getBlob(), bd = '----gasform' + Date.now();
-  var meta = { name: 'ชั่วคราว-แปลงข้อความ', mimeType: 'application/vnd.google-apps.document' };
-  var head = Utilities.newBlob('--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + bd + '\r\nContent-Type: ' + bl.getContentType() + '\r\n\r\n').getBytes();
-  var tail = Utilities.newBlob('\r\n--' + bd + '--\r\n').getBytes();
-  var body = head.concat(bl.getBytes()).concat(tail);
-  var r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&ocrLanguage=th&fields=id', { method: 'post', contentType: 'multipart/related; boundary=' + bd, payload: body, headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) throw new Error('แปลงไฟล์เป็นข้อความไม่ได้ (' + r.getResponseCode() + ') ' + r.getContentText().replace(/\s+/g, ' ').substr(0, 160));
-  var nid = JSON.parse(r.getContentText()).id;
-  try { return exportText_(nid, tok); } finally { try { DriveApp.getFileById(nid).setTrashed(true); } catch (e) {} }
+  throw new Error('ไฟล์นี้ไม่ใช่ Google Docs จึงดึงข้อความล่วงหน้าไม่ได้ (ถ้าเปลี่ยนเป็น Google Docs จะเร็วขึ้นมาก)');
 }
 function driveText_(fid, force) { // cache ข้อความไว้ในชีต drive_text เพื่อไม่ต้องส่งไฟล์ใหญ่ทุกครั้ง
   var rows = all_('drive_text'), hit = rows.filter(function (x) { return x.id === fid; })[0];
