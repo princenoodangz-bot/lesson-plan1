@@ -210,6 +210,21 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
         return;
       }
       out.push(para("", { pageBreakBefore: true, line: 20, rule: LineRuleType.EXACT, size: 2 }));
+      if (a.exam) { // แบบทดสอบ: หัวกระชับ + ข้อสอบ 2 คอลัมน์
+        const ex = a.exam, W = 17.3, none = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
+        const hc = (ps) => new TableCell({ children: ps, width: { size: cm(W), type: WidthType.DXA }, margins: { top: 40, bottom: 40, left: 120, right: 120 }, borders: { top: line, bottom: line, left: line, right: line } });
+        out.push(new Table({ width: { size: cm(W), type: WidthType.DXA }, columnWidths: [cm(W)], layout: TableLayoutType.FIXED, rows: [
+          new TableRow({ children: [hc([para(`${ex.title}  ${ex.unit}`, { bold: true, align: AlignmentType.CENTER, size: 30, line: 220 }), ...(ex.subject ? [para(ex.subject, { align: AlignmentType.CENTER, size: 26, line: 220 })] : []), para("ชื่อ-สกุล ........................................ ชั้น ........ เลขที่ ........ คะแนน ........ / 10", { align: AlignmentType.CENTER, before: 20, size: 26, line: 220 })])] }),
+          new TableRow({ children: [hc([para(`ข้อสอบชุดนี้มี 1 ตอน  แบบเลือกตอบ  จำนวน ${ex.count} ข้อ`, { bold: true, size: 26, line: 220 }), para("คำสั่ง  ให้เขียนเครื่องหมาย (X) ทับข้อที่ถูกต้องที่สุดเพียงข้อเดียว", { bold: true, size: 26, line: 220 })])] }),
+        ] }));
+        const half = Math.ceil(ex.questions.length / 2), SZQ = 23, col = (qs) => qs.flatMap((q) => [
+          para(`${q.n}. ${q.text}`, { size: SZQ, indent: { left: cm(0.7), hanging: cm(0.7) }, before: 10, line: 200 }),
+          ...(q.options.every((o) => o.length <= 22) && q.options.length === 4 ? [`${q.options[0]}      ${q.options[1]}`, `${q.options[2]}      ${q.options[3]}`] : q.options).map((o) => para(o, { size: SZQ, indent: { left: cm(1.2), hanging: cm(0.5) }, line: 200 })),
+        ]);
+        const qc = (qs) => new TableCell({ children: col(qs), width: { size: cm(W / 2), type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, margins: { top: 30, bottom: 30, left: 140, right: 140 }, borders: { top: line, bottom: line, left: line, right: line } });
+        out.push(new Table({ width: { size: cm(W), type: WidthType.DXA }, columnWidths: [cm(W / 2), cm(W / 2)], layout: TableLayoutType.FIXED, rows: [new TableRow({ children: [qc(ex.questions.slice(0, half)), qc(ex.questions.slice(half))] })] }));
+        return;
+      }
       ((a.images ?? []).length ? [] : parseAttachment(a.body)).forEach((b, bi, arr) => {
         if (b.t === "dots") return out.push(dl());
         if (b.t === "h") return out.push(para(b.text, { bold: true, align: AlignmentType.CENTER, size: zs, after: 40 }));

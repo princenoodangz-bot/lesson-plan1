@@ -978,7 +978,7 @@ const rubNo = (i) => 14 + i + (i >= 5 ? 1 : 0);
 const UT_L = ["ก", "ข", "ค", "ง"], UT_LV = ["ความจำ", "เข้าใจ", "ประยุกต์ใช้", "วิเคราะห์", "ประเมินค่า", "สร้างสรรค์"];
 const utDoc = (unitId) => (S.refs ?? []).find((r) => r.kind === "unit_test" && r.data?.unit_id === unitId) ?? null;
 const utRoles = (p) => { const ps = S.plans ?? []; if (!ps.length) return []; const mn = Math.min(...ps.map((x) => x.seq)), mx = Math.max(...ps.map((x) => x.seq)), r = []; if (p.seq === mn) r.push("ก่อนเรียน"); if (p.seq === mx) r.push("หลังเรียน"); return r; };
-const utSnap = (p) => { const d = S.unit && utDoc(S.unit.id); return d ? { unitSeq: S.unit.seq, unitName: S.unit.name, roles: utRoles(p), questions: d.data.questions ?? [] } : null; };
+const utSnap = (p) => { const d = S.unit && utDoc(S.unit.id); return d ? { subjectLine: S.course ? `แบบทดสอบรายวิชา${subjName(S.course.subject_id)}${S.course.course_code ? ` รหัสวิชา ${S.course.course_code}` : ""} ชั้นประถมศึกษาปีที่ ${S.course.grade}` : "", unitSeq: S.unit.seq, unitName: S.unit.name, roles: utRoles(p), questions: d.data.questions ?? [] } : null; };
 function testSection(sec, p) {
   const n = (sec.assessment ?? []).length, no = 14 + Math.min(5, n), roles = utRoles(p), d = S.unit && utDoc(S.unit.id), on = !!sec.use_unit_test;
   const pill = on ? '<span class="pill ok">แนบ Word แล้ว</span>' : '<span class="pill bad">ไม่ได้แนบ</span>';
