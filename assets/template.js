@@ -401,6 +401,20 @@ export function worksheetText(sec) {
   return out.join("\n\n").slice(0, 3500);
 }
 
+export function promptCentralRubric({ subject, grade, which }) {
+  const names = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์", "เศรษฐกิจพอเพียง (S)", "สมรรถนะผู้เรียน"];
+  return `เขียน "เกณฑ์การประเมินกลาง" (รูบริก) ที่ใช้ได้กับทุกแผนการจัดการเรียนรู้ของรายวิชา${subject} ชั้นประถมศึกษาปีที่ ${grade}
+รายการที่ต้องเขียน (index):
+${which.map((i) => `${i}. ${names[i]}`).join("\n")}
+สำหรับแต่ละรายการ เขียน "รายการประเมิน" 4-5 ข้อ เป็นประโยคสั้น ๆ ที่สังเกตหรือวัดได้จริง เป็นกลางใช้ได้กับทุกแผนของวิชานี้ (ห้ามอ้างเรื่องหรือกิจกรรมเฉพาะแผน) ขึ้นต้นด้วยเลขข้อ เช่น "1.1 ..." พร้อมเกณฑ์ระดับ l3 (ดี) l2 (พอใช้) l1 (ปรับปรุง) ที่ต่างกันชัดเจน
+- K: ความรู้ ความเข้าใจ เช่น อธิบาย บอก จำแนก ตอบคำถาม/ทำใบงานได้ถูกต้อง
+- P: ทักษะ/กระบวนการปฏิบัติ ตามธรรมชาติของวิชา${subject}
+- A: จิตพิสัย เช่น ตั้งใจเรียน ร่วมมือ รับผิดชอบ
+- เศรษฐกิจพอเพียง (S): ข้อละ 1 ประเด็น: พอประมาณ / มีเหตุผล / มีภูมิคุ้มกัน / เงื่อนไขความรู้ / เงื่อนไขคุณธรรม
+- สมรรถนะผู้เรียน: ข้อละ 1 สมรรถนะ (สื่อสาร คิด แก้ปัญหา ทักษะชีวิต เทคโนโลยี) ต้องใส่ l3 l2 l1 l0 ครบ (l3=ดีเยี่ยม l2=ดี l1=พอใช้/ผ่าน l0=ปรับปรุง)
+ห้ามเขียนคำถาม/ตัวอย่างคำตอบ
+ตอบ JSON: {"rubrics":[{"index":0,"items":[{"item":"1.1 ...","l3":"...","l2":"...","l1":"...","l0":"..."}]}]}`;
+}
 export function promptRubric({ subject, grade, unit, plan, indicators, assessment, which, reference }) {
   const names = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์", "เศรษฐกิจพอเพียง (S)", "สมรรถนะผู้เรียน"];
   const items = which.map((i) => `${i}. ${assessment?.[i]?.item || names[i] || `รายการที่ ${i + 1}`} — วิธีวัด: ${assessment?.[i]?.method || "-"} | เครื่องมือ: ${assessment?.[i]?.tool || "-"} | เกณฑ์เดิม: ${assessment?.[i]?.criteria || "-"}`).join("\n");
@@ -471,7 +485,10 @@ export function fixRubricNumbers(sec) {
 export const ROSTER_PREFIX = "บัญชีรายชื่อประเมิน";
 export function orderAtts(sec) {
   fixRubricNumbers(sec);
-  const list = [...(sec?.attachments ?? [])], names = (sec?.assessment ?? []).map((a) => `แบบประเมิน${a.item}`);
+  let list = [...(sec?.attachments ?? [])]; const names = (sec?.assessment ?? []).map((a) => `แบบประเมิน${a.item}`);
+  if (sec?.use_central && (sec.central_rubric ?? []).length) { // เกณฑ์กลางแทนเกณฑ์ของแผน (ไม่แก้ของเดิม)
+    sec.central_rubric.forEach((c) => { const t = `แบบประเมิน${c.name}`, k = list.findIndex((a) => a.title === t); const nb = { title: t, body: c.body, compact: true, images: [] }; if (k >= 0) list[k] = { ...list[k], ...nb, hidden: false }; else list.push(nb); });
+  }
   const idx = (a) => names.indexOf(a.title), first = list.findIndex((a) => idx(a) >= 0);
   if (first < 0) { const rn0 = names.map((n) => n.replace("แบบประเมิน", ROSTER_PREFIX)); return [...list.filter((a) => rn0.indexOf(a.title) < 0), ...list.filter((a) => rn0.indexOf(a.title) >= 0).sort((x, y) => rn0.indexOf(x.title) - rn0.indexOf(y.title))]; }
   const rubs = list.filter((a) => idx(a) >= 0).sort((x, y) => idx(x) - idx(y)), rest = list.filter((a) => idx(a) < 0);

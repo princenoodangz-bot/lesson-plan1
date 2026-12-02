@@ -2,7 +2,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");
 const { createClient } = await import(DEMO ? "./demo.js" : "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
 import { traitFormBody, rubricFormBody } from "./traits.js";
 import { knowledgeFor } from "./knowledge.js";
-import { fixRubricNumbers, parseAttachment as parseAtt, ROSTER_PREFIX } from "./template.js";
+import { fixRubricNumbers, parseAttachment as parseAtt, ROSTER_PREFIX, promptCentralRubric } from "./template.js";
 import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHERS, EQUIP, EPOS_LABEL } from "./diagram.js";
 import { qrSvg } from "./qr.js";
 import {
@@ -274,7 +274,7 @@ function go(tab) {
   $$(".step").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   const c = S.course ? `${subjName(S.course.subject_id)} ป.${S.course.grade} · ${S.course.curriculum_id}` : S.cs ? `${subjName(S.cs.subject_id)} ป.${S.cs.grade} · ${S.cs.curriculum_id}` : "";
   $("#crumb").textContent = c;
-  ({ t10: render10, t1: render1, t2: render2, t3: render3, t4: render4, t5: render5, t6: render6, t7: render7, t8: render8, t9: render9, t0: render0 })[tab]();
+  ({ t11: render11, t10: render10, t1: render1, t2: render2, t3: render3, t4: render4, t5: render5, t6: render6, t7: render7, t8: render8, t9: render9, t0: render0 })[tab]();
 }
 $("#steps").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); });
 
@@ -776,7 +776,7 @@ async function render4() {
       <td><select data-pid="${p.id}" data-pf="status"><option value="draft" ${p.status !== "reviewed" ? "selected" : ""}>${planDone(p) ? "ร่างแล้ว" : "ว่าง/ร่าง"}</option><option value="reviewed" ${p.status === "reviewed" ? "selected" : ""}>ตรวจแล้ว</option></select></td>
       <td style="white-space:nowrap"><button class="btn small" data-act="t4-up" data-id="${p.id}" ${i === 0 ? "disabled" : ""}>↑</button> <button class="btn small" data-act="t4-down" data-id="${p.id}" ${i === S.plans.length - 1 ? "disabled" : ""}>↓</button> <button class="btn small primary" data-act="t4-pick" data-id="${p.id}">เขียนแผน →</button> <button class="btn small" data-act="t4-copy" data-id="${p.id}">คัดลอก</button> <button class="btn small danger" data-act="t4-del-id" data-id="${p.id}">ลบ</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted">ยังไม่มีแผน</td></tr>'}
     <tr><td></td><td><b>รวม</b></td><td><b>${ph}/${S.unit.hours}</b></td><td colspan="4"></td></tr></table></div>`;
-  const listHtml = `<div class="list">${S.plans.map((p) => `<details class="item" style="display:block"><summary style="cursor:pointer"><b>แผนที่ ${p.seq}</b> ${esc(p.title)} <span class="muted small">· ${p.hours} ชม. · ${stCls(p)}${p.planned_date ? " · " + p.planned_date : ""}</span></summary>
+  const listHtml = `<div class="list">${S.plans.map((p) => `<details class="item" style="display:block"><summary style="cursor:pointer"><b>แผนที่ ${p.seq}</b> ${esc(p.title)} ${p.sections?.use_central ? '<span class="pill ok">📋 เกณฑ์กลาง</span>' : ""} <span class="muted small">· ${p.hours} ชม. · ${stCls(p)}${p.planned_date ? " · " + p.planned_date : ""}</span></summary>
       <div class="small" style="margin-top:8px"><div class="chips">${p.indicator_codes.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}<button class="btn small" data-act="t4-ind-edit" data-id="${p.id}">＋/－ ตัวชี้วัด</button></div>
       <p><b>สาระสำคัญ:</b> ${esc(p.sections?.key_idea || "-")}</p><p><b>จุดประสงค์:</b> ${esc([p.sections?.objectives?.K, p.sections?.objectives?.P, p.sections?.objectives?.A].filter(Boolean).join(" | ") || "-")}</p>
       <div class="row"><button class="btn small primary" data-act="t4-pick" data-id="${p.id}">เขียนแผน →</button> <button class="btn small" data-act="t4-copy" data-id="${p.id}">คัดลอก</button> <button class="btn small danger" data-act="t4-del-id" data-id="${p.id}">ลบ</button></div></div></details>`).join("") || '<div class="muted">ยังไม่มีแผน</div>'}</div>`;
@@ -869,6 +869,34 @@ ${wsKey(a.ws)}`;
       <button type="button" class="btn small" data-act="t4-ws-key" data-i="${i}">＋ ใส่เฉลยเป็นเอกสารแนบท้ายแผน</button></div>
     <label class="small">🖼 ได้รูป "เฉลย" จาก AI แล้ว? แนบที่นี่ (ไปเป็นหน้าเฉลยแยกต่อจากใบงาน) <input type="file" accept="image/*" multiple data-keyimg="${i}"></label></div>`;
 }
+
+// ---------- แถบ 10: เกณฑ์ประเมินกลาง (ใช้กับหลายแผน) เก็บใน reference_docs kind="central_rubric" แยกตามรายวิชา+ชั้น ----------
+const CEN = { draft: [], plans: [], loaded: null };
+const cenDoc = () => (S.refs ?? []).find((r) => r.kind === "central_rubric" && r.data?.course_id === S.course?.id) ?? null;
+const cenHead = (name) => `เกณฑ์การวัดและประเมินผล เรื่อง {เรื่อง} : ${name}`;
+const cenSnap = (rubrics, plan) => RUB_NAMES.map((n, i) => ({ name: plan.sections?.assessment?.[i]?.item || n, body: String(rubrics[i] ?? "").trim().replace(/\{เรื่อง\}/g, plan.title ?? "") })).filter((x) => x.body);
+const cenSync = () => document.querySelectorAll("[data-cenbox]").forEach((el) => { CEN.draft[Number(el.dataset.cenbox)] = el.querySelector(".tablewrap,[data-rt]") ? rubFromDom(el) : ""; });
+async function render11() {
+  const el = $("#t11"), c = S.course;
+  if (!c) { el.innerHTML = '<div class="card">เลือกรายวิชาที่แถบ 3 ก่อน</div>'; return; }
+  if (!S.refs) await loadRefs();
+  const doc = cenDoc(); if (CEN.loaded !== c.id) { CEN.draft = [...(doc?.data?.rubrics ?? [])]; CEN.loaded = c.id; }
+  const units = S.units ?? [], ids = units.map((u) => u.id);
+  CEN.plans = ids.length ? must(await sb.from("lesson_plans").select("id,unit_id,seq,title,sections").in("unit_id", ids).order("seq")) : [];
+  const sel = new Set(doc?.data?.plans ?? CEN.plans.filter((p) => p.sections?.use_central).map((p) => p.id));
+  el.innerHTML = `<div class="card accent"><h2>10 · เกณฑ์ประเมินกลาง <span class="muted small">— ${esc(subjName(c.subject_id))} ป.${c.grade} · เขียนครั้งเดียว ใช้ได้กับทุกแผนที่เลือก</span></h2>
+    <p class="muted small">เกณฑ์ทั้ง 6 รายการ (K, P, A, คุณลักษณะ, เศรษฐกิจพอเพียง, สมรรถนะ) พิมพ์/แก้ในตารางได้เลย หรือกดให้ AI ร่าง แล้วเลือกแผนที่จะใช้ด้านล่าง แผนที่เลือกจะขึ้นว่า "ใช้เกณฑ์กลางอยู่" และใน Word จะใช้เกณฑ์กลางแทนเกณฑ์เดิมของแผน</p>
+    <div class="row"><button class="btn small accent" data-act="cen-ai" data-i="all">✨ AI ร่างเกณฑ์กลางทั้งหมด</button></div>
+    ${RUB_NAMES.map((n, i) => `<details class="sec" ${CEN.draft[i] ? "open" : ""}><summary>${i + 1}. ${esc(n)} ${CEN.draft[i] ? '<span class="pill ok">มีเกณฑ์แล้ว</span>' : '<span class="pill bad">ยังไม่มี</span>'}</summary><div class="body">
+      <div class="muted small">แตะที่ช่องในตารางเพื่อแก้ไขได้</div><div data-cenbox="${i}">${rubTable(CEN.draft[i] ?? "")}</div>
+      <div class="row">${i === 3 ? '<button type="button" class="btn small accent" data-act="cen-trait">📝 สร้างจากคุณลักษณะ 8 ประการ (สพฐ.)</button>' : `<button type="button" class="btn small accent" data-act="cen-ai" data-i="${i}">✨ AI ร่างข้อนี้</button>`}${CEN.draft[i] ? `<button type="button" class="btn small danger" data-act="cen-del" data-i="${i}">🗑 ลบ</button>` : ""}</div></div></details>`).join("")}
+    <h3 style="margin-top:14px">เลือกแผนที่ใช้เกณฑ์กลาง</h3>
+    <div class="row"><button class="btn small" data-act="cen-all" data-v="1">เลือกทั้งหมด</button><button class="btn small" data-act="cen-all" data-v="0">ไม่เลือกเลย</button></div>
+    ${units.map((u) => { const ps = CEN.plans.filter((p) => p.unit_id === u.id); return `<div class="card" style="padding:8px"><label style="flex-direction:row;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" data-act="cen-unit" data-u="${u.id}"> <b>หน่วยที่ ${u.seq} ${esc(u.name)}</b> <span class="muted small">(${ps.length} แผน)</span></label>
+      ${ps.map((p) => `<label style="flex-direction:row;gap:8px;align-items:center;margin-left:22px;color:var(--text)"><input type="checkbox" data-cenplan="${p.id}" data-cu="${u.id}" ${sel.has(p.id) ? "checked" : ""}> แผนที่ ${p.seq} ${esc(p.title)} ${p.sections?.use_central ? '<span class="pill ok">ใช้เกณฑ์กลางอยู่</span>' : ""}</label>`).join("") || '<div class="muted small" style="margin-left:22px">ยังไม่มีแผนในหน่วยนี้</div>'}</div>`; }).join("") || '<div class="muted">ยังไม่มีหน่วยการเรียนรู้</div>'}
+    <div class="row" style="margin-top:10px"><button class="btn primary" data-act="cen-save">💾 บันทึกเกณฑ์กลาง + ใช้กับแผนที่เลือก</button></div>
+    <div class="muted small">แผนที่ติ๊กออกจะกลับไปใช้เกณฑ์เดิมของแผนนั้น</div></div>`;
+}
 const RUB_NAMES = ["พุทธิพิสัย (K)", "ทักษะ/กระบวนการ (P)", "จิตพิสัย (A)", "คุณลักษณะอันพึงประสงค์", "เศรษฐกิจพอเพียง (S)", "สมรรถนะผู้เรียน"];
 const rubName = (sec, i) => sec.assessment?.[i]?.item || RUB_NAMES[i] || `รายการที่ ${i + 1}`;
 const rubTitle = (sec, i) => `แบบประเมิน${rubName(sec, i)}`;
@@ -938,6 +966,11 @@ function kRubricFromWs(sec, ws) {
   const at = (sec.attachments ?? []).find((x) => x.title === rubTitle(sec, k)); if (at) at.body = sec.rubric[k];
 }
 function rubricSection(sec, i) {
+  if (sec.use_central) { const c = (sec.central_rubric ?? []).find((x) => x.name === rubName(sec, i));
+    return `<details class="sec"><summary>${14 + i}. แบบประเมิน: ${esc(rubName(sec, i))} <span class="pill ok">📋 ใช้เกณฑ์กลางอยู่</span></summary><div class="body">
+      <div class="muted small">แผนนี้ใช้เกณฑ์ประเมินกลาง (แก้ที่แถบ 10 เกณฑ์ประเมินกลาง) เกณฑ์เดิมของแผนยังเก็บไว้ ไม่หาย และจะกลับมาใช้เมื่อเลิกใช้เกณฑ์กลาง</div>
+      ${c ? `<div class="tablewrap" style="pointer-events:none;opacity:.9">${rubTable(c.body).replace(/ contenteditable="true"/g, "")}</div>` : '<div class="muted small">ยังไม่มีเกณฑ์กลางของรายการนี้</div>'}
+      ${i === 0 ? '<div class="row"><button type="button" class="btn small danger" data-act="t4-cen-off">เลิกใช้เกณฑ์กลางของแผนนี้</button></div>' : ""}</div></details>`; }
   sec.rubric ??= []; sec.rubric[i] = rubEnsureHead(sec, i, sec.rubric[i] ?? ""); const att = (sec.attachments ?? []).some((a) => a.title === rubTitle(sec, i)), as = sec.assessment?.[i] ?? {}, tr = isTraitItem(sec, i);
   const pill = att ? '<span class="pill ok">แนบ Word แล้ว</span>' : '<span class="pill bad">ยังไม่แนบ Word</span>';
   const aiBtn = tr ? '<button type="button" class="btn small accent" data-act="t4-trait-form">📝 สร้างแบบประเมินจากข้อ 5 (1 หน้า A4)</button>'
@@ -1045,7 +1078,7 @@ async function renderPlanEditor() {
   const inp = (path, label) => `<label>${label}<input data-p="${path}" value="${esc(path.split(".").reduce((o, k) => o?.[k], sec) ?? "")}"></label>`;
   const chk = (path, list) => list.map((t, i) => `<label style="flex-direction:row;gap:8px;align-items:flex-start;color:var(--text)"><input type="checkbox" data-pc="${path}" value="${esc(t)}" ${(path.split(".").reduce((o, k) => o?.[k], sec) ?? []).includes(t) ? "checked" : ""}> ${esc(t)}</label>`).join("");
   box.innerHTML = `<div class="card accent">
-    <div class="row spread"><h3>แผนที่ ${p.seq}</h3><div class="row">
+    <div class="row spread"><h3>แผนที่ ${p.seq} ${sec.use_central ? '<span class="pill ok">📋 ใช้เกณฑ์กลางอยู่</span>' : ""}</h3><div class="row">
       <button class="btn small accent" data-act="t4-ai">ให้ AI ร่างแผนนี้</button>
       <button class="btn small" data-act="t4-preview">ดูพรีวิว</button>
       <button class="btn small" data-act="t4-export">ส่งออก Word</button>
@@ -2054,6 +2087,37 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: "application/json" }));
     a.download = `lesson-plan-backup-${new Date().toISOString().slice(0, 10)}.json`; document.body.append(a); a.click(); a.remove(); toast("ดาวน์โหลดไฟล์สำรองแล้ว", "ok");
   }),
+  "cen-all": (b) => { document.querySelectorAll("[data-cenplan],[data-act=cen-unit]").forEach((x) => { x.checked = b.dataset.v === "1"; }); },
+  "cen-unit": (b) => { document.querySelectorAll(`[data-cenplan][data-cu="${b.dataset.u}"]`).forEach((x) => { x.checked = b.checked; }); },
+  "cen-del": (b) => { cenSync(); CEN.draft[Number(b.dataset.i)] = ""; render11(); },
+  "cen-trait": () => { cenSync(); CEN.draft[3] = traitFormBody(TRAITS, cenHead(RUB_NAMES[3])); render11(); },
+  "cen-ai": (b) => busy(b, async () => {
+    cenSync(); const c = S.course, all = b.dataset.i === "all", which = all ? [0, 1, 2, 4, 5] : [Number(b.dataset.i)];
+    toast("AI กำลังร่างเกณฑ์กลาง... (ประมาณ 20-60 วินาที)");
+    const out = await callAI(promptCentralRubric({ subject: subjName(c.subject_id), grade: c.grade, which })); let n = 0;
+    (out.rubrics ?? []).forEach((r) => { const k = Number(r.index); if (!which.includes(k)) return; const raw = Array.isArray(r.items) ? r.items.filter((x) => x && typeof x === "object" && x.item) : [];
+      const rn = (t, j) => `${k + 1}.${j + 1} ${String(t).replace(/^\s*\d+(\.\d+)*[.)]?\s*/, "")}`, four = k === 5;
+      const levels = raw.map((x, j) => ({ item: rn(stripQA(String(x.item)).trim(), j), l3: String(x.l3 ?? "").trim(), l2: String(x.l2 ?? "").trim(), l1: String(x.l1 ?? "").trim(), l0: String(x.l0 ?? "").trim() }));
+      if (levels.length) { CEN.draft[k] = rubricFormBody({ title: cenHead(RUB_NAMES[k]), levels, rows: levels.map((l) => l.item), four, kind: k === 0 ? "K" : k === 1 ? "P" : "A" }); n++; } });
+    if (all) CEN.draft[3] = CEN.draft[3] || traitFormBody(TRAITS, cenHead(RUB_NAMES[3]));
+    if (!n) throw new Error("AI ตอบไม่ตรงรายการ ลองใหม่"); render11(); toast(`AI ร่างเกณฑ์กลาง ${n} รายการแล้ว ตรวจ/แก้ แล้วกดบันทึก`, "ok");
+  }),
+  "cen-save": (b) => busy(b, async () => {
+    cenSync(); const c = S.course, rubrics = RUB_NAMES.map((_, i) => String(CEN.draft[i] ?? "").trim()), selIds = new Set([...document.querySelectorAll("[data-cenplan]:checked")].map((x) => x.dataset.cenplan));
+    if (selIds.size && !rubrics.some(Boolean)) throw new Error("ยังไม่มีเกณฑ์กลางเลย เขียนหรือให้ AI ร่างก่อน");
+    const { data: { user } } = await sb.auth.getUser(); await loadRefs(); const doc = cenDoc(), data = { course_id: c.id, rubrics, plans: [...selIds] };
+    if (doc) must(await sb.from("reference_docs").update({ data, title: `เกณฑ์กลาง ${subjName(c.subject_id)} ป.${c.grade}` }).eq("id", doc.id));
+    else must(await sb.from("reference_docs").insert({ owner_id: user.id, title: `เกณฑ์กลาง ${subjName(c.subject_id)} ป.${c.grade}`, kind: "central_rubric", source_name: "เกณฑ์กลาง", data }));
+    await loadRefs(); let on = 0, off = 0;
+    for (const p of CEN.plans) {
+      const want = selIds.has(p.id), was = !!p.sections?.use_central; let sections = null;
+      if (want) { sections = { ...(p.sections ?? {}), use_central: true, central_rubric: cenSnap(rubrics, p) }; on++; }
+      else if (was) { sections = { ...(p.sections ?? {}) }; delete sections.use_central; delete sections.central_rubric; off++; }
+      if (sections) { must(await sb.from("lesson_plans").update({ sections, updated_at: new Date().toISOString() }).eq("id", p.id)); if (S.plan?.id === p.id) S.plan.sections = { ...S.plan.sections, ...sections }; if (!want && S.plan?.id === p.id) { delete S.plan.sections.use_central; delete S.plan.sections.central_rubric; } }
+    }
+    CEN.loaded = null; await loadPlans(); render11(); toast(`บันทึกเกณฑ์กลางแล้ว · ใช้กับ ${on} แผน${off ? ` · เลิกใช้ ${off} แผน` : ""}`, "ok");
+  }),
+  "t4-cen-off": (b) => busy(b, async () => { collectPlan(); const sec = S.plan.sections; delete sec.use_central; delete sec.central_rubric; await savePlan(); renderPlanEditor(); toast("เลิกใช้เกณฑ์กลางของแผนนี้แล้ว กลับไปใช้เกณฑ์เดิมของแผน", "ok"); }),
   "ros-template": () => { const csv = "﻿เลขที่,ชื่อ-สกุล\n1,เด็กชายตัวอย่าง ใจดี\n2,เด็กหญิงตัวอย่าง รักเรียน\n3,\n"; return t8Download(new Blob([csv], { type: "text/csv;charset=utf-8" }), "แบบฟอร์มรายชื่อนักเรียน.csv"); },
   "ros-add": (b) => busy(b, async () => {
     const f = $("#rosFile").files[0], title = $("#rosTitle").value.trim() || "รายชื่อนักเรียน"; let text = $("#rosText").value;
@@ -2251,6 +2315,7 @@ async function checkCourse() {
 }
 async function savePlan() {
   const p = S.plan;
+  if (p.sections?.use_central) { const d = cenDoc(); if (d) p.sections.central_rubric = cenSnap(d.data.rubrics ?? [], p); }
   must(await sb.from("lesson_plans").update({ title: p.title, hours: p.hours, status: p.status, indicator_codes: p.indicator_codes, sections: p.sections, updated_at: new Date().toISOString() }).eq("id", p.id));
   await loadPlans();
 }
