@@ -89,6 +89,7 @@ export async function renderWorksheet(ws, { theme = "blue", meta = {}, makeCanva
     ctx.fillStyle = "#fff"; ctx.strokeStyle = T.light; ctx.lineWidth = 4; rr(ctx, M, y, W - 2 * M, h, 20); ctx.fill(); ctx.stroke();
     ctx.fillStyle = T.main; ctx.beginPath(); ctx.arc(M + 44, y + 44, 26, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#fff"; F(30, 700); ctx.textAlign = "center"; ctx.fillText(String(n + 1), M + 44, y + 55); ctx.textAlign = "left";
+    if (q.score) { F(26, 600); ctx.fillStyle = T.dark; ctx.textAlign = "right"; ctx.fillText(`(${q.score} คะแนน)`, W - M - 24, y + 44); ctx.textAlign = "left"; }
     ctx.fillStyle = "#1a1a1a"; F(34, 500); let yy = y + 54; ql.forEach((l) => { ctx.fillText(l, M + 90, yy); yy += 46; }); yy -= 46;
     yy += 18 + (type === "choice" ? 22 : 0); const x0 = M + 90;
     if (type === "choice" && opts.length) {

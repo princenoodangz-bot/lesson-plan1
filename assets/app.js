@@ -826,9 +826,16 @@ async function render6() {
 }
 async function autosavePlan() { try { if (S.plan && $("#pTitle")) { collectPlan(); await savePlan(); } } catch (e) { toast("บันทึกอัตโนมัติไม่สำเร็จ: " + e.message, "err"); } }
 async function stepPlan(d) { await autosavePlan(); const i = S.plans.findIndex((p) => p.id === S.plan?.id) + d; if (S.plans[i]) { S.plan = S.plans[i]; await render5(); window.scrollTo?.(0, 0); } }
+// คะแนนใบงานรวม 10 พอดี: ใช้ score ที่ AI ให้ถ้ารวมได้ 10 และเป็นจำนวนเต็ม ไม่งั้นกระจายเอง (ข้อท้ายได้มากกว่า)
+function wsNorm(ws) {
+  const qs = ws.questions ?? [], n = qs.length || 1, sc = qs.map((q) => Number(q.score));
+  const ok = sc.every((x) => Number.isInteger(x) && x >= 1) && sc.reduce((a, b) => a + b, 0) === 10;
+  if (!ok) { const base = Math.floor(10 / n), extra = 10 - base * n; qs.forEach((q, i) => { q.score = base + (i >= n - extra ? 1 : 0); }); }
+  ws.total_score = 10; return ws;
+}
 function wsToText(ws) {
   return (ws.instructions ? `คำชี้แจง: ${ws.instructions}\n` : "") + (ws.questions ?? []).map((q, i) => {
-    let t = `${i + 1}. ${q.q}`;
+    let t = `${i + 1}. ${q.q}${q.score ? ` (${q.score} คะแนน)` : ""}`;
     if (q.type === "choice") t += "\n" + (q.options ?? []).map((o, k) => `   ${"กขคง"[k] ?? k + 1}. ${o}`).join("\n");
     else if (q.type === "tf") t += "\n   ☐ ถูก   ☐ ผิด";
     else if (q.type === "draw") t += "\n   (วาดภาพในกรอบด้านล่าง)\n.........................................................................................";
@@ -837,7 +844,7 @@ function wsToText(ws) {
   }).join("\n\n");
 }
 const wsTotal = (ws) => ws.total_score ?? (ws.questions ?? []).length;
-const wsKey = (ws) => { const qs = ws.questions ?? [], per = wsScores(wsTotal(ws), qs.length); return qs.map((q, i) => `${i + 1}. ${q.answer ?? "-"} (${per} คะแนน)`).join("\n") + `\nรวม ${wsTotal(ws)} คะแนน`; };
+const wsKey = (ws) => { const qs = ws.questions ?? []; return qs.map((q, i) => `${i + 1}. ${q.answer ?? "-"} (${q.score ?? wsScores(wsTotal(ws), qs.length)} คะแนน)`).join("\n") + `\nรวม ${wsTotal(ws)} คะแนน`; };
 const wsThemeName = (a) => ({ blue: "ฟ้า", pink: "ชมพู", green: "เขียว", orange: "ส้ม", purple: "ม่วง" })[a.theme] ?? "ฟ้า";
 const aiBtns = (t) => `<div class="row"><button type="button" class="btn small accent" data-act="open-chatgpt" data-t="${t}" style="font-size:15px;padding:10px 14px">💬 คัดลอก + เปิด ChatGPT</button><button type="button" class="btn small accent" data-act="open-chatgpt" data-u="https://gemini.google.com/app" data-t="${t}" style="font-size:15px;padding:10px 14px">✨ คัดลอก + เปิด Gemini</button><button type="button" class="btn small" data-act="open-chatgpt" data-u="https://copilot.microsoft.com/" data-t="${t}" style="font-size:15px;padding:10px 14px">🪟 คัดลอก + เปิด Copilot</button></div>`;
 function quickPanel(a, i) {
@@ -957,9 +964,9 @@ function rosterCard() {
 // ใบงาน -> เกณฑ์ประเมินด้าน K (พุทธิพิสัย): แต่ละข้อของใบงาน = ข้อละ 1 คะแนน เฉลยเป็นแนวให้คะแนน
 const kIndex = (sec) => Math.max(0, (sec.assessment ?? []).findIndex((a) => /พุทธิ|\(K\)/.test(a.item ?? "")));
 function kRubricFromWs(sec, ws) {
-  const k = kIndex(sec), qs = ws.questions ?? [], total = qs.length, pass = Math.ceil(total * 0.6), cl = (t) => String(t ?? "").replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").trim();
+  wsNorm(ws); const k = kIndex(sec), qs = ws.questions ?? [], total = 10, pass = 6, cl = (t) => String(t ?? "").replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").trim();
   const what = { short: "เขียนตอบ", choice: "เลือกคำตอบ", tf: "ถูก/ผิด", fill: "เติมคำ", draw: "วาดภาพ/ผังความคิด" };
-  const body = `ข้อที่ | รายการที่ประเมิน (จากใบงาน) | เฉลย / แนวการให้คะแนน | คะแนน\n` + qs.map((q, i) => `${i + 1} | ${cl(q.q).slice(0, 140)} (${what[q.type] ?? "ตอบ"}) | ${cl(q.answer) || "-"} | 1`).join("\n") + `\nรวม |  |  | ${total}`
+  const body = `ข้อที่ | รายการที่ประเมิน (จากใบงาน) | เฉลย / แนวการให้คะแนน | คะแนน\n` + qs.map((q, i) => `${i + 1} | ${cl(q.q).slice(0, 140)} (${what[q.type] ?? "ตอบ"}) | ${cl(q.answer) || "-"} | ${q.score}`).join("\n") + `\nรวม |  |  | ${total}`
     + `\nเกณฑ์ตัดสิน: ได้คะแนนตั้งแต่ ${pass} คะแนนขึ้นไป จากคะแนนเต็ม ${total} คะแนน (ร้อยละ 60) ถือว่าผ่าน`;
   sec.rubric ??= []; sec.rubric[k] = rubEnsureHead(sec, k, body); sec.k_ws = true;
   const a = sec.assessment[k]; a.tool = `ใบงาน ${ws.title ?? ""}`.trim(); a.criteria = `ได้คะแนนตั้งแต่ ${pass} จาก ${total} คะแนน (ร้อยละ 60) ขึ้นไป`;
@@ -1115,7 +1122,7 @@ async function renderPlanEditor() {
         <div class="row">${(a.images ?? []).map((m, k) => `<div style="position:relative"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t4-att-imgdel" data-i="${i}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button></div>`).join("")}</div>
         <input type="file" accept="image/*" multiple data-attimg="${i}">
         <button class="btn small danger" data-act="t4-att-del" data-i="${i}">ลบเอกสารนี้</button></div>`).join("") || '<div class="muted">ยังไม่มีเอกสารแนบ</div>'}
-      <div class="card" style="padding:10px;border-style:dashed"><b class="small">🧾 สร้างใบงาน (ข้อความ + คำสั่งสร้างรูป + เฉลย)</b><div class="row" style="margin-top:6px"><label class="small" style="flex-direction:row;gap:6px;align-items:center">จำนวนข้อ<input type="number" id="wsN" value="7" min="3" max="12" style="width:70px"></label><label class="small" style="flex-direction:row;gap:6px;align-items:center">สี<select id="wsTheme" style="width:auto"><option value="blue">ฟ้า</option><option value="pink">ชมพู</option><option value="green">เขียว</option><option value="orange">ส้ม</option><option value="purple">ม่วง</option></select></label><input id="wsExtra" placeholder="ข้อความเพิ่มเติม (ถ้ามี) เช่น เน้นข้อวาดภาพ" style="flex:1;min-width:180px"><button class="btn small primary" data-act="t4-ws">✨ สร้างใบงาน</button></div></div>
+      <div class="card" style="padding:10px;border-style:dashed"><b class="small">🧾 สร้างใบงาน (ข้อความ + คำสั่งสร้างรูป + เฉลย)</b><div class="row" style="margin-top:6px"><label class="small" style="flex-direction:row;gap:6px;align-items:center">จำนวนข้อ<input type="number" id="wsN" value="7" min="3" max="10" style="width:70px"></label><label class="small" style="flex-direction:row;gap:6px;align-items:center">สี<select id="wsTheme" style="width:auto"><option value="blue">ฟ้า</option><option value="pink">ชมพู</option><option value="green">เขียว</option><option value="orange">ส้ม</option><option value="purple">ม่วง</option></select></label><input id="wsExtra" placeholder="ข้อความเพิ่มเติม (ถ้ามี) เช่น เน้นข้อวาดภาพ" style="flex:1;min-width:180px"><button class="btn small primary" data-act="t4-ws">✨ สร้างใบงาน</button></div></div>
       <div class="row"><button class="btn small" data-act="t4-att-add">+ เพิ่มเอกสารแนบ</button><button class="btn small accent" data-act="t4-att-ai">✨ AI ร่างใบงาน + รูบริก</button></div></div></details>
     ${(sec.assessment ?? []).map((_, i) => rubricSection(sec, i)).join("")}
     ${(sec.assessment ?? []).map((_, i) => rosterSection(sec, i)).join("")}
@@ -1905,11 +1912,11 @@ const actions = {
   "t4-as-del": (b) => { collectPlan(); S.plan.sections.assessment.splice(Number(b.dataset.i), 1); renderPlanEditor(); },
   "t4-ws": (b) => busy(b, async () => {
     collectPlan(); const all = await courseIndicators(), c = S.course, p = S.plan;
-    const count = Math.max(3, Math.min(12, num($("#wsN")?.value) || 7)), theme = $("#wsTheme")?.value || "blue";
+    const count = Math.max(3, Math.min(10, num($("#wsN")?.value) || 7)), theme = $("#wsTheme")?.value || "blue";
     toast("AI กำลังออกแบบใบงาน... (รอสักครู่ ประมาณ 10-30 วินาที)");
     const ws = await callAI(promptWorksheet({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: p, indicators: all.filter((i) => p.indicator_codes.includes(i.code)), count, extra: $("#wsExtra")?.value, kObj: p.sections.objectives?.K, kAssess: p.sections.assessment?.[kIndex(p.sections)] }));
     if (!Array.isArray(ws.questions) || !ws.questions.length) throw new Error("AI ไม่ได้ส่งข้อคำถามมา ลองใหม่อีกครั้ง");
-    ws.total_score = ws.questions.length;
+    wsNorm(ws);
     (p.sections.attachments ??= []).push({ title: String(ws.title || "ใบงาน " + p.title), body: wsToText(ws), ws, theme, sub: `${subjName(c.subject_id)} ป.${c.grade} · หน่วยที่ ${S.unit.seq} ${S.unit.name}`, images: [] });
     kRubricFromWs(p.sections, ws);
     await savePlan(); renderPlanEditor(); toast("สร้างใบงานแล้ว และเขียนเกณฑ์ประเมินข้อ K จากใบงานให้แล้ว (ดูข้อ 14)", "ok");
@@ -1920,7 +1927,7 @@ const actions = {
     toast("AI กำลังอ่านใบงานและเขียนเฉลย...");
     const ws = await callAI(promptWorksheetFromText({ subject: subjName(c.subject_id), grade: c.grade, title: a.title, body: a.body, indicators: all.filter((i) => S.plan.indicator_codes.includes(i.code)) }));
     if (!Array.isArray(ws.questions) || !ws.questions.length) throw new Error("AI อ่านข้อคำถามไม่ได้ ลองใหม่อีกครั้ง");
-    ws.total_score = ws.questions.length; kRubricFromWs(S.plan.sections, ws);
+    wsNorm(ws); kRubricFromWs(S.plan.sections, ws);
     a.ws = ws; a.theme ??= "blue"; a.sub = `${subjName(c.subject_id)} ป.${c.grade} · หน่วยที่ ${S.unit.seq} ${S.unit.name}`;
     await savePlan(); renderPlanEditor(); toast("พร้อมแล้ว — เลื่อนดูกรอบ \"พร้อมใช้งาน\" ใต้ใบงาน", "ok");
   }),

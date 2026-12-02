@@ -336,21 +336,21 @@ ${lines(indicators)}
 การประเมินด้าน K ในแผน: วิธีวัด ${kAssess?.method || "-"} · เครื่องมือ ${kAssess?.tool || "-"}
 สาระสำคัญ: ${plan.sections?.key_idea || "-"}
 เนื้อหา: ${String(plan.sections?.content || "-").slice(0, 1200)}
-ข้อกำหนด: ทุกข้อวัดจุดประสงค์ K ข้างต้น ทุกข้อมีคะแนนเท่ากันข้อละ 1 คะแนน (total_score = ${count}) ${count} ข้อ ใช้ภาษาง่ายเหมาะกับนักเรียนชั้น ป.${grade} ตรงกับตัวชี้วัดและเนื้อหาของแผนนี้เท่านั้น ผสมรูปแบบข้อให้หลากหลาย
+ข้อกำหนด: ทุกข้อวัดจุดประสงค์ K ข้างต้น ${count} ข้อ คะแนนรวมทุกข้อต้องเท่ากับ 10 คะแนนพอดี (total_score = 10) กำหนดคะแนนแต่ละข้อ (score เป็นจำนวนเต็ม ข้อยากให้มากกว่า) รวมกันได้ 10 ใช้ภาษาง่ายเหมาะกับนักเรียนชั้น ป.${grade} ตรงกับตัวชี้วัดและเนื้อหาของแผนนี้เท่านั้น ผสมรูปแบบข้อให้หลากหลาย
 ชนิดข้อที่ใช้ได้: "short" (เขียนตอบ ระบุ lines 1-3), "choice" (ตัวเลือก 4 ข้อ ใส่ options), "tf" (ถูก/ผิด), "fill" (เติมคำ ใช้ ______ ในประโยค), "draw" (วาดภาพ/ผังความคิด ใช้ได้ไม่เกิน 1 ข้อ)
 ${extra ? "คำสั่งเพิ่มเติมจากครู: " + extra : ""}
-ตอบเป็น JSON เท่านั้น: {"title":"ใบงาน เรื่อง ...","instructions":"คำชี้แจง 1-2 ประโยค","total_score":จำนวนคะแนนรวม,"questions":[{"type":"short","q":"...","lines":2,"answer":"เฉลย"},{"type":"choice","q":"...","options":["...","...","...","..."],"answer":"ข. ..."},{"type":"tf","q":"...","answer":"ถูก"},{"type":"fill","q":"...______...","answer":"..."},{"type":"draw","q":"...","answer":"แนวทางตรวจ"}]}`;
+ตอบเป็น JSON เท่านั้น: {"title":"ใบงาน เรื่อง ...","instructions":"คำชี้แจง 1-2 ประโยค","total_score":10,"questions":[{"type":"short","q":"...","lines":2,"score":2,"answer":"เฉลย"},{"type":"choice","q":"...","options":["...","...","...","..."],"answer":"ข. ...","score":1},{"type":"tf","q":"...","answer":"ถูก","score":1},{"type":"fill","q":"...______...","answer":"...","score":1},{"type":"draw","q":"...","answer":"แนวทางตรวจ","score":2}]}`;
 }
 
 export function promptWorksheetImage(ws, { theme, grade, sub }) {
   const qs = (ws.questions ?? []).map((q, i) => {
     const t = { short: "(เขียนตอบ มีเส้นประให้เขียน)", choice: "", tf: "(ถูก ☐  ผิด ☐)", fill: "", draw: "(กรอบเส้นประให้วาดภาพ)" }[q.type] ?? "";
     const o = q.type === "choice" ? "\n   " + (q.options ?? []).map((x, k) => `${"กขคง"[k]}. ${x}`).join("   ") : "";
-    return `${i + 1}. ${q.q} ${t}${o}`;
+    return `${i + 1}. ${q.q} (${q.score ?? 1} คะแนน) ${t}${o}`;
   }).join("\n");
   return `Create ONE printable BLACK-AND-WHITE LINE-ART worksheet page (ใบงานลายเส้น, A4 portrait) for Thai primary school grade ${grade}. Pure white background. Use ONLY clean black outlines: NO colour fills, NO gradients, NO shading, NO grey areas, NO photos — like a coloring-book page. Simple black line border, rounded outline boxes, cute simple outline illustrations related to the topic (children can colour them in), easy for children to read and write on, prints well on a black-and-white printer.
 CRITICAL: all text is Thai. Copy every Thai word below EXACTLY, letter by letter, with correct spelling, tone marks and vowels. Do not translate, shorten, rewrite or invent any other Thai text. Use large, clear, rounded Thai font.
-Layout: big title banner at top; line for "ชื่อ-นามสกุล ........ ชั้น ........ เลขที่ ........"; instruction box; then the numbered questions each with space to write the answer (dotted lines) ; a small score box "คะแนน ..... / ${ws.total_score ?? (ws.questions ?? []).length}" at the bottom. Write the score of every question in brackets after its number, e.g. "(1 คะแนน)", and in the instruction box state "คะแนนเต็ม ${ws.total_score ?? (ws.questions ?? []).length} คะแนน" (each question ${ws.total_score && ws.questions?.length ? Math.round(ws.total_score / ws.questions.length * 2) / 2 : 1} point).
+Layout: big title banner at top; line for "ชื่อ-นามสกุล ........ ชั้น ........ เลขที่ ........"; instruction box; then the numbered questions each with space to write the answer (dotted lines) ; a small score box "คะแนน ..... / ${ws.total_score ?? (ws.questions ?? []).length}" at the bottom. Each question line below already ends its score in brackets, e.g. "(2 คะแนน)": copy these scores exactly and in the instruction box state "คะแนนเต็ม 10 คะแนน".
 TITLE: ${ws.title}
 SUBTITLE: ${sub}
 INSTRUCTIONS: คำชี้แจง: ${ws.instructions ?? ""}
@@ -369,7 +369,7 @@ ${String(body).slice(0, 6000)}
 
 ชนิดข้อ: "short" (เขียนตอบ ระบุ lines), "choice" (มีตัวเลือก ใส่ options ไม่ต้องมี ก ข ค นำหน้า), "tf" (ถูก/ผิด), "fill" (เติมคำ ใช้ ______), "draw" (วาดภาพ)
 ตัดบรรทัดชื่อ-ชั้น-เลขที่และบรรทัดจุดไข่ปลาออก เก็บเฉพาะคำชี้แจงและข้อคำถาม
-ตอบเป็น JSON เท่านั้น: {"title":"${title}","instructions":"คำชี้แจง","total_score":จำนวนคะแนนรวม,"questions":[{"type":"short","q":"...","lines":2,"answer":"เฉลย"}]}`;
+กำหนดคะแนนแต่ละข้อ (score จำนวนเต็ม) ให้รวมกันได้ 10 คะแนนพอดี\nตอบเป็น JSON เท่านั้น: {"title":"${title}","instructions":"คำชี้แจง","total_score":10,"questions":[{"type":"short","q":"...","lines":2,"score":2,"answer":"เฉลย"}]}`;
 }
 
 // สื่อการเรียนการสอนแต่ละชิ้น → เนื้อหาพร้อมใช้ + คำสั่งสำหรับคัดลอกไปสร้างในแอป AI (ChatGPT/Gemini)
