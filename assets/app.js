@@ -2,7 +2,7 @@ const DEMO = new URLSearchParams(location.search).has("demo");
 const { createClient } = await import(DEMO ? "./demo.js" : "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
 import { traitFormBody, rubricFormBody } from "./traits.js";
 import { knowledgeFor } from "./knowledge.js";
-import { fixRubricNumbers, parseAttachment as parseAtt, ROSTER_PREFIX, promptCentralRubric, promptUnitTest } from "./template.js";
+import { fixRubricNumbers, parseAttachment as parseAtt, ROSTER_PREFIX, promptCentralRubric, promptUnitTest, promptUnitTestTags } from "./template.js";
 import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHERS, EQUIP, EPOS_LABEL } from "./diagram.js";
 import { qrSvg } from "./qr.js";
 import {
@@ -975,7 +975,7 @@ function kRubricFromWs(sec, ws) {
 
 // ---------- ข้อสอบก่อนเรียน/หลังเรียนของหน่วย (ข้อ 19): แผนแรก = ก่อนเรียน, แผนสุดท้าย = หลังเรียน ใช้ข้อสอบชุดเดียวกัน เก็บใน reference_docs kind="unit_test" ----------
 const rubNo = (i) => 14 + i + (i >= 5 ? 1 : 0);
-const UT_L = ["ก", "ข", "ค", "ง"];
+const UT_L = ["ก", "ข", "ค", "ง"], UT_LV = ["จำ", "เข้าใจ", "ประยุกต์ใช้", "วิเคราะห์", "ประเมินค่า", "สร้างสรรค์"];
 const utDoc = (unitId) => (S.refs ?? []).find((r) => r.kind === "unit_test" && r.data?.unit_id === unitId) ?? null;
 const utRoles = (p) => { const ps = S.plans ?? []; if (!ps.length) return []; const mn = Math.min(...ps.map((x) => x.seq)), mx = Math.max(...ps.map((x) => x.seq)), r = []; if (p.seq === mn) r.push("ก่อนเรียน"); if (p.seq === mx) r.push("หลังเรียน"); return r; };
 const utSnap = (p) => { const d = S.unit && utDoc(S.unit.id); return d ? { unitSeq: S.unit.seq, unitName: S.unit.name, roles: utRoles(p), questions: d.data.questions ?? [] } : null; };
@@ -986,10 +986,11 @@ function testSection(sec, p) {
   const qs = d?.data?.questions ?? [];
   return `<details class="sec" ${on ? "open" : ""}><summary>${no}. แบบทดสอบ${roles.join(" + ")}ของหน่วย ${pill}</summary><div class="body">
     <div class="muted small">ข้อสอบ 10 ข้อ ข้อละ 1 คะแนน ชุดเดียวใช้ทั้งก่อนเรียน (แผนแรก) และหลังเรียน (แผนสุดท้าย) ของหน่วยที่ ${S.unit?.seq ?? ""} · ใน Word ได้ 2 แผ่น คือแผ่นข้อสอบ และแผ่นเฉลย</div>
-    ${qs.length ? `<div id="utBox">${qs.map((q, i) => `<div class="card" style="padding:8px"><label>ข้อ ${i + 1}<textarea data-ut="${i}.q" rows="2">${esc(q.q)}</textarea></label><div class="grid">${UT_L.map((l, k) => `<label>${l}.<input data-ut="${i}.o${k}" value="${esc(q.options?.[k] ?? "")}"></label>`).join("")}</div><div class="row"><label style="flex-direction:row;gap:6px;align-items:center">เฉลย<select data-ut="${i}.a" style="width:auto">${UT_L.map((l, k) => `<option value="${k}" ${Number(q.answer) === k ? "selected" : ""}>${l}</option>`).join("")}</select></label><input data-ut="${i}.w" value="${esc(q.why ?? "")}" placeholder="เหตุผลสั้น ๆ (ไม่บังคับ)" style="flex:1;min-width:160px"></div></div>`).join("")}</div>` : '<div class="muted small">ยังไม่มีข้อสอบของหน่วยนี้ กดให้ AI สร้างได้เลย</div>'}
-    <div class="row"><button type="button" class="btn small accent" data-act="ut-ai">✨ ${qs.length ? "AI สร้างข้อสอบใหม่ (แทนชุดเดิม)" : "AI สร้างข้อสอบ 10 ข้อ"}</button>${qs.length ? '<button type="button" class="btn small primary" data-act="ut-save">💾 บันทึกที่แก้</button>' : ""}${qs.length ? `<button type="button" class="btn small ${on ? "green" : "danger"}" data-act="ut-toggle">${on ? "✔ แนบลงแผนนี้อยู่ (กดเพื่อปิด)" : "＋ เปิดแนบลงแผนนี้"}</button>` : ""}</div></div></details>`;
+    ${qs.length ? `<div id="utBox">${qs.map((q, i) => `<div class="card" style="padding:8px"><label>ข้อ ${i + 1}<textarea data-ut="${i}.q" rows="2">${esc(q.q)}</textarea></label><div class="grid">${UT_L.map((l, k) => `<label>${l}.<input data-ut="${i}.o${k}" value="${esc(q.options?.[k] ?? "")}"></label>`).join("")}</div><div class="row"><label style="flex-direction:row;gap:6px;align-items:center">เฉลย<select data-ut="${i}.a" style="width:auto">${UT_L.map((l, k) => `<option value="${k}" ${Number(q.answer) === k ? "selected" : ""}>${l}</option>`).join("")}</select></label><label style="flex-direction:row;gap:6px;align-items:center">พุทธิพิสัย<select data-ut="${i}.l" style="width:auto"><option value="">-</option>${UT_LV.map((v) => `<option ${q.level === v ? "selected" : ""}>${v}</option>`).join("")}</select></label></div><div class="row"><label style="flex:1;min-width:200px">ตัวชี้วัดที่วัด<input data-ut="${i}.c" value="${esc((q.ind ?? []).join(", "))}" placeholder="เช่น พ 4.1 ป.5/1"></label><label style="flex:1;min-width:200px">เหตุผลสั้น ๆ<input data-ut="${i}.w" value="${esc(q.why ?? "")}"></label></div></div>`).join("")}</div>` : '<div class="muted small">ยังไม่มีข้อสอบของหน่วยนี้ กดให้ AI สร้างได้เลย</div>'}
+    <div class="row"><button type="button" class="btn small accent" data-act="ut-ai">✨ ${qs.length ? "AI สร้างข้อสอบใหม่ (แทนชุดเดิม)" : "AI สร้างข้อสอบ 10 ข้อ"}</button>${qs.length ? '<button type="button" class="btn small primary" data-act="ut-save">💾 บันทึกที่แก้</button><button type="button" class="btn small accent" data-act="ut-tag">🏷 AI ระบุตัวชี้วัด + พุทธิพิสัยทุกข้อ</button>' : ""}${qs.length ? `<button type="button" class="btn small ${on ? "green" : "danger"}" data-act="ut-toggle">${on ? "✔ แนบลงแผนนี้อยู่ (กดเพื่อปิด)" : "＋ เปิดแนบลงแผนนี้"}</button>` : ""}</div></div></details>`;
 }
-function utFromDom() { const box = document.getElementById("utBox"); if (!box) return null; const qs = []; box.querySelectorAll("[data-ut]").forEach((el) => { const [i, f] = el.dataset.ut.split("."), n = Number(i); qs[n] ??= { q: "", options: ["", "", "", ""], answer: 0, why: "" }; if (f === "q") qs[n].q = el.value.trim(); else if (f === "a") qs[n].answer = Number(el.value); else if (f === "w") qs[n].why = el.value.trim(); else qs[n].options[Number(f.slice(1))] = el.value.trim(); }); return qs.filter(Boolean); }
+const utCodes = (arr, valid) => (Array.isArray(arr) ? arr : [arr]).map((x) => String(x ?? "").trim()).filter(Boolean).map((x) => valid.find((v) => v === x) ?? valid.find((v) => x.includes(v) || v.includes(x)) ?? "").filter(Boolean);
+function utFromDom() { const box = document.getElementById("utBox"); if (!box) return null; const qs = []; box.querySelectorAll("[data-ut]").forEach((el) => { const [i, f] = el.dataset.ut.split("."), n = Number(i); qs[n] ??= { q: "", options: ["", "", "", ""], answer: 0, why: "" }; if (f === "q") qs[n].q = el.value.trim(); else if (f === "a") qs[n].answer = Number(el.value); else if (f === "w") qs[n].why = el.value.trim(); else if (f === "l") qs[n].level = el.value; else if (f === "c") qs[n].ind = el.value.split(/[,،]|\s{2,}/).map((x) => x.trim()).filter(Boolean); else qs[n].options[Number(f.slice(1))] = el.value.trim(); }); return qs.filter(Boolean); }
 async function utSaveDoc(qs) {
   const { data: { user } } = await sb.auth.getUser(); await loadRefs(); const d = utDoc(S.unit.id), data = { unit_id: S.unit.id, questions: qs };
   if (d) must(await sb.from("reference_docs").update({ data }).eq("id", d.id)); else must(await sb.from("reference_docs").insert({ owner_id: user.id, title: `ข้อสอบหน่วย ${S.unit.name}`, kind: "unit_test", source_name: "ข้อสอบก่อน/หลังเรียน", data }));
@@ -2122,10 +2123,18 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
     collectPlan(); const c = S.course, u = S.unit, all = await courseIndicators();
     if (utDoc(u.id) && !confirm("สร้างข้อสอบใหม่แทนชุดเดิมของหน่วยนี้?")) return;
     toast("AI กำลังออกข้อสอบ 10 ข้อ... (ประมาณ 20-40 วินาที)");
-    const out = await callAI(promptUnitTest({ subject: subjName(c.subject_id), grade: c.grade, unit: u, plans: S.plans, indicators: all.filter((i) => (u.indicator_codes ?? []).includes(i.code)) }));
-    const qs = (out.questions ?? []).filter((q) => q?.q && Array.isArray(q.options) && q.options.length >= 4).slice(0, 10).map((q) => ({ q: String(q.q).trim(), options: q.options.slice(0, 4).map((o) => String(o).replace(/^\s*[ก-ง][.)]\s*/, "").trim()), answer: Math.max(0, Math.min(3, Number.isInteger(Number(q.answer)) ? Number(q.answer) : UT_L.indexOf(String(q.answer).trim()[0]))), why: String(q.why ?? "").trim() }));
+    const inds = all.filter((i) => (u.indicator_codes ?? []).includes(i.code)), valid = inds.map((i) => i.code);
+    const out = await callAI(promptUnitTest({ subject: subjName(c.subject_id), grade: c.grade, unit: u, plans: S.plans, indicators: inds }));
+    const qs = (out.questions ?? []).filter((q) => q?.q && Array.isArray(q.options) && q.options.length >= 4).slice(0, 10).map((q) => ({ q: String(q.q).trim(), options: q.options.slice(0, 4).map((o) => String(o).replace(/^\s*[ก-ง][.)]\s*/, "").trim()), answer: Math.max(0, Math.min(3, Number.isInteger(Number(q.answer)) ? Number(q.answer) : UT_L.indexOf(String(q.answer).trim()[0]))), why: String(q.why ?? "").trim(), ind: utCodes(q.ind, valid), level: UT_LV.includes(q.level) ? q.level : "" }));
     if (qs.length < 10) throw new Error(`AI ออกข้อสอบได้ ${qs.length} ข้อ ไม่ครบ 10 ข้อ ลองใหม่`);
     await utSaveDoc(qs); await savePlan(); renderPlanEditor(); toast("สร้างข้อสอบแล้ว ตรวจ/แก้ แล้วกด เปิดแนบลงแผนนี้", "ok");
+  }),
+  "ut-tag": (b) => busy(b, async () => {
+    collectPlan(); const qs = utFromDom(); if (!qs?.length) return; const c = S.course, u = S.unit, all = await courseIndicators(), inds = all.filter((i) => (u.indicator_codes ?? []).includes(i.code)), valid = inds.map((i) => i.code);
+    toast("AI กำลังระบุตัวชี้วัดและระดับพุทธิพิสัย...");
+    const out = await callAI(promptUnitTestTags({ grade: c.grade, questions: qs, indicators: inds })); let n = 0;
+    (out.tags ?? []).forEach((t) => { const q = qs[Number(t.i) - 1]; if (!q) return; q.ind = utCodes(t.ind, valid); if (UT_LV.includes(t.level)) q.level = t.level; n++; });
+    if (!n) throw new Error("AI ตอบไม่ตรง ลองใหม่"); await utSaveDoc(qs); await savePlan(); renderPlanEditor(); toast(`ระบุตัวชี้วัด/พุทธิพิสัยแล้ว ${n} ข้อ ตรวจก่อนใช้`, "ok");
   }),
   "ut-save": (b) => busy(b, async () => { collectPlan(); const qs = utFromDom(); if (!qs?.length) return; await utSaveDoc(qs); await savePlan(); renderPlanEditor(); toast("บันทึกข้อสอบแล้ว (แผนแรกและแผนสุดท้ายที่แนบไว้อัปเดตตาม)", "ok"); }),
   "ut-toggle": (b) => busy(b, async () => {

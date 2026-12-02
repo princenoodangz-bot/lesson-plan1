@@ -310,7 +310,7 @@ export function parseAttachment(body) {
       out.push({ t: "p", text: `ระดับ ${rows[0][0]}${rows[0][1] ? ` (${rows[0][1]})` : ""}: ${rows[0][2]}` }); continue; }
     if ((L[i].match(/\|/g) ?? []).length >= 1 && L[i].trim().includes("|")) { const g = []; while (i < L.length && L[i].includes("|")) { g.push(L[i].split("|").map((c) => c.trim()).filter((c, k, a) => !(c === "" && (k === 0 || k === a.length - 1)))); i++; }
       const rows = g.filter((r) => !r.every((c) => /^[-:\s]+$/.test(c))), n = Math.max(...rows.map((r) => r.length));
-      if (rows.length >= 2 && n >= 2) { out.push({ t: "tbl", head: rows[0], rows: rows.slice(1).map((r) => Array.from({ length: n }, (_, k) => r[k] ?? "")), w: (n >= 4 && rows.slice(0, 6).every((r) => r.slice(1).every((c) => String(c).length <= 14))) ? [16 - 2.0 * (n - 1), ...Array(n - 1).fill(2.0)] : Array.from({ length: n }, () => 16 / n) }); continue; }
+      if (rows.length >= 2 && n >= 2) { out.push({ t: "tbl", head: rows[0], rows: rows.slice(1).map((r) => Array.from({ length: n }, (_, k) => r[k] ?? "")), w: (n >= 4 && rows.slice(0, 6).every((r) => r.slice(1).every((c) => String(c).length <= 14))) ? [16 - 2.0 * (n - 1), ...Array(n - 1).fill(2.0)] : rows[0][0] === "ข้อ" && n >= 3 ? [1.3, ...Array(n - 1).fill((16 - 1.3) / (n - 1))] : Array.from({ length: n }, () => 16 / n) }); continue; }
       rows.forEach((r) => out.push({ t: "p", text: r.join(" | ") })); continue; }
     if (/^#\s+\S/.test(L[i])) { out.push({ t: "h", text: L[i].replace(/^#\s+/, "") }); i++; continue; }
     if (L[i].trim()) { const m = L[i].match(/^(.*?)\s*[.…_·]{6,}\s*$/); if (m) { if (m[1].trim()) out.push({ t: "p", text: m[1] }); out.push({ t: "dots" }); } else out.push({ t: "p", text: L[i] }); } i++;
@@ -492,7 +492,12 @@ ${lines(indicators ?? [])}
 เรื่องของแผนทั้งหมดในหน่วย (ข้อสอบต้องครอบคลุมทั้งหน่วย):
 ${(plans ?? []).map((p) => `แผนที่ ${p.seq}: ${p.title}${p.sections?.objectives?.K ? " — K: " + String(p.sections.objectives.K).replace(/\s+/g, " ").slice(0, 160) : ""}`).join("\n")}
 กฎ: 10 ข้อ ข้อละ 1 คะแนน (รวม 10) ตัวเลือก 4 ข้อ (ก ข ค ง) คำตอบถูกข้อเดียว กระจายตำแหน่งคำตอบให้หลากหลาย เรียงจากง่ายไปยาก ภาษาง่ายเหมาะกับ ป.${grade} วัดตามตัวชี้วัดและเรื่องของแผนในหน่วยนี้เท่านั้น ตัวเลือกไม่ต้องขึ้นต้นด้วย ก. ข.
-ตอบ JSON เท่านั้น: {"questions":[{"q":"...","options":["...","...","...","..."],"answer":0,"why":"เหตุผลสั้น ๆ"}]} (answer = ตำแหน่งตัวเลือกที่ถูก 0-3)`;
+แต่ละข้อต้องระบุ "ind" = รหัสตัวชี้วัดที่ข้อนั้นวัด (ใช้เฉพาะรหัสจากรายการตัวชี้วัดด้านบน คัดลอกรหัสให้ตรง เช่น ["พ 4.1 ป.5/1"]) และ "level" = ระดับพุทธิพิสัยของข้อนั้น เลือก 1 อย่างจาก: จำ, เข้าใจ, ประยุกต์ใช้, วิเคราะห์, ประเมินค่า, สร้างสรรค์ (ข้อสอบ ป.ต้น-กลางใช้จำ/เข้าใจเป็นหลัก มีประยุกต์ใช้/วิเคราะห์บ้าง) ส่วน "why" คือเหตุผลที่ตัวเลือกนั้นถูก (ห้ามเขียนรหัสตัวชี้วัดใน why)
+ตอบ JSON เท่านั้น: {"questions":[{"q":"...","options":["...","...","...","..."],"answer":0,"ind":["รหัส"],"level":"เข้าใจ","why":"เหตุผลสั้น ๆ"}]} (answer = ตำแหน่งตัวเลือกที่ถูก 0-3)`;
+}
+export function promptUnitTestTags({ grade, questions, indicators }) {
+  return `ระบุ "ตัวชี้วัด" และ "ระดับพุทธิพิสัย" ของข้อสอบแต่ละข้อต่อไปนี้ (ป.${grade})
+ตัวชี้วัดที่เลือกได้:\n${lines(indicators ?? [])}\nข้อสอบ:\n${(questions ?? []).map((q, i) => `${i + 1}. ${q.q} | ตอบ: ${q.options?.[q.answer] ?? ""}`).join("\n")}\nระดับพุทธิพิสัยเลือก 1 อย่าง: จำ, เข้าใจ, ประยุกต์ใช้, วิเคราะห์, ประเมินค่า, สร้างสรรค์\nใช้เฉพาะรหัสตัวชี้วัดจากรายการ คัดลอกรหัสให้ตรง\nตอบ JSON เท่านั้น: {"tags":[{"i":1,"ind":["รหัส"],"level":"เข้าใจ"}]}`;
 }
 export const ROSTER_PREFIX = "บัญชีรายชื่อประเมิน";
 export function orderAtts(sec) {
@@ -505,7 +510,8 @@ export function orderAtts(sec) {
       const ex = [`# ${hd}`, "ชื่อ-สกุล ........................................ ชั้น ........ เลขที่ ........ คะแนน ........ / 10", "คำชี้แจง : แบบทดสอบมี 10 ข้อ ข้อละ 1 คะแนน ให้นักเรียนเลือกคำตอบที่ถูกที่สุดเพียงข้อเดียว"];
       sn.questions.forEach((q, i) => { ex.push(`${i + 1}. ${cl(q.q)}`); const o = (q.options ?? []).map((t, k) => `${L[k]}. ${cl(t)}`); ex.push(`      ${o[0] ?? ""}      ${o[1] ?? ""}`); ex.push(`      ${o[2] ?? ""}      ${o[3] ?? ""}`); });
       list.push({ title: hd, body: ex.join("\n"), compact: true, images: [] });
-      const ky = [`# เฉลย${hd}`, "ข้อ | คำตอบที่ถูก | เหตุผลสั้น ๆ", ...sn.questions.map((q, i) => `${i + 1} | ${L[Number(q.answer)] ?? "ก"}. ${cl(q.options?.[Number(q.answer)])} | ${cl(q.why) || "-"}`), "คะแนนเต็ม 10 คะแนน (ข้อละ 1 คะแนน)"];
+      const cnt = {}; sn.questions.forEach((q) => { if (q.level) cnt[q.level] = (cnt[q.level] ?? 0) + 1; });
+      const ky = [`# เฉลย${hd}`, "ข้อ | คำตอบที่ถูก | ตัวชี้วัด | พุทธิพิสัย | เหตุผลสั้น ๆ", ...sn.questions.map((q, i) => `${i + 1} | ${L[Number(q.answer)] ?? "ก"}. ${cl(q.options?.[Number(q.answer)])} | ${cl((q.ind ?? []).join(", ")) || "-"} | ${cl(q.level) || "-"} | ${cl(q.why) || "-"}`), "คะแนนเต็ม 10 คะแนน (ข้อละ 1 คะแนน)", ...(Object.keys(cnt).length ? [`สรุปพุทธิพิสัย: ${Object.entries(cnt).map(([k, v]) => `${k} ${v} ข้อ`).join(", ")}`] : [])];
       list.push({ title: `เฉลย${hd}`, body: ky.join("\n"), compact: true, images: [] });
     });
   }
