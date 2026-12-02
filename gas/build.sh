@@ -8,6 +8,9 @@ cd $W
 sed -i '1s/.*/const DEMO = false;/' assets/app.js
 sed -i '2s/.*/import { createClient } from "..\/gas\/gas.js";/' assets/app.js
 sed -i 's#url(assets/fonts/THSarabunNew-webfont.woff)#url(${window.__F.r})#; s#url(assets/fonts/THSarabunNew_bold-webfont.woff)#url(${window.__F.b})#; s#url(assets/fonts/THSarabunNew_italic-webfont.woff)#url(${window.__F.i})#; s#url(assets/fonts/THSarabunNew_bolditalic-webfont.woff)#url(${window.__F.bi})#' assets/app.js
+sed -i 's#"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"#"gemini-3.6-flash", "gemini-3.8-flash"#' assets/app.js
+sed -i 's#st.ai_model ?? "gemini-2.5-flash"#(/^gemini-2\\.5/.test(st.ai_model || "") ? "gemini-3.7-flash" : (st.ai_model || "gemini-3.7-flash"))#' assets/app.js
+sed -i 's#\$("\#sModel").value.trim() || "gemini-2.5-flash"#$("\#sModel").value.trim() || "gemini-3.7-flash"#' assets/app.js
 sed -i 's#navigator.serviceWorker.register("sw.js")#Promise.resolve()#' assets/app.js
 sed -i 's#^  \${refCard()}$#  ${refCard()}\n  ${window.__driveCard?.() ?? ""}#' assets/app.js
 sed -i 's#\$("\#t7").innerHTML = `$#$("\#t7").innerHTML = `${window.__needCard?.() ?? ""}#' assets/app.js

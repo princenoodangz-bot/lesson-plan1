@@ -25,6 +25,8 @@ function drawNow() {
   const el = document.getElementById("drvCard"); if (el) el.innerHTML = cardInner();
   const nd = document.getElementById("needCard"); if (nd) nd.innerHTML = needInner();
 }
+const subjOpts = () => { const S = window.__S || {}, cur = S.course?.subject_id; return (S.subjects || []).map((x) => `<option value="${x.id}" ${x.id === cur ? "selected" : ""}>${esc(x.name)}</option>`).join(""); };
+const curGrade = () => Number(window.__S?.course?.grade) || 1;
 const kindName = (k) => (KINDS.find((x) => x[0] === k) || KINDS[6])[1];
 function cardInner() {
   const refs = state.refs;
@@ -34,6 +36,8 @@ function cardInner() {
   <label>ชื่อเรียก<input id="drvTitle" placeholder="เช่น ตัวชี้วัดสุขศึกษา ป.3"></label>
   <label>ลิงก์ Google Drive<input id="drvUrl" placeholder="https://drive.google.com/file/d/..."></label></div>
   <div class="row" style="margin:8px 0"><button class="btn accent" data-act="drv-add">+ เพิ่มลิงก์</button></div>
+  <div class="row" style="margin:6px 0"><label style="flex-direction:row;align-items:center;gap:6px">วิชา <select id="drvSubj">${subjOpts()}</select></label><label style="flex-direction:row;align-items:center;gap:6px">ชั้น <select id="drvGrade">${[1,2,3,4,5,6].map((g) => `<option value="${g}" ${g === curGrade() ? "selected" : ""}>ป.${g}</option>`).join("")}</select></label><button class="btn" data-act="drv-scan">🔍 ให้ AI ตรวจเอกสารที่ติ๊ก "ให้ AI ใช้" แล้วทำเช็กลิสต์</button></div>
+  <div id="drvScan">${state.scan || ""}</div>
   <div class="list">${refs ? refs.map((r) => `<div class="item"><div><div class="t">${esc(r.title)} <span class="pill">${esc(kindName(r.kind))}</span>${r.active ? ' <span class="pill ok">AI ใช้อยู่</span>' : ""}</div><div class="muted small" style="word-break:break-all">${esc(r.url)}</div></div>
   <div class="row"><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" data-act="drv-use" data-id="${r.id}" ${r.active ? "checked" : ""} style="width:auto"> ให้ AI ใช้</label><button class="btn small" data-act="drv-check" data-id="${r.id}">ตรวจลิงก์</button><a class="btn small" href="${esc(r.url)}" target="_blank" rel="noopener">เปิด</a><button class="btn small" data-act="drv-del" data-id="${r.id}">ลบ</button></div></div>`).join("") || '<div class="muted">ยังไม่มีลิงก์</div>' : '<div class="muted">กำลังโหลด...</div>'}</div>`;
 }
@@ -66,6 +70,18 @@ document.addEventListener("click", async (e) => {
       const { error } = await sb.from("drive_refs").insert({ title, url, file_id: fileId(url), kind: document.getElementById("drvKind").value, mime: r.body.mime, active: false });
       if (error) throw new Error(error.message);
       await load(); drawNow(); toast("เพิ่มลิงก์แล้ว (" + r.body.name + ")");
+    } else if (act === "drv-scan") {
+      if (!(state.refs || []).some((r) => r.active)) return toast("ติ๊ก \"ให้ AI ใช้\" ที่หลักสูตรสถานศึกษาก่อน");
+      const S = window.__S, sid = document.getElementById("drvSubj").value, grade = document.getElementById("drvGrade").value;
+      const sname = (S.subjects || []).find((x) => String(x.id) === sid)?.name || "";
+      b.disabled = true; document.getElementById("drvScan").innerHTML = '<p class="muted">AI กำลังอ่านเอกสาร อาจใช้เวลา 1-2 นาที...</p>';
+      const prompt = `อ่านเอกสารหลักสูตรสถานศึกษาที่แนบ แล้วตรวจว่ามีข้อมูลของกลุ่มสาระ "${sname}" ชั้นประถมศึกษาปีที่ ${grade} ครบหรือไม่ ตรวจรายการต่อไปนี้ทีละข้อ ห้ามเดา ถ้าไม่พบให้ตอบ found เป็น false\nรายการ 1 มาตรฐานการเรียนรู้ 2 ตัวชี้วัด (นับจำนวนที่พบ) 3 คำอธิบายรายวิชา 4 โครงสร้างรายวิชา 5 เวลาเรียนรวมต่อปีหรือต่อภาคเรียน 6 หน่วยการเรียนรู้ 7 เกณฑ์การวัดและประเมินผล 8 สมรรถนะสำคัญหรือคุณลักษณะอันพึงประสงค์\nตอบเป็น JSON {"items":[{"name":"ชื่อรายการ","found":true,"detail":"สรุปสั้น ๆ ว่าพบอะไร อยู่หน้าไหนถ้าทราบ"}],"note":"ข้อสังเกตสั้น ๆ"}`;
+      const res = await fetch("https://gas.local/functions/v1/ai-generate", { method: "POST", body: JSON.stringify({ prompt, json: true }) });
+      const out = await res.json();
+      if (!res.ok) throw new Error(out.error || "AI ตรวจไม่สำเร็จ");
+      let j; try { j = JSON.parse(String(out.text).replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim()); } catch { throw new Error("AI ตอบไม่เป็น JSON ลองกดอีกครั้ง"); }
+      state.scan = `<div class="list">${(j.items || []).map((i) => `<div class="item"><div><div class="t">${i.found ? "✅" : "⬜"} ${esc(i.name)}</div><div class="muted small">${esc(i.detail || "")}</div></div></div>`).join("")}</div>${j.note ? `<p class="muted small">${esc(j.note)}</p>` : ""}`;
+      drawNow();
     } else if (act === "drv-check") {
       const r = state.refs.find((x) => x.id === b.dataset.id); toast("กำลังตรวจ...");
       const out = await gsr("edge", "drive-check", { url: r.url, file_id: r.file_id });

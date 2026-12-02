@@ -4,7 +4,7 @@ var OWNER = 'me';
 var TS_TABLES = {app_settings:1,core_contents:1,course_structures:1,curriculum_books:1,curriculum_structures:1,lesson_plans:1,openai_wallet:1,school_structures:1};
 var DEF = {
   api_keys:{provider:'gemini',enabled:true,priority:100,daily_limit:250,used_today:0},
-  app_settings:{ai_model:'gemini-2.5-flash',deputy_name:'',director_name:'',show_deputy:true},
+  app_settings:{ai_model:'gemini-3.7-flash',deputy_name:'',director_name:'',show_deputy:true},
   core_contents:{content:''},
   course_structure_rows:{hours:0,indicator_codes:[],kind:'unit',score_weight:0},
   course_structures:{semester_count:2},
@@ -166,7 +166,10 @@ function keyRows_() {
     .sort(function (a, b) { return (a.priority - b.priority) || String(a.created_at).localeCompare(String(b.created_at)); });
 }
 function keyUpd_(id, upd) { var rows = all_('api_keys'); var r = rows.filter(function (x) { return x.id === id; })[0]; if (!r) return; for (var k in upd) r[k] = upd[k]; put_('api_keys', [r]); }
-function aiModel_() { var s = all_('app_settings')[0]; return (s && s.ai_model) || 'gemini-2.5-flash'; }
+// Google ปิดรุ่น 2.5 ไม่ให้ผู้ใช้ใหม่แล้ว (404) จึงสลับเป็นรุ่น 3.x อัตโนมัติ
+var MODEL_DEFAULT = 'gemini-3.7-flash', MODEL_LITE = 'gemini-3.5-flash-lite';
+function fixModel_(m) { return (!m || /^gemini-2\.5/.test(m)) ? MODEL_DEFAULT : m; }
+function aiModel_() { var s = all_('app_settings')[0]; return fixModel_(s && s.ai_model); }
 function gem_(model, key, payload) {
   var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(payload), muteHttpExceptions: true });
   return { status: res.getResponseCode(), text: res.getContentText() };
@@ -187,7 +190,7 @@ function aiGenerate_(b) {
   var started = Date.now(), BUDGET = 280000;
   var isImg = b.image === true, keys = keyRows_();
   if (!keys.length) return { status: 400, body: { error: 'ยังไม่มี API key ในหน้าตั้งค่า', code: 'NO_KEYS' } };
-  var model = b.model; if (!model && isImg) model = 'gemini-2.5-flash-image'; if (!model) model = aiModel_();
+  var model = b.model; if (!model && isImg) model = 'gemini-3.1-flash-image'; if (!model) model = aiModel_();
   if (!/^[a-zA-Z0-9._-]+$/.test(model)) return { status: 400, body: { error: 'ชื่อโมเดลไม่ถูกต้อง' } };
   var nowIso = new Date().toISOString();
   var ready = isImg ? keys : keys.filter(function (k) { return !k.exhausted_until || k.exhausted_until < nowIso; });
@@ -196,7 +199,7 @@ function aiGenerate_(b) {
   if (b.action === 'list_models') {
     for (var i = 0; i < order.length; i++) {
       var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': order[i].api_key }, muteHttpExceptions: true });
-      if (r.getResponseCode() === 200) { var j = JSON.parse(r.getContentText()); return { status: 200, body: { models: (j.models || []).filter(function (m) { return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0; }).map(function (m) { return String(m.name).replace(/^models\//, ''); }), key_label: order[i].label } }; }
+      if (r.getResponseCode() === 200) { var j = JSON.parse(r.getContentText()); return { status: 200, body: { models: (j.models || []).filter(function (m) { return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0; }).map(function (m) { return String(m.name).replace(/^models\//, ''); }).filter(function (n) { return /^gemini/.test(n) && !/^gemini-2\.5|tts|image|transcribe|robotics|computer-use|omni|banana|lyria/.test(n); }), key_label: order[i].label } }; }
     }
     return { status: 502, body: { error: 'ดึงรายชื่อโมเดลไม่ได้ (ตรวจคีย์)' } };
   }
@@ -227,7 +230,7 @@ function aiGenerate_(b) {
   else if (b.json) { payload.generationConfig.responseMimeType = 'application/json'; if (b.schema) payload.generationConfig.responseSchema = b.schema; }
   if (b.system) payload.systemInstruction = { parts: [{ text: String(b.system) }] };
   var models = [model];
-  if (!isImg && !b.model && /^gemini-2\.5-flash$/.test(model)) models.push('gemini-2.5-flash-lite');
+  if (!isImg && !b.model && model !== MODEL_LITE) models.push(MODEL_LITE);
   for (var mi = 0; mi < models.length; mi++) {
     var mdl = models[mi];
     if (!isImg && /^gemini-2\.5-flash/.test(mdl)) payload.generationConfig.thinkingConfig = { thinkingBudget: 0 };
@@ -272,7 +275,7 @@ function curFetch_(b) {
   var t0 = Date.now(), keys = keyRows_();
   if (!b.prompt) return { status: 400, body: { error: 'ไม่มี prompt' } };
   if (!keys.length) return { status: 400, body: { error: 'ยังไม่มี API key', code: 'NO_KEYS' } };
-  var m1 = aiModel_(), models = m1 === 'gemini-2.5-flash' ? [m1] : [m1, 'gemini-2.5-flash'];
+  var m1 = aiModel_(), models = m1 === MODEL_DEFAULT ? [m1] : [m1, MODEL_DEFAULT];
   var sets = [['url+search', [{ url_context: {} }, { google_search: {} }]], ['url', [{ url_context: {} }]], ['search', [{ google_search: {} }]]], attempts = [];
   for (var i = 0; i < keys.length; i++) for (var m = 0; m < models.length; m++) for (var s = 0; s < sets.length; s++) {
     if (280000 - (Date.now() - t0) < 20000) return { status: 504, body: { error: 'หมดเวลารอโมเดล', attempts: attempts } };
