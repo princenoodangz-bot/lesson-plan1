@@ -200,7 +200,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     [...hid].sort((a, b) => b - a).forEach((n) => { if (starts[n] != null && starts[n + 1] != null) out.splice(starts[n], starts[n + 1] - starts[n]); });
     // attachments (worksheets / rubric)
     attachmentSheets(orderAtts(sec)).forEach((a, ai) => {
-      const nl = String(a.body ?? "").split("\n").length, zs = undefined;
+      const nl = String(a.body ?? "").split("\n").length, zs = a.small ? 26 : undefined;
       if ((a.images ?? []).length) {
         const MAXW = Math.round((11906 - 2 * cm(1)) / 15), MAXH = Math.round((16838 - 2 * cm(1)) / 15 * 0.97);
         out.push({ __img: a.images.map((m) => {

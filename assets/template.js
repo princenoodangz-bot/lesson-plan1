@@ -310,7 +310,7 @@ export function parseAttachment(body) {
       out.push({ t: "p", text: `ระดับ ${rows[0][0]}${rows[0][1] ? ` (${rows[0][1]})` : ""}: ${rows[0][2]}` }); continue; }
     if ((L[i].match(/\|/g) ?? []).length >= 1 && L[i].trim().includes("|")) { const g = []; while (i < L.length && L[i].includes("|")) { g.push(L[i].split("|").map((c) => c.trim()).filter((c, k, a) => !(c === "" && (k === 0 || k === a.length - 1)))); i++; }
       const rows = g.filter((r) => !r.every((c) => /^[-:\s]+$/.test(c))), n = Math.max(...rows.map((r) => r.length));
-      if (rows.length >= 2 && n >= 2) { out.push({ t: "tbl", head: rows[0], rows: rows.slice(1).map((r) => Array.from({ length: n }, (_, k) => r[k] ?? "")), w: (n >= 4 && rows.slice(0, 6).every((r) => r.slice(1).every((c) => String(c).length <= 14))) ? [16 - 2.0 * (n - 1), ...Array(n - 1).fill(2.0)] : rows[0][0] === "ข้อ" && n >= 3 ? [1.3, ...Array(n - 1).fill((16 - 1.3) / (n - 1))] : Array.from({ length: n }, () => 16 / n) }); continue; }
+      if (rows.length >= 2 && n >= 2) { out.push({ t: "tbl", head: rows[0], rows: rows.slice(1).map((r) => Array.from({ length: n }, (_, k) => r[k] ?? "")), w: (n >= 4 && rows.slice(0, 6).every((r) => r.slice(1).every((c) => String(c).length <= 14))) ? [16 - 2.0 * (n - 1), ...Array(n - 1).fill(2.0)] : rows[0][0] === "ข้อ" && n === 5 ? [1.0, 6.4, 3.2, 2.9, 3.8] : rows[0][0] === "ข้อ" && n >= 3 ? [1.3, ...Array(n - 1).fill((16 - 1.3) / (n - 1))] : Array.from({ length: n }, () => 16 / n) }); continue; }
       rows.forEach((r) => out.push({ t: "p", text: r.join(" | ") })); continue; }
     if (/^#\s+\S/.test(L[i])) { out.push({ t: "h", text: L[i].replace(/^#\s+/, "") }); i++; continue; }
     if (L[i].trim()) { const m = L[i].match(/^(.*?)\s*[.…_·]{6,}\s*$/); if (m) { if (m[1].trim()) out.push({ t: "p", text: m[1] }); out.push({ t: "dots" }); } else out.push({ t: "p", text: L[i] }); } i++;
@@ -512,8 +512,8 @@ export function orderAtts(sec) {
       const fb = [`# ${hd}`, ...qs2.flatMap((q) => [`${q.n}. ${q.text}`, ...q.options.map((o) => "      " + o)])];
       list.push({ title: hd, body: fb.join("\n"), exam, compact: true, images: [] });
       const cnt = {}; sn.questions.forEach((q) => { const l = q.level === "จำ" ? "ความจำ" : q.level; if (l) cnt[l] = (cnt[l] ?? 0) + 1; });
-      const ky = [`# เฉลย${hd}`, "ข้อ | คำตอบที่ถูก | ตัวชี้วัด | พุทธิพิสัย | เหตุผลสั้น ๆ", ...sn.questions.map((q, i) => `${i + 1} | ${L[Number(q.answer)] ?? "ก"}. ${cl(q.options?.[Number(q.answer)])} | ${cl((q.ind ?? []).join(", ")) || "-"} | ${cl(q.level === "จำ" ? "ความจำ" : q.level) || "-"} | ${cl(q.why) || "-"}`), "คะแนนเต็ม 10 คะแนน (ข้อละ 1 คะแนน)", ...(Object.keys(cnt).length ? [`สรุปพุทธิพิสัย: ${Object.entries(cnt).map(([k, v]) => `${k} ${v} ข้อ`).join(", ")}`] : [])];
-      list.push({ title: `เฉลย${hd}`, body: ky.join("\n"), compact: true, images: [] });
+      const ky = [`# เฉลย${hd}`, "ข้อ | คำตอบที่ถูก | ตัวชี้วัด | พุทธิพิสัย | เหตุผลสั้น ๆ", ...sn.questions.map((q, i) => `${i + 1} | ${L[Number(q.answer)] ?? "ก"}. ${cl(q.options?.[Number(q.answer)]).slice(0, 46)} | ${cl((q.ind ?? []).join(", ")) || "-"} | ${cl(q.level === "จำ" ? "ความจำ" : q.level) || "-"} | ${cl(q.why) || "-"}`), "คะแนนเต็ม 10 คะแนน (ข้อละ 1 คะแนน)", ...(Object.keys(cnt).length ? [`สรุปพุทธิพิสัย: ${Object.entries(cnt).map(([k, v]) => `${k} ${v} ข้อ`).join(", ")}`] : [])];
+      list.push({ title: `เฉลย${hd}`, body: ky.join("\n"), compact: true, small: true, images: [] });
     });
   }
   if (sec?.use_central && (sec.central_rubric ?? []).length) { // เกณฑ์กลางแทนเกณฑ์ของแผน (ไม่แก้ของเดิม)
