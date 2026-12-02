@@ -944,10 +944,10 @@ function rubItems(body) {
   return out;
 }
 const bandsText = (mx) => { const a = Math.ceil(mx * 8 / 9), b = Math.ceil(mx * 6 / 9), c = Math.ceil(mx * 4 / 9); return `เกณฑ์ตัดสินระดับคุณภาพ (คะแนนเต็ม ${mx}): ${a}-${mx} คะแนน ดีมาก, ${b}-${a - 1} ดี (ผ่านเกณฑ์), ${c}-${b - 1} พอใช้, ต่ำกว่า ${c} ปรับปรุง`; };
-const rosterBody = (sec, i, roster) => {
+const rosterBody = (sec, i, roster, title = S.plan?.title ?? "") => {
   const name = rubName(sec, i), cen = sec.use_central ? (sec.central_rubric ?? []).find((x) => x.name === name)?.body : null, own = cen ?? sec.rubric?.[i] ?? "";
   const kws = i === kIndex(sec) && sec.k_ws && !cen && (sec.attachments ?? []).find((a) => a.ws)?.ws;
-  const head = `# บัญชีรายชื่อนักเรียนเพื่อประเมิน เรื่อง ${S.plan?.title ?? ""} : ${name}${roster.data?.room ? ` (${roster.data.room})` : ""}`, st = roster.data?.students ?? [];
+  const head = `# บัญชีรายชื่อนักเรียนเพื่อประเมิน เรื่อง ${title} : ${name}${roster.data?.room ? ` (${roster.data.room})` : ""}${cen ? " — ใช้เกณฑ์กลาง รายชื่อตามเกณฑ์กลาง" : ""}`, st = roster.data?.students ?? [];
   let cols, mx, tail = [];
   if (kws) { cols = (kws.questions ?? []).map((q, k) => `ข้อ ${k + 1} (${q.score} คะแนน)`); mx = 10; tail = ["รวม (10 คะแนน)", "ร้อยละ", "ผลการประเมิน (ผ่าน/ไม่ผ่าน)"]; }
   else { const its = rubItems(own); if (its.length && its.length <= 5) { cols = its.map((t) => `${t.length > 34 ? t.slice(0, 33) + "…" : t} (3 คะแนน)`); mx = its.length * 3; } else { cols = []; mx = its.length ? its.length * 3 : 9; }
@@ -957,10 +957,15 @@ const rosterBody = (sec, i, roster) => {
     kws ? "เกณฑ์การผ่าน ได้คะแนน 6 คะแนนขึ้นไป (ร้อยละ 60) ถือว่าผ่านเกณฑ์" : bandsText(mx),
     "ลงชื่อ ..................................................... ผู้ประเมิน"].join("\n");
 };
+// แนบ/อัปเดตรายชื่อนักเรียนตามเกณฑ์ที่ใช้อยู่ของแผน (เกณฑ์กลางหรือเกณฑ์ของแผน)
+function rosterAttach(sec, roster, title, which) {
+  sec.attachments ??= [];
+  for (const i of which) { const t = rosterTitle(sec, i), body = rosterBody(sec, i, roster, title), ex = sec.attachments.find((a) => a.title === t); if (ex) { ex.body = body; ex.compact = true; } else sec.attachments.push({ title: t, body, compact: true }); }
+}
 function rosterSection(sec, i) {
   const n = (sec.assessment ?? []).length, no = 15 + n + i, r = activeRoster(), title = rosterTitle(sec, i), att = (sec.attachments ?? []).some((a) => a.title === title);
-  const pill = att ? '<span class="pill ok">แนบ Word แล้ว</span>' : '<span class="pill bad">ยังไม่แนบ Word</span>';
-  const body = r ? `<div class="muted small">ใช้รายชื่อ: <b>${esc(r.title)}</b> · ${(r.data?.students ?? []).length} คน (เปลี่ยน/อัปโหลดรายชื่อที่หน้าตั้งค่า)</div>
+  const pill = (att ? '<span class="pill ok">แนบ Word แล้ว</span>' : '<span class="pill bad">ยังไม่แนบ Word</span>') + (sec.use_central ? ' <span class="pill ok">ใช้เกณฑ์กลาง</span>' : "");
+  const body = r ? `<div class="muted small">ใช้รายชื่อ: <b>${esc(r.title)}</b> · ${(r.data?.students ?? []).length} คน (เปลี่ยน/อัปโหลดรายชื่อที่หน้าตั้งค่า)</div>${sec.use_central ? '<div class="small" style="color:#1f9d63"><b>📋 ใช้เกณฑ์กลาง — รายชื่อนักเรียนตามเกณฑ์กลาง</b> (คอลัมน์ตามรายการในเกณฑ์กลาง)</div>' : ""}
     <div class="tablewrap" style="max-height:220px;overflow:auto"><table><tr><th>เลขที่</th><th>ชื่อ - สกุล</th></tr>${(r.data?.students ?? []).map((s) => `<tr><td>${esc(s.no)}</td><td>${esc(s.name)}</td></tr>`).join("")}</table></div>
     <div class="row"><button type="button" class="btn small ${att ? "green" : "danger"}" data-act="t4-ros-att" data-i="${i}">${att ? "✔ แนบแล้ว (กดเพื่ออัปเดตใน Word)" : "＋ แนบรายชื่อต่อท้ายไฟล์ Word"}</button>${i === 0 ? '<button type="button" class="btn small accent" data-act="t4-ros-att" data-i="all">＋ แนบรายชื่อครบทุกรายการ</button>' : ""}${att ? `<button type="button" class="btn small danger" data-act="t4-ros-del" data-i="${i}">🗑 เอาออกจาก Word</button>` : ""}</div>`
     : `<div class="muted small">ยังไม่มีรายชื่อนักเรียน ไปที่ <a href="#" data-act="go-settings">⚙ ตั้งค่า → 👩‍🎓 รายชื่อนักเรียน</a> ดาวน์โหลดไฟล์ตัวอย่าง กรอกแล้วอัปโหลด</div>`;
@@ -2179,16 +2184,16 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
     const { data: { user } } = await sb.auth.getUser(); await loadRefs(); const doc = cenDoc(), data = { course_id: c.id, rubrics, plans: [...selIds] };
     if (doc) must(await sb.from("reference_docs").update({ data, title: `เกณฑ์กลาง ${subjName(c.subject_id)} ป.${c.grade}` }).eq("id", doc.id));
     else must(await sb.from("reference_docs").insert({ owner_id: user.id, title: `เกณฑ์กลาง ${subjName(c.subject_id)} ป.${c.grade}`, kind: "central_rubric", source_name: "เกณฑ์กลาง", data }));
-    await loadRefs(); let on = 0, off = 0;
+    await loadRefs(); let on = 0, off = 0; const ros = activeRoster();
     for (const p of CEN.plans) {
       const want = selIds.has(p.id), was = !!p.sections?.use_central; let sections = null;
-      if (want) { sections = { ...(p.sections ?? {}), use_central: true, central_rubric: cenSnap(rubrics, p) }; on++; }
-      else if (was) { sections = { ...(p.sections ?? {}) }; delete sections.use_central; delete sections.central_rubric; off++; }
+      if (want) { sections = { ...(p.sections ?? {}), use_central: true, central_rubric: cenSnap(rubrics, p) }; on++; const full = { ...emptySections(), ...sections }; if (ros) { rosterAttach(full, ros, p.title, full.assessment.map((_, k) => k)); sections = { ...sections, attachments: full.attachments }; } }
+      else if (was) { sections = { ...(p.sections ?? {}) }; delete sections.use_central; delete sections.central_rubric; off++; const full = { ...emptySections(), ...sections }; if (ros && (full.attachments ?? []).some((a) => a.title.startsWith(ROSTER_PREFIX))) { (full.attachments ?? []).filter((a) => a.title.startsWith(ROSTER_PREFIX)).forEach(() => {}); const idx = full.assessment.map((_, k) => k).filter((k) => full.attachments.some((a) => a.title === rosterTitle(full, k))); rosterAttach(full, ros, p.title, idx); sections = { ...sections, attachments: full.attachments }; } }
       if (sections) { must(await sb.from("lesson_plans").update({ sections, updated_at: new Date().toISOString() }).eq("id", p.id)); if (S.plan?.id === p.id) S.plan.sections = { ...S.plan.sections, ...sections }; if (!want && S.plan?.id === p.id) { delete S.plan.sections.use_central; delete S.plan.sections.central_rubric; } }
     }
-    CEN.loaded = null; await loadPlans(); render11(); toast(`บันทึกเกณฑ์กลางแล้ว · ใช้กับ ${on} แผน${off ? ` · เลิกใช้ ${off} แผน` : ""}`, "ok");
+    CEN.loaded = null; await loadPlans(); render11(); toast(`บันทึกเกณฑ์กลางแล้ว · ใช้กับ ${on} แผน${off ? ` · เลิกใช้ ${off} แผน` : ""}${ros ? " · ทำรายชื่อนักเรียนตามเกณฑ์กลางให้แล้ว" : " · ยังไม่มีรายชื่อนักเรียน (อัปโหลดที่ตั้งค่า แล้วบันทึกอีกครั้ง)"}`, "ok");
   }),
-  "t4-cen-off": (b) => busy(b, async () => { collectPlan(); const sec = S.plan.sections; delete sec.use_central; delete sec.central_rubric; await savePlan(); renderPlanEditor(); toast("เลิกใช้เกณฑ์กลางของแผนนี้แล้ว กลับไปใช้เกณฑ์เดิมของแผน", "ok"); }),
+  "t4-cen-off": (b) => busy(b, async () => { collectPlan(); const sec = S.plan.sections, ros = activeRoster(); delete sec.use_central; delete sec.central_rubric; if (ros) { const idx = sec.assessment.map((_, k) => k).filter((k) => (sec.attachments ?? []).some((a) => a.title === rosterTitle(sec, k))); if (idx.length) rosterAttach(sec, ros, S.plan.title, idx); } await savePlan(); renderPlanEditor(); toast("เลิกใช้เกณฑ์กลางของแผนนี้แล้ว กลับไปใช้เกณฑ์เดิมของแผน", "ok"); }),
   "ros-template": () => { const csv = "﻿เลขที่,ชื่อ-สกุล\n1,เด็กชายตัวอย่าง ใจดี\n2,เด็กหญิงตัวอย่าง รักเรียน\n3,\n"; return t8Download(new Blob([csv], { type: "text/csv;charset=utf-8" }), "แบบฟอร์มรายชื่อนักเรียน.csv"); },
   "ros-add": (b) => busy(b, async () => {
     const f = $("#rosFile").files[0], title = $("#rosTitle").value.trim() || "รายชื่อนักเรียน"; let text = $("#rosText").value;
@@ -2201,9 +2206,9 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
   "ros-use": (b) => busy(b, async () => { await loadRefs(); for (const r of S.refs.filter((x) => x.kind === "roster")) must(await sb.from("reference_docs").update({ data: { ...r.data, active: r.id === b.dataset.id } }).eq("id", r.id)); await loadRefs(); render7(); toast("เปลี่ยนห้องที่ใช้แล้ว (กดแนบใหม่ในแผนเพื่ออัปเดต Word)", "ok"); }),
   "t4-ros-att": (b) => busy(b, async () => {
     collectPlan(); const sec = S.plan.sections, r = activeRoster(); if (!r) throw new Error("ยังไม่มีรายชื่อนักเรียน อัปโหลดที่หน้าตั้งค่าก่อน");
-    const which = b.dataset.i === "all" ? sec.assessment.map((_, k) => k) : [Number(b.dataset.i)]; sec.attachments ??= [];
-    for (const i of which) { const title = rosterTitle(sec, i), body = rosterBody(sec, i, r), ex = sec.attachments.find((a) => a.title === title); if (ex) { ex.body = body; ex.compact = true; } else sec.attachments.push({ title, body, compact: true }); }
-    await savePlan(); renderPlanEditor(); toast(`แนบรายชื่อต่อท้ายไฟล์ Word แล้ว (${which.length} รายการ)`, "ok");
+    const which = b.dataset.i === "all" ? sec.assessment.map((_, k) => k) : [Number(b.dataset.i)];
+    rosterAttach(sec, r, S.plan.title, which);
+    await savePlan(); renderPlanEditor(); toast(`แนบรายชื่อต่อท้ายไฟล์ Word แล้ว (${which.length} รายการ)${sec.use_central ? " ตามเกณฑ์กลาง" : ""}`, "ok");
   }),
   "t4-ros-del": (b) => busy(b, async () => { collectPlan(); const sec = S.plan.sections, title = rosterTitle(sec, Number(b.dataset.i)); sec.attachments = (sec.attachments ?? []).filter((a) => a.title !== title); await savePlan(); renderPlanEditor(); }),
   "go-settings": () => document.querySelector('[data-tab="t7"]')?.click(),
