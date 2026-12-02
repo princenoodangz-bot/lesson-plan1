@@ -293,7 +293,7 @@ function curFetch_(b) {
 function keyCheck_(b) {
   var k = all_('api_keys').filter(function (x) { return x.id === b.id; })[0];
   if (!k) return { status: 404, body: { error: 'ไม่พบคีย์' } };
-  var model = aiModel_(), t0 = Date.now(), today = ptDate_();
+  var model = MODEL_LITE, t0 = Date.now(), today = ptDate_();
   var pl = { contents: [{ role: 'user', parts: [{ text: 'ตอบคำว่า ok' }] }], generationConfig: { maxOutputTokens: 8 } };
   if (/^gemini-2\.5-flash/.test(model)) pl.generationConfig.thinkingConfig = { thinkingBudget: 0 };
   var g; try { g = gem_(model, k.api_key, pl); } catch (e) { return { status: 200, body: { state: 'net', message: 'เชื่อมต่อ Google ไม่ได้หรือตอบช้า ลองใหม่' } }; }
@@ -308,6 +308,7 @@ function keyCheck_(b) {
   if (g.status === 400 && /API_KEY_INVALID|API key not valid/i.test(err)) { keyUpd_(k.id, { enabled: false, last_error: 'คีย์ไม่ถูกต้อง (ตรวจจริง)' }); return { status: 200, body: { state: 'invalid', message: 'คีย์ไม่ถูกต้อง ปิดคีย์นี้ให้แล้ว' } }; }
   if (g.status === 403) return { status: 200, body: { state: 'denied', message: 'Google ปฏิเสธคีย์ (403) อาจยังไม่เปิดใช้ Generative Language API หรือจำกัดสิทธิ์', detail: err.substr(0, 200) } };
   if (g.status === 404) return { status: 200, body: { state: 'model', message: 'ไม่พบโมเดล ' + model + ' เปลี่ยนโมเดลในช่องตั้งค่า' } };
+  if (g.status === 503) return { status: 200, body: { state: 'net', message: 'คีย์ใช้ได้ แต่ Google กำลังคนใช้เยอะ (503) ลองใหม่ภายหลัง' } };
   return { status: 200, body: { state: 'error', message: 'Google ตอบ ' + g.status, detail: err.substr(0, 200) } };
 }
 // OpenAI key: ใส่ที่ Project Settings > Script properties ชื่อ OPENAI_API_KEY
