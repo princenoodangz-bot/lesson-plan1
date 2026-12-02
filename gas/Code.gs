@@ -179,6 +179,7 @@ function edge(name, body) {
     if (name === 'curriculum-fetch') return curFetch_(body);
     if (name === 'key-check') return keyCheck_(body);
     if (name === 'openai-image') return openaiImage_(body);
+    if (name === 'drive-check') return driveCheck_(body);
     return { status: 404, body: { error: 'ไม่รู้จักฟังก์ชัน ' + name } };
   } catch (e) { return { status: 500, body: { error: String(e && e.message || e) } }; }
 }
@@ -208,6 +209,15 @@ function aiGenerate_(b) {
       if (!fl || typeof fl.data !== 'string' || !/^(image\/(png|jpeg|webp|heic|heif)|application\/pdf)$/.test(String(fl.mime))) return { status: 400, body: { error: 'รองรับเฉพาะรูปภาพ (jpg/png/webp/heic) และ PDF' } };
       parts.push({ inline_data: { mime_type: fl.mime, data: fl.data } });
     }
+  }
+  if (Array.isArray(b.drive_ids) && b.drive_ids.length && !isImg) {
+    var refs = all_('drive_refs'), total = 0, driveErr = null;
+    b.drive_ids.slice(0, 3).forEach(function (rid) {
+      var r = refs.filter(function (x) { return x.id === rid; })[0]; if (!r) return;
+      try { driveBlobs_(r.file_id).forEach(function (bl) { total += bl.getBytes().length; if (total > 18 * 1024 * 1024) throw new Error('ไฟล์อ้างอิงรวมใหญ่เกิน 18 MB'); parts.push({ inline_data: { mime_type: bl.getContentType(), data: Utilities.base64Encode(bl.getBytes()) } }); }); }
+      catch (e) { driveErr = { status: 400, body: { error: 'ดึงไฟล์จาก Drive ไม่ได้ (' + r.title + ') ' + e.message } }; }
+    });
+    if (driveErr) return driveErr;
   }
   var payload = { contents: [{ role: 'user', parts: parts }], generationConfig: { temperature: b.grounding === true ? 0 : 0.4, maxOutputTokens: 16384 } };
   if (isImg) {
@@ -326,4 +336,30 @@ function openaiImage_(b) {
   var b64 = out.data && out.data[0] && out.data[0].b64_json;
   if (!b64) return { status: 502, body: { error: 'OpenAI returned no image' } };
   return { status: 200, body: { image: { data: b64, mime: 'image/png' }, model: model } };
+}
+
+// ---- Google Drive links
+var OKMIME_ = /^(image\/(png|jpeg|webp|heic|heif)|application\/pdf)$/;
+function driveBlobs_(id) { // file or folder -> blobs Gemini can read (pdf/image; Google Docs/Slides/Sheets exported as PDF)
+  var out = [];
+  function one(f) {
+    var m = f.getMimeType();
+    if (m.indexOf('application/vnd.google-apps.') === 0) { if (/document|presentation|spreadsheet/.test(m)) out.push(f.getAs('application/pdf')); return; }
+    if (OKMIME_.test(m)) out.push(f.getBlob());
+  }
+  var f = null; try { f = DriveApp.getFileById(id); } catch (e) {}
+  if (f) { one(f); if (!out.length) throw new Error('ชนิดไฟล์ไม่รองรับ (' + f.getMimeType() + ') ให้ใช้ PDF รูป หรือ Google Docs'); return out; }
+  var fo = DriveApp.getFolderById(id), it = fo.getFiles(), n = 0;
+  while (it.hasNext() && n < 3) { var x = it.next(); var before = out.length; one(x); if (out.length > before) n++; }
+  if (!out.length) throw new Error('โฟลเดอร์นี้ไม่มี PDF รูป หรือ Google Docs');
+  return out;
+}
+function driveCheck_(b) {
+  var id = String(b.file_id || '').trim();
+  if (!/^[\w-]{15,}$/.test(id)) return { status: 400, body: { error: 'ลิงก์ไม่ถูกต้อง' } };
+  try {
+    var f = null; try { f = DriveApp.getFileById(id); } catch (e) {}
+    if (f) { var bl = driveBlobs_(id); return { status: 200, body: { name: f.getName(), mime: f.getMimeType(), size: f.getSize(), folder: false } }; }
+    var fo = DriveApp.getFolderById(id), bs = driveBlobs_(id); return { status: 200, body: { name: fo.getName(), mime: 'folder', folder: true, count: bs.length } };
+  } catch (e) { return { status: 400, body: { error: 'เปิดไม่ได้ ตรวจว่าลิงก์ถูกต้อง และไฟล์เป็นของบัญชีนี้หรือแชร์ให้บัญชีนี้แล้ว (' + String(e.message).substr(0, 120) + ')' } }; }
 }

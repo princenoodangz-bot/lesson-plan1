@@ -71,6 +71,7 @@ window.fetch = async (url, opt) => {
   const m = /\/functions\/v1\/([\w-]+)/.exec(u);
   if (u.startsWith("https://gas.local") && m) {
     let body = {}; try { body = JSON.parse(opt.body); } catch {}
+    if (m[1] === "ai-generate" && body.prompt && !body.image && !body.grounding && (window.__driveActive || []).length) body.drive_ids = window.__driveActive;
     try {
       const r = await gsr("edge", m[1], body);
       return new Response(JSON.stringify(r.body), { status: r.status || 200, headers: { "Content-Type": "application/json" } });

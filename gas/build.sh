@@ -9,6 +9,9 @@ sed -i '1s/.*/const DEMO = false;/' assets/app.js
 sed -i '2s/.*/import { createClient } from "..\/gas\/gas.js";/' assets/app.js
 sed -i 's#url(assets/fonts/THSarabunNew-webfont.woff)#url(${window.__F.r})#; s#url(assets/fonts/THSarabunNew_bold-webfont.woff)#url(${window.__F.b})#; s#url(assets/fonts/THSarabunNew_italic-webfont.woff)#url(${window.__F.i})#; s#url(assets/fonts/THSarabunNew_bolditalic-webfont.woff)#url(${window.__F.bi})#' assets/app.js
 sed -i 's#navigator.serviceWorker.register("sw.js")#Promise.resolve()#' assets/app.js
+sed -i 's#^  \${refCard()}$#  ${refCard()}\n  ${window.__driveCard?.() ?? ""}#' assets/app.js
+sed -i 's#\$("\#t7").innerHTML = `$#$("\#t7").innerHTML = `${window.__needCard?.() ?? ""}#' assets/app.js
+echo 'window.__S = S;' >> assets/app.js
 /tmp/eb/node_modules/.bin/esbuild gas/entry.js --bundle --format=esm --charset=utf8 --minify-whitespace --loader:.woff=dataurl --loader:.json=json '--external:https://*' --outfile=out.js --log-level=warning
 node -e '
 const fs=require("fs");
