@@ -103,7 +103,7 @@ export function planPreviewHtml(ctx, plan) {
   out.push(`<p class="b ind0">${dn(13)}.3 ปัญหา/อุปสรรค (ถ้ามี)</p>`, dl(), dl(), `<p class="b ind0">${dn(13)}.4 แนวทางแก้ไข (ถ้ามี)</p>`, dl(), dl());
   }
   out.push(sign(ctx.teacherTitle || "ครูผู้สอน", ctx.teacher));
-  out.push(H(14, "ความเห็นผู้บริหาร/ผู้ที่ได้รับมอบหมาย"));
+  out.push(ctx.showDeputy === false && ctx.showDirector === false ? "<!--S14-->" : H(14, "ความเห็นผู้บริหาร/ผู้ที่ได้รับมอบหมาย"));
   const dT = ctx.deputyTitle || "รองผู้อำนวยการ", rT = ctx.directorTitle || "ผู้อำนวยการ", cmt = (t, base) => (t === base ? `ความเห็นของ${t}โรงเรียน` : `ความเห็นของ${t}`);
   if (ctx.showDeputy !== false) out.push(`<p class="b ind0">${esc(cmt(dT, "รองผู้อำนวยการ"))}</p>`, dl(), dl(), sign("", ctx.deputy, `${dT}${ctx.school ?? ""}`));
   if (ctx.showDirector !== false) out.push(`<p class="b ind0">${esc(cmt(rT, "ผู้อำนวยการ"))}</p>`, dl(), dl(), sign("", ctx.director, `${rT}${ctx.school ?? ""}`));

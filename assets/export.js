@@ -201,7 +201,8 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     out.push(para(`${dn(13)}.4 แนวทางแก้ไข (ถ้ามี)`, { bold: true, indent: { left: cm(0.6) }, before: 80 })); out.push(dl()); out.push(dl());
     }
     sign(ctx.teacherTitle || "ครูผู้สอน", ctx.teacher);
-    out.push(head(14, "ความเห็นผู้บริหาร/ผู้ที่ได้รับมอบหมาย", { before: 240 }));
+    if (ctx.showDeputy === false && ctx.showDirector === false) { const m14 = para("", { line: 20, rule: LineRuleType.EXACT, size: 2 }); m14._secN = 14; out.push(m14); }
+    else out.push(head(14, "ความเห็นผู้บริหาร/ผู้ที่ได้รับมอบหมาย", { before: 240 }));
     const sch = ctx.school ?? "";
     const dT = ctx.deputyTitle || "รองผู้อำนวยการ", rT = ctx.directorTitle || "ผู้อำนวยการ", cmt = (t, base) => (t === base ? `ความเห็นของ${t}โรงเรียน` : `ความเห็นของ${t}`);
     if (ctx.showDeputy !== false) { out.push(para(cmt(dT, "รองผู้อำนวยการ"), { bold: true, indent: { left: cm(0.6) } })); out.push(dl()); out.push(dl());
