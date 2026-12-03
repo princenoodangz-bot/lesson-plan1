@@ -59,7 +59,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
 
   const blocks = (plan, idx) => {
     const sec = plan.sections ?? {};
-    const out = [], starts = {}, hid = hiddenSecs(plan.sections);
+    const out = [], starts = {}, hid = ctx.pnOnly ? new Set() : hiddenSecs(plan.sections);
     dn = (n) => n - [...hid].filter((h) => h < n).length;
     const _push = out.push.bind(out); out.push = (...it) => { it.forEach((x) => { if (x && x._secN) starts[x._secN] = out.length; _push(x); }); return out.length; };
     const c = ctx.course, u = ctx.unit;
@@ -174,7 +174,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
       if (extra) out.push(para(extra, { indent: { left: cm(9.2) } }));
       out.push(para("........../............../..........", { indent: { left: cm(9.2) } }));
     };
-    out.push(head(13, "บันทึกหลังการสอน", { pageBreakBefore: true }));
+    out.push(head(13, "บันทึกหลังการสอน", { pageBreakBefore: !ctx.pnOnly }));
     if (sec.post_note?.items?.length) {
       let hn = 0;
       sec.post_note.items.forEach((it) => {
@@ -209,8 +209,9 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     out.push(para(cmt(rT, "ผู้อำนวยการ"), { bold: true, indent: { left: cm(0.6) }, before: 160 })); out.push(dl()); out.push(dl());
     sign("", ctx.director, `${rT}${sch}`);
     [...hid].sort((a, b) => b - a).forEach((n) => { if (starts[n] != null && starts[n + 1] != null) out.splice(starts[n], starts[n + 1] - starts[n]); });
+    if (ctx.pnOnly) { out.splice(starts[14] ?? out.length); out.splice(0, starts[13] ?? 0); out.unshift(para(`${plan._un ? "หน่วยที่ " + plan._un + "  " : ""}แผนที่ ${plan.seq} ${plan.title ?? ""}`, { bold: true, pageBreakBefore: idx > 0, after: 60 })); }
     // attachments (worksheets / rubric)
-    attachmentSheets(orderAtts(sec)).forEach((a, ai) => {
+    (ctx.pnOnly ? [] : attachmentSheets(orderAtts(sec))).forEach((a, ai) => {
       const nl = String(a.body ?? "").split("\n").length, zs = a.small ? 26 : undefined;
       if ((a.images ?? []).length) {
         const MAXW = Math.round((11906 - 2 * cm(1)) / 15), MAXH = Math.round((16838 - 2 * cm(1)) / 15 * 0.97);
@@ -305,6 +306,11 @@ export async function planBlob(ctx, plans) {
   const c = { ...ctx, multi: plans.length > 1 };
   const doc = await buildDoc(c, plans);
   return { blob: await D.Packer.toBlob(doc), name: fileName(c, plans) };
+}
+
+export async function postNoteBlob(ctx, plans) {
+  const D = await getDocx(), c = { ...ctx, pnOnly: true, multi: false };
+  return { blob: await D.Packer.toBlob(await buildDoc(c, plans)), name: `บันทึกหลังแผน_${ctx.course?.course_code || "แผน"}.docx`.replace(/[\\/:*?"<>|]/g, "_") };
 }
 
 export function saveBlob(blob, name) {

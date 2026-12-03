@@ -914,7 +914,7 @@ function cenPreview(rs) {
 }
 
 // ---------- แท็บ 11: บันทึกหลังแผน (หัวข้อข้อ 13 ปรับได้ + AI ตรวจแผนแล้วเขียน) ----------
-const PN = { items: [], criteria: "", plans: [], loaded: null, running: new Set() };
+const PN = { items: [], criteria: "", plans: [], loaded: null, running: new Set(), view: "b" };
 const pnDoc = () => (S.refs ?? []).find((r) => r.kind === "post_note" && r.data?.course_id === S.course?.id) ?? null;
 const PN_KIND = { h: "หัวข้อ (13.1, 13.2…)", l: "ช่องให้เขียน", d: "ช่องว่างเส้นประ", p: "ข้อความคงที่", p2: "ข้อความคงที่ (เยื้อง)" };
 function pnSync() {
@@ -949,15 +949,12 @@ async function render12() {
   const filled = (p) => (p.sections?.post_note?.items ?? []).filter((x) => String(x.v ?? "").trim()).length;
   el.innerHTML = `<div class="card accent"><h2>11 · บันทึกหลังแผน <span class="muted small">— หัวข้อข้อ 13 ในแผน · ${esc(subjName(c.subject_id))} ป.${c.grade}</span></h2>
     <p class="muted small">แก้/เพิ่มหัวข้อได้ แล้วให้ AI อ่านหัวข้อ ตรวจเทียบกับแผน และเขียนบันทึกให้ (ไม่แต่งตัวเลขผลสอนจริง) ติ๊กแผนที่ต้องการให้ <b>แสดง</b> ข้อ 13 ใน Word ส่วนแผนที่ไม่ติ๊กจะซ่อนข้อ 13 (ข้อมูลยังอยู่)</p>
+    <div class="pnbar"><button type="button" class="btn small ${PN.view === "b" ? "primary" : ""}" data-act="pn-view" data-v="b">✅ แผนและสถานะ</button><button type="button" class="btn small ${PN.view === "a" ? "primary" : ""}" data-act="pn-view" data-v="a">📝 หัวข้อ/เกณฑ์ AI</button><button type="button" class="btn small ${PN.view === "c" ? "primary" : ""}" data-act="pn-view" data-v="c">👁 พรีวิว Word</button><button type="button" class="btn small ${PN.view === "d" ? "primary" : ""}" data-act="pn-view" data-v="d">⬇ ดาวน์โหลด Word/PDF</button></div>
+    <div data-pnpanel="b" ${PN.view === "b" ? "" : "hidden"}>
     <div class="card" style="padding:8px;margin:8px 0"><b>สถานะบันทึกหลังแผน</b>
       <div class="check"><div class="stat"><span class="muted small">เขียนบันทึกแล้ว</span><b>${PN.plans.filter(filled).length}/${PN.plans.length}</b></div><div class="stat warn"><span class="muted small">AI กำลังตรวจ</span><b id="pnRunN">${PN.running.size}</b></div><div class="stat bad"><span class="muted small">ยังไม่ได้บันทึก</span><b>${PN.plans.filter((p) => !filled(p)).length}</b></div><div class="stat ${PN.plans.some((p) => pnMissing(p).length) ? "warn" : ""}"><span class="muted small">แผนสร้างครบตามหัวข้อ</span><b>${PN.plans.filter((p) => !pnMissing(p).length).length}/${PN.plans.length}</b></div></div>
-      <div class="small muted">สถานะรายแผนดูได้ที่ข้อ 3 ด้านล่าง (ป้ายหลังชื่อแผน) · กด 👁 เพื่อพรีวิว/แก้บันทึกของแผนนั้น</div></div>
-    <details class="sec" open><summary>1. หัวข้อบันทึกหลังการสอน <span class="pill ok">${PN.items.filter((x) => x.k === "h").length} หัวข้อ</span></summary><div class="body">
-      ${PN.items.map(row).join("")}
-      <div class="row" style="margin-top:6px"><button type="button" class="btn small accent" data-act="pn-add" data-k="h">＋ หัวข้อ</button><button type="button" class="btn small accent" data-act="pn-add" data-k="l">＋ ช่องให้เขียน</button><button type="button" class="btn small" data-act="pn-add" data-k="d">＋ ช่องว่างเส้นประ</button><button type="button" class="btn small danger" data-act="pn-reset">↺ กลับค่าเริ่มต้น</button></div></div></details>
-    <details class="sec"><summary>2. เกณฑ์ที่ AI ใช้ตรวจ (ดู/แก้ได้)</summary><div class="body"><textarea id="pnCrit" rows="9" style="width:100%">${esc(PN.criteria)}</textarea>
-      <div class="row"><button type="button" class="btn small danger" data-act="pn-crit-reset">↺ กลับเกณฑ์เริ่มต้น</button></div></div></details>
-    <h3 style="margin-top:12px">3. เลือกแผนที่แสดงบันทึกหลังแผน</h3>
+      <div class="small muted">สถานะรายแผนดูด้านล่าง (ป้ายหลังชื่อแผน) · กด 👁 พรีวิว/แก้ เพื่อดูบันทึกของแผนนั้น</div></div>
+    <h3 style="margin-top:12px">เลือกแผนที่แสดงบันทึกหลังแผน</h3>
     <div class="row"><button class="btn small" data-act="pn-all" data-v="1">เลือกทั้งหมด</button><button class="btn small" data-act="pn-all" data-v="0">ไม่เลือกเลย</button></div>
     ${units.map((u) => { const ps = PN.plans.filter((p) => p.unit_id === u.id); return `<div class="card" style="padding:8px"><b>หน่วยที่ ${u.seq} ${esc(u.name)}</b> <span class="muted small">(${ps.length} แผน)</span>
       ${ps.map((p) => { const ms = pnMissing(p), fl = filled(p); return `<div style="margin-left:14px"><div class="row" style="gap:6px;align-items:center"><label style="flex-direction:row;gap:8px;align-items:center;color:var(--text);flex:1"><input type="checkbox" data-pnplan="${p.id}" ${p.sections?.hide?.[13] ? "" : "checked"}> แผนที่ ${p.seq} ${esc(p.title)}</label>
@@ -967,8 +964,36 @@ async function render12() {
         ${ms.length ? `<div class="small muted" style="margin-left:26px">ยังขาด: ${esc(ms.join(", "))}</div>` : ""}<div data-pnpv="${p.id}" hidden></div></div>`; }).join("")}</div>`; }).join("")}
     <div class="row" style="margin-top:10px"><button class="btn primary" data-act="pn-save">💾 บันทึกหัวข้อ + ใช้กับแผนที่เลือก</button><button class="btn accent" data-act="pn-ai">✨ AI ตรวจแผนที่เลือก แล้วเขียนบันทึก</button></div>
     <div class="muted small">AI เขียนทีละแผน (ประมาณ 20-60 วินาทีต่อแผน) แผนที่เคยเขียนแล้วจะถูกเขียนทับ</div>
-    ${PN.plans.some(filled) ? `<h3 style="margin-top:12px">4. ตรวจ/แก้ข้อความที่ AI เขียน</h3>${PN.plans.filter(filled).map((p) => `<details class="sec"><summary>แผนที่ ${p.seq} ${esc(p.title)}</summary><div class="body">${p.sections.post_note.items.map((it, i) => (it.k === "l" || it.k === "d") ? `<label class="small">${esc(it.t || "(ช่องว่าง)")}<textarea rows="2" data-pv="${p.id}:${i}">${esc(it.v ?? "")}</textarea></label>` : "").join("")}</div></details>`).join("")}<div class="row" style="margin-top:8px"><button class="btn small primary" data-act="pn-vsave">💾 บันทึกข้อความที่แก้</button></div>` : ""}</div>`;
+    ${PN.plans.some(filled) ? `<h3 style="margin-top:12px">ตรวจ/แก้ข้อความที่ AI เขียน</h3>${PN.plans.filter(filled).map((p) => `<details class="sec"><summary>แผนที่ ${p.seq} ${esc(p.title)}</summary><div class="body">${p.sections.post_note.items.map((it, i) => (it.k === "l" || it.k === "d") ? `<label class="small">${esc(it.t || "(ช่องว่าง)")}<textarea rows="2" data-pv="${p.id}:${i}">${esc(it.v ?? "")}</textarea></label>` : "").join("")}</div></details>`).join("")}<div class="row" style="margin-top:8px"><button class="btn small primary" data-act="pn-vsave">💾 บันทึกข้อความที่แก้</button></div>` : ""}</div>
+    <div data-pnpanel="a" ${PN.view === "a" ? "" : "hidden"}>
+    <details class="sec" open><summary>หัวข้อบันทึกหลังการสอน <span class="pill ok">${PN.items.filter((x) => x.k === "h").length} หัวข้อ</span></summary><div class="body">
+      ${PN.items.map(row).join("")}
+      <div class="row" style="margin-top:6px"><button type="button" class="btn small accent" data-act="pn-add" data-k="h">＋ หัวข้อ</button><button type="button" class="btn small accent" data-act="pn-add" data-k="l">＋ ช่องให้เขียน</button><button type="button" class="btn small" data-act="pn-add" data-k="d">＋ ช่องว่างเส้นประ</button><button type="button" class="btn small danger" data-act="pn-reset">↺ กลับค่าเริ่มต้น</button></div></div></details>
+    <details class="sec"><summary>เกณฑ์ที่ AI ใช้ตรวจ (ดู/แก้ได้)</summary><div class="body"><textarea id="pnCrit" rows="9" style="width:100%">${esc(PN.criteria)}</textarea>
+      <div class="row"><button type="button" class="btn small danger" data-act="pn-crit-reset">↺ กลับเกณฑ์เริ่มต้น</button></div></div></details>
+</div>
+    <div data-pnpanel="c" ${PN.view === "c" ? "" : "hidden"}><div class="row"><select id="pnPvSel" style="flex:1;min-width:0">${PN.plans.map((p) => `<option value="${p.id}">แผนที่ ${p.seq} ${esc(p.title)}</option>`).join("")}</select><button type="button" class="btn small" data-act="pn-pv-step" data-d="-1">◀</button><button type="button" class="btn small" data-act="pn-pv-step" data-d="1">▶</button></div>
+      <div class="small muted" id="pnPvNote" style="margin:4px 0"></div><div id="pnPaper" class="paper" style="margin-top:6px"></div></div>
+    <div data-pnpanel="d" ${PN.view === "d" ? "" : "hidden"}><p class="muted small">ไฟล์นี้มีเฉพาะ "13. บันทึกหลังการสอน" ของแผนที่เลือก (แผนละ 1 หน้า) แยกจากไฟล์แผนเต็มที่หน้า 9</p>
+      <div class="row"><button class="btn small" data-act="pn-dl-all" data-v="1">เลือกทั้งหมด</button><button class="btn small" data-act="pn-dl-all" data-v="0">ล้างที่เลือก</button><span class="small muted" id="pnDlN"></span></div>
+      ${units.map((u) => { const ps = PN.plans.filter((p) => p.unit_id === u.id); return `<div class="card" style="padding:8px"><b>หน่วยที่ ${u.seq} ${esc(u.name)}</b>${ps.map((p) => `<label style="flex-direction:row;gap:8px;align-items:center;margin-left:14px;color:var(--text)"><input type="checkbox" data-pndl="${p.id}" ${p.sections?.hide?.[13] ? "" : "checked"}> แผนที่ ${p.seq} ${esc(p.title)}</label>`).join("")}</div>`; }).join("")}
+      <div class="row" style="margin-top:8px"><button class="btn primary" data-act="pn-dl-word">📄 ดาวน์โหลด Word (.docx)</button><button class="btn accent" data-act="pn-dl-pdf">📕 ดาวน์โหลด PDF</button></div>
+      <div class="muted small">PDF: จะเปิดหน้าต่างพิมพ์ เลือก "บันทึกเป็น PDF" (iPad: กดแชร์ → บันทึกลงไฟล์)</div></div>
+</div>`;
 }
+
+const pnChosen = () => [...document.querySelectorAll("[data-pndl]:checked")].map((x) => PN.plans.find((p) => p.id === x.dataset.pndl)).filter(Boolean).map((p) => { const u = (S.units ?? []).find((x) => x.id === p.unit_id); return { ...p, indicator_codes: p.indicator_codes ?? [], sections: p.sections ?? {}, _un: u ? `${u.seq} ${u.name}` : "" }; });
+const pnDlCount = () => { const n = $("#pnDlN"); if (n) n.textContent = `เลือก ${document.querySelectorAll("[data-pndl]:checked").length} แผน`; };
+async function pnPaper() {
+  const sel = $("#pnPvSel"), box = $("#pnPaper"); if (!sel || !box) return; const p = PN.plans.find((x) => x.id === sel.value); if (!p) { box.innerHTML = '<div class="muted">ยังไม่มีแผน</div>'; return; }
+  box.innerHTML = '<div class="muted">กำลังสร้างพรีวิว...</div>';
+  try {
+    const { planPreviewHtml } = await import("./preview.js"), u = (S.units ?? []).find((x) => x.id === p.unit_id), ctx = await exportCtx(u);
+    box.innerHTML = planPreviewHtml({ ...ctx, pnOnly: true }, { ...p, indicator_codes: p.indicator_codes ?? [], sections: p.sections ?? {}, _un: u ? `${u.seq} ${u.name}` : "" }).replace(/^<div class="paper">/, "").replace(/<\/div>$/, "");
+    const n = $("#pnPvNote"); if (n) n.innerHTML = (p.sections?.post_note ? "หน้าตาข้อ 13 ที่จะออกใน Word (ตัวหนังสือที่ AI เขียนอยู่ในบรรทัดเดียวกับหัวข้อ)" : "แผนนี้ยังไม่ได้ใช้หัวข้อใหม่ — กดบันทึกที่แท็บ \"แผนและสถานะ\" ก่อน") + (p.sections?.hide?.[13] ? " · ⚠ แผนนี้ซ่อนข้อ 13 ไม่ให้ออกในไฟล์แผนเต็ม" : "");
+  } catch (e) { box.innerHTML = `<div class="errbox small">${esc(e.message)}</div>`; }
+}
+document.addEventListener("change", (e) => { if (e.target?.id === "pnPvSel") pnPaper(); if (e.target?.dataset?.pndl != null) pnDlCount(); });
 async function pnApply(items, selIds, valsOf) {
   for (const p of PN.plans) {
     const want = selIds.has(p.id), old = p.sections?.post_note?.items ?? [], used = new Set(); let sections = { ...(p.sections ?? {}) };
@@ -1526,11 +1551,11 @@ async function printNamed(fr, name) {
   window.addEventListener("afterprint", back); setTimeout(back, 120000);
   fr.contentWindow.focus(); fr.contentWindow.print();
 }
-async function printPlansPdf(list, title) {
+async function printPlansPdf(list, title, pnOnly = false) {
   const { planPreviewHtml } = await import("./preview.js");
   const css = await fetch("assets/app.css").then((r) => r.text()).catch(() => "");
   let html = "";
-  for (const p of list) { const u = S.units.find((x) => x.id === p.unit_id), ctx = await exportCtx(u); html += `<div class="pdfplan">${planPreviewHtml(ctx, { ...p, indicator_codes: p.indicator_codes ?? [], sections: p.sections ?? {} })}</div>`; }
+  for (const p of list) { const u = S.units.find((x) => x.id === p.unit_id), ctx = await exportCtx(u); html += `<div class="pdfplan">${planPreviewHtml(pnOnly ? { ...ctx, pnOnly: true } : ctx, { ...p, indicator_codes: p.indicator_codes ?? [], sections: p.sections ?? {}, _un: p._un ?? "" })}</div>`; }
   const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   fr.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}
 body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{padding:2.2cm 1.75cm 2.2cm 1.75cm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
@@ -2244,6 +2269,11 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
     if (sec.use_unit_test) { delete sec.use_unit_test; delete sec.unit_test_snap; } else { const sn = utSnap(S.plan); if (!sn) throw new Error("ยังไม่มีข้อสอบของหน่วย"); sec.use_unit_test = true; sec.unit_test_snap = sn; }
     await savePlan(); renderPlanEditor(); toast(sec.use_unit_test ? "แนบข้อสอบลงแผนนี้แล้ว (แผ่นข้อสอบ + แผ่นเฉลย)" : "เอาข้อสอบออกจากแผนนี้แล้ว", "ok");
   }),
+  "pn-view": (b) => { PN.view = b.dataset.v; document.querySelectorAll("#t12 [data-pnpanel]").forEach((x) => { x.hidden = x.dataset.pnpanel !== PN.view; }); document.querySelectorAll("#t12 [data-act=pn-view]").forEach((x) => x.classList.toggle("primary", x.dataset.v === PN.view)); if (PN.view === "c") pnPaper(); if (PN.view === "d") pnDlCount(); },
+  "pn-pv-step": (b) => { const sel = $("#pnPvSel"); if (!sel) return; const i = Math.max(0, Math.min(sel.options.length - 1, sel.selectedIndex + Number(b.dataset.d))); sel.selectedIndex = i; pnPaper(); },
+  "pn-dl-all": (b) => { document.querySelectorAll("[data-pndl]").forEach((x) => { x.checked = b.dataset.v === "1"; }); pnDlCount(); },
+  "pn-dl-word": (b) => busy(b, async () => { const list = pnChosen(); if (!list.length) throw new Error("ยังไม่ได้เลือกแผน"); const m = await import("./export.js"), ctx = await exportCtx(S.units.find((u) => u.id === list[0].unit_id)); const { blob, name } = await m.postNoteBlob(ctx, list); m.saveBlob(blob, name); toast(`ดาวน์โหลด Word บันทึกหลังแผน ${list.length} แผนแล้ว`, "ok"); }),
+  "pn-dl-pdf": (b) => busy(b, async () => { const list = pnChosen(); if (!list.length) throw new Error("ยังไม่ได้เลือกแผน"); await printPlansPdf(list, `บันทึกหลังแผน_${S.course?.course_code || "แผน"}`, true); }),
   "pn-pv": (b) => {
     const box = document.querySelector(`[data-pnpv="${b.dataset.id}"]`), p = PN.plans.find((x) => x.id === b.dataset.id); if (!box || !p) return;
     if (!box.hidden) { box.hidden = true; return; }

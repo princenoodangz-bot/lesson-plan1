@@ -129,3 +129,5 @@ dialog::backdrop{background:rgba(43,42,39,.45)}
 .paper img.att{width:100%;display:block;margin:8px 0}
 
 #t11 table,#t12 table{font-size:.8rem;width:100%}#t11 th,#t11 td,#t12 th,#t12 td{padding:3px 6px}#t11 .tablewrap,#t12 .tablewrap{max-width:100%;overflow-x:auto}
+
+.pnbar{display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:56px;z-index:12;background:var(--panel);padding:6px 0;margin:6px 0;border-bottom:1px solid var(--line)}

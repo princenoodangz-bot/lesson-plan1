@@ -19,7 +19,7 @@ export function planPreviewHtml(ctx, plan) {
   const H = (n, t) => `<!--S${n}--><h4>${dn(n)}. ${esc(t)}</h4>`;
   const P = (t, cls = "") => `<p class="${cls}">${nl(t)}</p>`;
   const L = (txt, fmt) => lines(txt).map((l, i) => P(fmt ? fmt(l, i) : l, "ind2")).join("");
-  const out = [], hid = hiddenSecs(plan.sections);
+  const out = [], hid = ctx.pnOnly ? new Set() : hiddenSecs(plan.sections);
   dn = (n) => n - [...hid].filter((h) => h < n).length;
   out.push(`<h3 class="c"><u>แผนการจัดการเรียนรู้</u></h3>`);
   const row3 = (l, m, r, w) => `<div class="hd3"><span style="width:${w}">${esc(l)}</span><span class="mid">${esc(m)}</span><span class="r">${esc(r)}</span></div>`;
@@ -109,7 +109,8 @@ export function planPreviewHtml(ctx, plan) {
   out.push(`<p class="b ind0">${esc(cmt(rT, "ผู้อำนวยการ"))}</p>`, dl(), dl(), sign("", ctx.director, `${rT}${ctx.school ?? ""}`));
 
   [...hid].sort((a, b) => b - a).forEach((n) => { const a = out.findIndex((x) => String(x).startsWith(`<!--S${n}-->`)), b = out.findIndex((x) => String(x).startsWith(`<!--S${n + 1}-->`)); if (a >= 0 && b > a) out.splice(a, b - a); });
-  attachmentSheets(orderAtts(sec)).forEach((a, i) => {
+  if (ctx.pnOnly) { const a = out.findIndex((x) => String(x).startsWith("<!--S13-->")), b = out.findIndex((x) => String(x).startsWith("<!--S14-->")); if (b >= 0) out.splice(b); if (a > 0) out.splice(0, a); out.unshift(`<p class="b">${plan._un ? "หน่วยที่ " + esc(plan._un) + "  " : ""}แผนที่ ${esc(plan.seq)} ${esc(plan.title ?? "")}</p>`); }
+  (ctx.pnOnly ? [] : attachmentSheets(orderAtts(sec))).forEach((a, i) => {
     if (a.exam) { const ex = a.exam, half = Math.ceil(ex.questions.length / 2), col = (qs) => qs.map((q) => `<p class="b" style="margin:6px 0 0;font-weight:400">${esc(q.n + ". " + q.text)}</p>` + q.options.map((o) => `<p style="margin:0 0 0 22px">${esc(o)}</p>`).join("")).join("");
       out.push(`<hr><div style="border:1px solid #000;padding:6px 10px;text-align:center"><b style="font-size:1.1em">${esc(ex.title + "  " + ex.unit)}</b>${ex.subject ? "<br>" + esc(ex.subject) : ""}<br>ชื่อ-สกุล ........................................ ชั้น ........ เลขที่ ........ คะแนน ........ / 10</div><div style="border:1px solid #000;border-top:0;padding:4px 10px"><b>ข้อสอบชุดนี้มี 1 ตอน  แบบเลือกตอบ  จำนวน ${ex.count} ข้อ</b><br><b>คำสั่ง  ให้เขียนเครื่องหมาย (X) ทับข้อที่ถูกต้องที่สุดเพียงข้อเดียว</b></div><div style="display:grid;grid-template-columns:1fr 1fr;border:1px solid #000;border-top:0;font-size:.9em"><div style="padding:4px 10px;border-right:1px solid #000">${col(ex.questions.slice(0, half))}</div><div style="padding:4px 10px">${col(ex.questions.slice(half))}</div></div>${ctx.teacher ? `<p style="text-align:center;margin:6px 0 0">${esc(ctx.teacher)}  :  ผู้ออกข้อสอบ</p>` : ""}`); return; }
     out.push(`<hr>${(a.images ?? []).length ? "" : parseAttachment(a.body).map((b) => b.t === "tbl" ? `<table class="pt"><tr>${b.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${b.rows.map((r) => `<tr>${r.map((c, k) => `<td${k === 0 && b.head.length === 3 ? ' class="c"' : ""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>` : b.t === "dots" ? `<div class="dots"></div>` : b.t === "h" ? `<p class="b" style="text-align:center;font-size:1.1em">${esc(b.text)}</p>` : P(b.text, "ind0")).join("")}${(a.images ?? []).map((m) => `<img class="att" src="${m.data}" alt="">`).join("")}`);
