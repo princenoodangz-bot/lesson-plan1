@@ -1651,6 +1651,7 @@ function render7() {
       <label>ชื่อรองผู้อำนวยการ<input id="sDeputy" value="${esc(st.deputy_name ?? "")}"></label>
       <label>ตำแหน่งรองผู้อำนวยการ<input id="sDeputyT" placeholder="รองผู้อำนวยการ" value="${esc(st.deputy_title ?? "")}"><span class="muted small">ถ้าไม่กรอก จะแสดงว่า "รองผู้อำนวยการ"</span></label>
       <label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="sShowDeputy" ${st.show_deputy === false ? "" : "checked"} style="width:auto"> แสดงช่องความเห็นรองผู้อำนวยการในแผน <span class="muted small">(ปิดเมื่อไม่มีรองผู้อำนวยการ)</span></label>
+      <label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="sShowDirector" ${st.show_director === false ? "" : "checked"} style="width:auto"> แสดงช่องความเห็นผู้อำนวยการในแผน <span class="muted small">(ปิดเมื่อไม่ต้องการช่องลงชื่อผู้อำนวยการ)</span></label>
       <label>ชื่อผู้อำนวยการ<input id="sDirector" value="${esc(st.director_name ?? "")}"></label>
       <label>ตำแหน่งผู้อำนวยการ<input id="sDirectorT" placeholder="ผู้อำนวยการ" value="${esc(st.director_title ?? "")}"><span class="muted small">ถ้าไม่กรอก จะแสดงว่า "ผู้อำนวยการ"</span></label>
       <label>ปีการศึกษา<input id="sYear" value="${esc(st.academic_year ?? "")}" placeholder="เช่น 2569"></label>
@@ -2374,7 +2375,7 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
   "ref-use": (b) => busy(b, async () => { await loadRefs(); for (const r of S.refs.filter((x) => x.kind === "competency")) must(await sb.from("reference_docs").update({ data: { ...r.data, active: r.id === b.dataset.id } }).eq("id", r.id)); await loadRefs(); render7(); toast("เปลี่ยนเล่มที่ใช้แล้ว", "ok"); }),
   "ref-del": (b) => busy(b, async () => { if (!confirm("ลบเอกสารอ้างอิงนี้?")) return; must(await sb.from("reference_docs").delete().eq("id", b.dataset.id)); await loadRefs(); render7(); }),
   "s-save": (b) => busy(b, async () => {
-    const row = { owner_id: S.user.id, school_name: $("#sSchool").value.trim(), teacher_name: $("#sTeacher").value.trim(), deputy_name: $("#sDeputy").value.trim(), director_name: $("#sDirector").value.trim(), teacher_title: $("#sTeacherT").value.trim(), deputy_title: $("#sDeputyT").value.trim(), director_title: $("#sDirectorT").value.trim(), show_deputy: $("#sShowDeputy").checked, academic_year: $("#sYear").value.trim(), ai_model: $("#sModel").value.trim() || "gemini-2.5-flash", updated_at: new Date().toISOString() };
+    const row = { owner_id: S.user.id, school_name: $("#sSchool").value.trim(), teacher_name: $("#sTeacher").value.trim(), deputy_name: $("#sDeputy").value.trim(), director_name: $("#sDirector").value.trim(), teacher_title: $("#sTeacherT").value.trim(), deputy_title: $("#sDeputyT").value.trim(), director_title: $("#sDirectorT").value.trim(), show_deputy: $("#sShowDeputy").checked, show_director: $("#sShowDirector").checked, academic_year: $("#sYear").value.trim(), ai_model: $("#sModel").value.trim() || "gemini-2.5-flash", updated_at: new Date().toISOString() };
     S.settings = must(await sb.from("app_settings").upsert(row, { onConflict: "owner_id" }).select().single()); toast("บันทึกแล้ว", "ok");
   }),
   "s-models": (b) => busy(b, async () => { const n = await fetchModels(); toast(`พบ ${n} โมเดลที่คีย์ของคุณใช้ได้ เลือกจากรายการแล้วกดบันทึก`, "ok"); }),
@@ -2548,7 +2549,7 @@ async function savePlan() {
 async function exportCtx(unit = S.unit) {
   const c = S.course, cs = csOfCourse(c), inds = await courseIndicators();
   const stds = cs?.content?.standards ?? (await loadStds(c.curriculum_id, c.subject_id));
-  return { school: S.settings?.school_name ?? "", teacher: S.settings?.teacher_name ?? "", deputy: S.settings?.deputy_name ?? "", director: S.settings?.director_name ?? "", teacherTitle: S.settings?.teacher_title || "ครูผู้สอน", deputyTitle: S.settings?.deputy_title || "รองผู้อำนวยการ", directorTitle: S.settings?.director_title || "ผู้อำนวยการ", showDeputy: S.settings?.show_deputy !== false, year: S.settings?.academic_year ?? "", course: c, unit, subject: subjName(c.subject_id), indicators: inds, standards: stds, thNum };
+  return { school: S.settings?.school_name ?? "", teacher: S.settings?.teacher_name ?? "", deputy: S.settings?.deputy_name ?? "", director: S.settings?.director_name ?? "", teacherTitle: S.settings?.teacher_title || "ครูผู้สอน", deputyTitle: S.settings?.deputy_title || "รองผู้อำนวยการ", directorTitle: S.settings?.director_title || "ผู้อำนวยการ", showDeputy: S.settings?.show_deputy !== false, showDirector: S.settings?.show_director !== false, year: S.settings?.academic_year ?? "", course: c, unit, subject: subjName(c.subject_id), indicators: inds, standards: stds, thNum };
 }
 
 // indicator picker modal

@@ -182,7 +182,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
         if (it.k === "h") { hn++; out.push(para(`${dn(13)}.${hn} ${t}`, { bold: true, indent: { left: cm(0.6) }, before: hn > 1 ? 80 : 0 })); }
         else if (it.k === "p" || it.k === "p2") out.push(para(t, { indent: { left: cm(it.k === "p" ? 1.2 : 1.8) } }));
         else if (it.k === "d") { if (v) v.split("\n").forEach((x) => out.push(para(x, { indent: { left: cm(1.2) } }))); else { out.push(dl()); out.push(dl()); } }
-        else out.push(v ? para(`${t}  ${v}`, { indent: { left: cm(1.2) } }) : dl(t, 1.2));
+        else out.push(v ? para([run(`${t}  `, { bold: true }), run(v)], { indent: { left: cm(1.2) } }) : dl(t, 1.2));
       });
     } else {
     out.push(para(`${dn(13)}.1 ผลการเรียนรู้`, { bold: true, indent: { left: cm(0.6) } }));
@@ -206,10 +206,10 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     const dT = ctx.deputyTitle || "รองผู้อำนวยการ", rT = ctx.directorTitle || "ผู้อำนวยการ", cmt = (t, base) => (t === base ? `ความเห็นของ${t}โรงเรียน` : `ความเห็นของ${t}`);
     if (ctx.showDeputy !== false) { out.push(para(cmt(dT, "รองผู้อำนวยการ"), { bold: true, indent: { left: cm(0.6) } })); out.push(dl()); out.push(dl());
     sign("", ctx.deputy, `${dT}${sch}`); }
-    out.push(para(cmt(rT, "ผู้อำนวยการ"), { bold: true, indent: { left: cm(0.6) }, before: 160 })); out.push(dl()); out.push(dl());
-    sign("", ctx.director, `${rT}${sch}`);
+    if (ctx.showDirector !== false) { out.push(para(cmt(rT, "ผู้อำนวยการ"), { bold: true, indent: { left: cm(0.6) }, before: 160 })); out.push(dl()); out.push(dl());
+    sign("", ctx.director, `${rT}${sch}`); }
     [...hid].sort((a, b) => b - a).forEach((n) => { if (starts[n] != null && starts[n + 1] != null) out.splice(starts[n], starts[n + 1] - starts[n]); });
-    if (ctx.pnOnly) { out.splice(starts[14] ?? out.length); out.splice(0, starts[13] ?? 0); out.unshift(para(`${plan._un ? "หน่วยที่ " + plan._un + "  " : ""}แผนที่ ${plan.seq} ${plan.title ?? ""}`, { bold: true, pageBreakBefore: idx > 0, after: 60 })); }
+    if (ctx.pnOnly) { out.splice(0, starts[13] ?? 0); out.unshift(para(`${plan._un ? "หน่วยที่ " + plan._un + "  " : ""}แผนที่ ${plan.seq} ${plan.title ?? ""}`, { bold: true, pageBreakBefore: idx > 0, after: 60 })); }
     // attachments (worksheets / rubric)
     (ctx.pnOnly ? [] : attachmentSheets(orderAtts(sec))).forEach((a, ai) => {
       const nl = String(a.body ?? "").split("\n").length, zs = a.small ? 26 : undefined;

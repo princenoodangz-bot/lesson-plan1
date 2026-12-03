@@ -89,7 +89,7 @@ export function planPreviewHtml(ctx, plan) {
       if (it.k === "h") { hn++; out.push(`<p class="b ind0">${dn(13)}.${hn} ${esc(t)}</p>`); }
       else if (it.k === "p" || it.k === "p2") out.push(P(t, it.k === "p" ? "ind1" : "ind2"));
       else if (it.k === "d") { if (v) v.split("\n").forEach((x) => out.push(P(x, "ind1"))); else out.push(dl(), dl()); }
-      else out.push(v ? P(`${t}  ${v}`, "ind1") : dl(t));
+      else out.push(v ? `<p class="ind1"><b>${esc(t)}</b>  ${nl(v)}</p>` : dl(t));
     });
   } else {
   out.push(`<p class="b ind0">${dn(13)}.1 ผลการเรียนรู้</p>`);
@@ -106,10 +106,10 @@ export function planPreviewHtml(ctx, plan) {
   out.push(H(14, "ความเห็นผู้บริหาร/ผู้ที่ได้รับมอบหมาย"));
   const dT = ctx.deputyTitle || "รองผู้อำนวยการ", rT = ctx.directorTitle || "ผู้อำนวยการ", cmt = (t, base) => (t === base ? `ความเห็นของ${t}โรงเรียน` : `ความเห็นของ${t}`);
   if (ctx.showDeputy !== false) out.push(`<p class="b ind0">${esc(cmt(dT, "รองผู้อำนวยการ"))}</p>`, dl(), dl(), sign("", ctx.deputy, `${dT}${ctx.school ?? ""}`));
-  out.push(`<p class="b ind0">${esc(cmt(rT, "ผู้อำนวยการ"))}</p>`, dl(), dl(), sign("", ctx.director, `${rT}${ctx.school ?? ""}`));
+  if (ctx.showDirector !== false) out.push(`<p class="b ind0">${esc(cmt(rT, "ผู้อำนวยการ"))}</p>`, dl(), dl(), sign("", ctx.director, `${rT}${ctx.school ?? ""}`));
 
   [...hid].sort((a, b) => b - a).forEach((n) => { const a = out.findIndex((x) => String(x).startsWith(`<!--S${n}-->`)), b = out.findIndex((x) => String(x).startsWith(`<!--S${n + 1}-->`)); if (a >= 0 && b > a) out.splice(a, b - a); });
-  if (ctx.pnOnly) { const a = out.findIndex((x) => String(x).startsWith("<!--S13-->")), b = out.findIndex((x) => String(x).startsWith("<!--S14-->")); if (b >= 0) out.splice(b); if (a > 0) out.splice(0, a); out.unshift(`<p class="b">${plan._un ? "หน่วยที่ " + esc(plan._un) + "  " : ""}แผนที่ ${esc(plan.seq)} ${esc(plan.title ?? "")}</p>`); }
+  if (ctx.pnOnly) { const a = out.findIndex((x) => String(x).startsWith("<!--S13-->")), b = out.findIndex((x) => String(x).startsWith("<!--S14-->")); if (a > 0) out.splice(0, a); out.unshift(`<p class="b">${plan._un ? "หน่วยที่ " + esc(plan._un) + "  " : ""}แผนที่ ${esc(plan.seq)} ${esc(plan.title ?? "")}</p>`); }
   (ctx.pnOnly ? [] : attachmentSheets(orderAtts(sec))).forEach((a, i) => {
     if (a.exam) { const ex = a.exam, half = Math.ceil(ex.questions.length / 2), col = (qs) => qs.map((q) => `<p class="b" style="margin:6px 0 0;font-weight:400">${esc(q.n + ". " + q.text)}</p>` + q.options.map((o) => `<p style="margin:0 0 0 22px">${esc(o)}</p>`).join("")).join("");
       out.push(`<hr><div style="border:1px solid #000;padding:6px 10px;text-align:center"><b style="font-size:1.1em">${esc(ex.title + "  " + ex.unit)}</b>${ex.subject ? "<br>" + esc(ex.subject) : ""}<br>ชื่อ-สกุล ........................................ ชั้น ........ เลขที่ ........ คะแนน ........ / 10</div><div style="border:1px solid #000;border-top:0;padding:4px 10px"><b>ข้อสอบชุดนี้มี 1 ตอน  แบบเลือกตอบ  จำนวน ${ex.count} ข้อ</b><br><b>คำสั่ง  ให้เขียนเครื่องหมาย (X) ทับข้อที่ถูกต้องที่สุดเพียงข้อเดียว</b></div><div style="display:grid;grid-template-columns:1fr 1fr;border:1px solid #000;border-top:0;font-size:.9em"><div style="padding:4px 10px;border-right:1px solid #000">${col(ex.questions.slice(0, half))}</div><div style="padding:4px 10px">${col(ex.questions.slice(half))}</div></div>${ctx.teacher ? `<p style="text-align:center;margin:6px 0 0">${esc(ctx.teacher)}  :  ผู้ออกข้อสอบ</p>` : ""}`); return; }
