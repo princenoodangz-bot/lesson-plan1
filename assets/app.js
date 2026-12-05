@@ -784,7 +784,7 @@ async function render4() {
     <div class="row"><label style="flex:1">หน่วยการเรียนรู้<select id="t4u">${unitOpts}</select></label></div>
     <div class="check"><div class="stat ${ph === S.unit.hours ? "ok" : "bad"}"><span class="muted small">ชั่วโมงแผนรวม</span><b>${ph}/${S.unit.hours}</b></div><div class="stat"><span class="muted small">จำนวนแผน</span><b>${S.plans.length}</b></div><div class="stat"><span class="muted small">ร่างแล้ว</span><b>${S.plans.filter(planDone).length}/${S.plans.length}</b></div></div>
     ${inBox("ti", "พิมพ์รายการหัวข้อ/เรื่องที่ครูจะสอนในหน่วยนี้ (บรรทัดละเรื่อง) หรือแนบกำหนดการ ระบบจะคงหัวข้อของครูไว้ เติมที่ขาดให้ครบชั่วโมงและตัวชี้วัด")}<div class="row" style="margin-top:10px"><button class="btn small primary" data-act="t4-add">+ เพิ่มหัวข้อ</button><button class="btn small accent" data-act="t4-ai-titles">✨ AI วางหัวข้อทั้งหน่วย (ใช้ข้อมูลจากครูด้านล่างถ้ามี)</button><button class="btn small" data-act="t4-check">ตรวจความครบถ้วน</button><button class="btn small" data-act="t4-export-unit">ส่งออก Word ทั้งหน่วย</button></div></div>
-    <div class="card"><div class="row spread"><h3>แผนในหน่วยนี้</h3><div class="row"><button class="btn small ${view === "table" ? "primary" : ""}" data-act="t4-view" data-v="table">ตาราง</button><button class="btn small ${view === "list" ? "primary" : ""}" data-act="t4-view" data-v="list">รายการ</button></div></div>
+    <div class="card"><div class="row spread"><h3>แผนในหน่วยนี้</h3><div class="row"><button class="btn small danger" data-act="t4-clear-unit" ${S.plans.length ? "" : "disabled"}>🧹 ล้างแผนหน่วยนี้ (${S.plans.length})</button><button class="btn small danger" data-act="t4-clear-all">🧹 ล้างแผนทั้งวิชานี้</button><button class="btn small ${view === "table" ? "primary" : ""}" data-act="t4-view" data-v="table">ตาราง</button><button class="btn small ${view === "list" ? "primary" : ""}" data-act="t4-view" data-v="list">รายการ</button></div></div>
       <div style="margin-top:8px">${view === "table" ? tableHtml : listHtml}</div></div>
 `;
   $("#t4u").value = S.unit.id;
@@ -2039,6 +2039,21 @@ const actions = {
     const src = S.plans.find((p) => p.id === b.dataset.id), seq = (S.plans.at(-1)?.seq ?? 0) + 1;
     const row = must(await sb.from("lesson_plans").insert({ unit_id: S.unit.id, seq, title: src.title + " (สำเนา)", hours: src.hours, indicator_codes: src.indicator_codes, sections: JSON.parse(JSON.stringify(src.sections ?? {})) }).select().single());
     await loadPlans(); S.plan = S.plans.find((p) => p.id === row.id); toast("คัดลอกแผนแล้ว", "ok"); render4();
+  }),
+  // ล้างแผน: ลบแถวใน lesson_plans จริง (ไม่แตะหน่วย/โครงสร้างรายวิชา/เกณฑ์กลาง/รายชื่อ) แล้วนับจากฐานข้อมูลว่าลบได้กี่แผน
+  "t4-clear-unit": (b) => busy(b, async () => {
+    if (!S.unit) return; const n = S.plans.length; if (!n) return toast("หน่วยนี้ยังไม่มีแผน", "err");
+    if (!confirm(`ล้างแผนทั้งหมดของ "หน่วยที่ ${S.unit.seq} ${S.unit.name}" (${n} แผน) และลบออกจากฐานข้อมูลด้วย?\nย้อนกลับไม่ได้`)) return;
+    const del = must(await sb.from("lesson_plans").delete().eq("unit_id", S.unit.id).select("id"));
+    S.plan = null; await loadPlans(); render4(); toast(`ล้างแล้ว ${del.length} แผน${S.plans.length ? ` (ยังเหลือ ${S.plans.length} แผน ลบไม่ได้ ตรวจสิทธิ์ฐานข้อมูล)` : ""}`, S.plans.length ? "err" : "ok");
+  }),
+  "t4-clear-all": (b) => busy(b, async () => {
+    const ids = S.units.map((u) => u.id); if (!ids.length) return;
+    const have = must(await sb.from("lesson_plans").select("id").in("unit_id", ids)).length; if (!have) return toast("วิชานี้ยังไม่มีแผน", "err");
+    const say = prompt(`จะล้างแผนทุกหน่วยของ "${subjName(S.course.subject_id)} ป.${S.course.grade}" รวม ${have} แผน และลบออกจากฐานข้อมูลด้วย ย้อนกลับไม่ได้\n(หน่วย โครงสร้างรายวิชา เกณฑ์กลาง และรายชื่อไม่ถูกลบ)\nพิมพ์คำว่า ล้าง เพื่อยืนยัน`);
+    if (String(say ?? "").trim() !== "ล้าง") return toast("ยกเลิกแล้ว ไม่ได้ลบอะไร");
+    const del = must(await sb.from("lesson_plans").delete().in("unit_id", ids).select("id"));
+    S.plan = null; await loadPlans(); render4(); toast(`ล้างแผนทั้งวิชาแล้ว ${del.length} แผน`, del.length === have ? "ok" : "err");
   }),
   "t4-del-id": async (b) => {
     if (!confirm("ลบแผนนี้?")) return;
