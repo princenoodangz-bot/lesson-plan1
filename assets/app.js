@@ -1,6 +1,6 @@
 const DEMO = new URLSearchParams(location.search).has("demo");
 const { createClient } = await import(DEMO ? "./demo.js" : "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
-import { traitFormBody, rubricFormBody } from "./traits.js";
+import { traitFormBody, rubricFormBody, traitBehaviors } from "./traits.js";
 import { knowledgeFor } from "./knowledge.js";
 import { fixRubricNumbers, parseAttachment as parseAtt, ROSTER_PREFIX, promptCentralRubric, promptUnitTest, promptUnitTestTags } from "./template.js";
 import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHERS, EQUIP, EPOS_LABEL } from "./diagram.js";
@@ -1142,7 +1142,7 @@ function rubricSection(sec, i) {
     : `<button type="button" class="btn small accent" data-act="t4-rub-ai" data-i="${i}">✨ AI เขียนเกณฑ์ข้อนี้</button>${i === 0 ? '<button type="button" class="btn small accent" data-act="t4-rub-ai" data-i="all">✨ AI เขียนทุกรายการ</button>' : ""}`;
   return `<details class="sec" ${sec.rubric[i] ? "open" : ""}><summary>${rubNo(i)}. แบบประเมิน: ${esc(rubName(sec, i))} ${pill}</summary><div class="body">
     <div class="muted small">วิธีวัด: ${esc(as.method || "-")} · เครื่องมือ: ${esc(as.tool || "-")}</div>
-    ${tr ? '<div class="muted small">แบบประเมินสร้างจากคุณลักษณะที่เลือกในข้อ 5 ตามแนวทางของ สพฐ. (ตัวชี้วัด/พฤติกรรมบ่งชี้ + ระดับ 0–3)</div>' : ""}
+    ${tr ? '<div class="muted small">แบบประเมินสร้างจากคุณลักษณะที่เลือกในข้อ 5 ตามแนวทางของ สพฐ. (ตัวชี้วัด/พฤติกรรมบ่งชี้ + ระดับ 0–3)</div>' + traitPicker(sec) : ""}
     <div class="muted small">แตะที่ช่องในตารางเพื่อแก้ไขได้</div><div id="rubTbl${i}" data-rubbox="${i}">${rubTable(sec.rubric[i])}</div>
     <div class="row">${aiBtn}<button type="button" class="btn small ${att ? "green" : "danger"}" data-act="t4-rub-att" data-i="${i}">${att ? "✔ แนบแล้ว (กดเพื่ออัปเดตใน Word)" : "＋ แนบต่อท้ายไฟล์ Word"}</button>${sec.rubric[i] ? `<button type="button" class="btn small danger" data-act="t4-rub-del" data-i="${i}">🗑 ลบเกณฑ์นี้</button>` : ""}</div>
     ${sec.rubric[i] ? `<div class="card" style="padding:10px;background:var(--panel2)"><b class="small">คำสั่งสร้างรูปแบบประเมินนี้ (ส่งไป AI ได้ทันที)</b><textarea id="rubP${i}" rows="3" readonly>${esc(rubImagePrompt(sec, i))}</textarea><div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="rubP${i}">📋 คัดลอกคำสั่ง</button></div>${aiBtns("rubP" + i)}</div>` : ""}
@@ -1785,9 +1785,10 @@ const actions = {
     if (!confirm(`ลบเกณฑ์ "${rubName(sec, i)}" (รวมถึงที่แนบท้ายไฟล์ Word)?`)) return;
     sec.rubric[i] = ""; sec.attachments = (sec.attachments ?? []).filter((a) => a.title !== title); await savePlan(); renderPlanEditor(); toast("ลบเกณฑ์แล้ว", "ok");
   },
+  "t4-tpick-clear": async () => { collectPlan(); S.plan.sections.trait_pick = []; await tpickApply(); },
   "t4-trait-form": (b) => busy(b, async () => {
     collectPlan(); const sec = S.plan.sections, i = (sec.assessment ?? []).findIndex((_, k) => isTraitItem(sec, k));
-    if (i < 0) throw new Error("ไม่พบรายการคุณลักษณะในตารางข้อ 12"); const body = traitFormBody(sec.traits, rubHeading(sec, i));
+    if (i < 0) throw new Error("ไม่พบรายการคุณลักษณะในตารางข้อ 12"); const body = traitFormBody(sec.traits, rubHeading(sec, i), traitPick(sec));
     if (!body) throw new Error("ยังไม่ได้เลือกคุณลักษณะในข้อ 5 ติ๊กเลือกก่อน");
     sec.rubric ??= []; sec.rubric[i] = body; await savePlan(); renderPlanEditor(); toast("สร้างแบบประเมินคุณลักษณะแล้ว ตรวจแล้วกด แนบต่อท้ายไฟล์ Word", "ok");
   }),
@@ -2503,12 +2504,22 @@ async function drawDiagrams(which) {
   if (!n) throw new Error("AI ตอบไม่ครบ ลองใหม่");
   await savePlan(); renderPlanEditor(); toast(`วาดรูปประกอบ ${n} ขั้นแล้ว ปรับได้ที่ใต้แต่ละขั้น`, "ok");
 }
+// ข้อพฤติกรรมที่ครูเลือกสังเกตจริง (ไม่เกิน 5) เฉพาะที่ยังอยู่ในคุณลักษณะที่เลือกในข้อ 5
+const traitPick = (sec) => { const ok = new Set(traitBehaviors(sec.traits).map((b) => b.code)); return (sec.trait_pick ?? []).filter((c) => ok.has(c)); };
+function traitPicker(sec) {
+  const all = traitBehaviors(sec.traits), pk = new Set(traitPick(sec)); if (!all.length) return "";
+  let g = "";
+  return `<details class="card" style="padding:8px;background:var(--panel2)" ${pk.size ? "open" : ""}><summary><b class="small">🎯 เลือกเฉพาะข้อที่สังเกตจริงในคาบนี้ (ไม่เกิน 5 ข้อ)</b> <span class="pill ${pk.size ? "ok" : ""}" id="tpCount">${pk.size ? `เลือก ${pk.size} ข้อ` : "ยังไม่เลือก = ใช้ทุกข้อ"}</span></summary>
+    <div class="muted small">ติ๊กไม่เกิน 5 ข้อ ใบเกณฑ์จะเหลือเท่าที่เลือก และใบรายชื่อเป็นตารางติ๊กรายข้อได้ (ไม่ติ๊กเลย = ใช้ทุกข้อตามเดิม) แบบประเมินด้านล่างจะสร้างใหม่ทุกครั้งที่เปลี่ยน แนบรายชื่อใหม่อีกครั้งหลังเลือก</div>
+    ${all.map((b) => { const h = b.group !== g ? `<div class="small"><b>${esc(b.group)}</b></div>` : ""; g = b.group; return `${h}<label class="small" style="display:block"><input type="checkbox" data-tpick="${b.code}" ${pk.has(b.code) ? "checked" : ""}> ${b.code} ${esc(b.text)}</label>`; }).join("")}
+    <div class="row"><button type="button" class="btn small" data-act="t4-tpick-clear">ล้างที่เลือก (ใช้ทุกข้อ)</button></div></details>`;
+}
 // แบบประเมินคุณลักษณะ (ข้อ 17) ต้องตามคุณลักษณะที่ติ๊กในข้อ 5 เสมอ — สร้าง/ปรับใหม่อัตโนมัติเมื่อรายการในข้อ 5 เปลี่ยน
 function syncTraitRubric(sec) {
   const i = (sec.assessment ?? []).findIndex((_, k) => isTraitItem(sec, k)), tr = (sec.traits ?? []).filter((t) => TRAITS.includes(t));
   if (i < 0 || !tr.length) return -1;
-  const key = tr.join("|"); if (sec.rubric_traits === key && String(sec.rubric?.[i] ?? "").trim()) return -1;
-  const body = traitFormBody(tr, rubHeading(sec, i)); if (!body) return -1;
+  const pk = traitPick(sec), key = tr.join("|") + (pk.length ? "#" + pk.join(",") : ""); if (sec.rubric_traits === key && String(sec.rubric?.[i] ?? "").trim()) return -1;
+  const body = traitFormBody(tr, rubHeading(sec, i), pk); if (!body) return -1;
   sec.rubric ??= []; sec.rubric[i] = body; sec.rubric_traits = key;
   const ex = (sec.attachments ?? []).find((a) => a.title === rubTitle(sec, i)); if (ex) { ex.body = body; ex.compact = true; }
   return i;
@@ -2906,7 +2917,17 @@ document.addEventListener("change", async (e) => {
   collectPlan(); await savePlan(); renderPlanEditor();
 });
 
+async function tpickApply() {
+  const sec = S.plan.sections, i = (sec.assessment ?? []).findIndex((_, k) => isTraitItem(sec, k)); if (i < 0) return;
+  sec.rubric_traits = null; syncTraitRubric(sec); await savePlan(); renderPlanEditor();
+  const n = traitPick(sec).length; toast(n ? `เลือก ${n} ข้อแล้ว แบบประเมินปรับตามแล้ว (แนบรายชื่อใหม่ถ้าแนบไว้เดิม)` : "ใช้ทุกข้อตามเดิม", "ok");
+}
 document.addEventListener("change", async (e) => {
+  const tp = e.target; if (tp?.dataset?.tpick && S.plan) {
+    collectPlan(); const sec = S.plan.sections, cur = new Set(traitPick(sec));
+    if (tp.checked) { if (cur.size >= 5) { tp.checked = false; toast("เลือกได้ไม่เกิน 5 ข้อ", "err"); return; } cur.add(tp.dataset.tpick); } else cur.delete(tp.dataset.tpick);
+    sec.trait_pick = traitBehaviors(sec.traits).map((b) => b.code).filter((c) => cur.has(c)); await tpickApply(); return;
+  }
   const el = e.target; if (el?.dataset?.pc !== "traits" || !S.plan) return;
   const sec = S.plan.sections, before = sec.rubric_traits; collectPlan();
   if (sec.rubric_traits !== before) {

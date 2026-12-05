@@ -66,9 +66,28 @@ export function rubricFormBody({ title, rows, kind = "A", note, levels, four }) 
 }
 
 // แบบประเมินคุณลักษณะ (จาก สพฐ.) — ต้องพอดี 1 หน้า A4: ถ้าพฤติกรรมบ่งชี้ทั้งหมด > 14 ข้อ ใช้ระดับตัวชี้วัดแทน
-export function traitFormBody(traits, title = "แบบประเมินคุณลักษณะอันพึงประสงค์") {
+// พฤติกรรมบ่งชี้ทั้งหมดของคุณลักษณะที่เลือก [{code:"4.1.1", text, group}] — ใช้ให้ครูเลือกเฉพาะข้อที่สังเกตจริง
+export function traitBehaviors(traits) {
+  const out = [];
+  (traits ?? []).filter((t) => TRAIT_DATA[t]).forEach((t) => {
+    const group = `ข้อ ${TRAIT_DATA[t][0][0].split(".")[0]} ${t}`;
+    TRAIT_DATA[t].forEach(([ind, bs]) => bs.forEach((b, k) => out.push({ code: `${ind.split(" ")[0]}.${k + 1}`, text: b, group })));
+  });
+  return out;
+}
+// pick: รหัสพฤติกรรมที่ครูเลือก (เช่น ["4.1.1","6.2.3"]) ถ้าว่าง = ใช้ตามเดิมทั้งหมด
+export function traitFormBody(traits, title = "แบบประเมินคุณลักษณะอันพึงประสงค์", pick = []) {
   const sel = (traits ?? []).filter((t) => TRAIT_DATA[t]);
   if (!sel.length) return "";
+  const P = new Set((pick ?? []).filter((c) => traitBehaviors(sel).some((b) => b.code === c)));
+  if (P.size) {
+    const rows = [];
+    sel.forEach((t) => {
+      const mine = traitBehaviors([t]).filter((b) => P.has(b.code)); if (!mine.length) return;
+      rows.push({ group: mine[0].group }); mine.forEach((b) => rows.push(`${b.code} ${b.text}`));
+    });
+    return rubricFormBody({ title, rows, kind: "A", note: "ตามแนวทาง สพฐ." });
+  }
   const n = sel.reduce((s, t) => s + TRAIT_DATA[t].reduce((x, [, b]) => x + b.length, 0), 0), byBeh = n <= 14, rows = [];
   sel.forEach((t) => {
     rows.push({ group: `ข้อ ${TRAIT_DATA[t][0][0].split(".")[0]} ${t}` });
