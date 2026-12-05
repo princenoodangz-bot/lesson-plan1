@@ -1148,7 +1148,7 @@ function syncMediaKit(sec) {
   const subj = S.course ? subjName(S.course.subject_id) : "", gr = S.course?.grade ?? "", un = S.unit?.name ?? "", tt = S.plan?.title ?? "";
   const next = names.map((n) => {
     const k = old.findIndex((x, j) => !used.has(j) && mkNorm(x.name) === n); if (k >= 0) { used.add(k); return old[k]; }
-    const type = /ใบความรู้/.test(n) ? "ใบความรู้" : /ภาพ|รูป|โปสเตอร์|แผนภาพ|แผนผัง|บัตร/.test(n) ? "ภาพประกอบ" : "อื่นๆ";
+    const type = /ใบงาน/.test(n) ? "ใบงาน" : /ใบความรู้/.test(n) ? "ใบความรู้" : /ภาพ|รูป|โปสเตอร์|แผนภาพ|แผนผัง|บัตร/.test(n) ? "ภาพประกอบ" : "อื่นๆ";
     return { name: n, type, content: "", prompt: `ช่วยสร้าง "${n}" สำหรับการสอนวิชา${subj} ชั้นประถมศึกษาปีที่ ${gr} หน่วย "${un}" เรื่อง "${tt}"\nภาษาไทย ตัวอักษรอ่านง่าย เหมาะกับเด็กประถม ออกแบบสวยงาม สีสดใส พิมพ์ลงกระดาษ A4 ได้${type === "ใบงาน" ? " มีช่องให้เขียนตอบและชื่อ-ชั้น-เลขที่ด้านบน" : ""}` };
   });
   old.forEach((x, j) => { if (!used.has(j) && ((x.images ?? []).length || String(x.content ?? "").trim())) next.push(x); });
