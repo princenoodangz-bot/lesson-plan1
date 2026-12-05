@@ -2,7 +2,7 @@
 // A4, margins L3.17 R1.75 T2.30 B1.50 cm, TH SarabunIT๙ 16 pt, 12 numbered sections, 4-column assessment table.
 import { diagramSvg, svgToPng, diagCaption, DIAG_SIZE } from "./diagram.js";
 import { qrPng } from "./qr.js";
-import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
+import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const DOCX_CDN = "https://cdn.jsdelivr.net/npm/docx@9.16.1/+esm";
 const FONT = "TH SarabunIT๙";
@@ -60,7 +60,8 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
   const blocks = (plan, idx) => {
     const sec = plan.sections ?? {};
     const out = [], starts = {}, hid = ctx.pnOnly ? new Set() : hiddenSecs(plan.sections);
-    dn = (n) => n - [...hid].filter((h) => h < n).length;
+    const ord = ctx.pnOnly ? [] : secOrder(plan.sections).filter((x) => !(typeof x === "number" && hid.has(x))), nCus = ord.filter((x) => typeof x === "string").length;
+    dn = (n) => (n >= 13 || ctx.pnOnly) ? n - [...hid].filter((h) => h < n).length + nCus : ord.indexOf(n) + 1;
     const _push = out.push.bind(out); out.push = (...it) => { it.forEach((x) => { if (x && x._secN) starts[x._secN] = out.length; _push(x); }); return out.length; };
     const c = ctx.course, u = ctx.unit;
     const codes = plan.indicator_codes ?? [];
@@ -84,7 +85,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
 
     // 2
     out.push(head(2, SECTIONS[1].title));
-    [["2.1 ด้านความรู้ ความเข้าใจ (K)", "K"], ["2.2 ด้านทักษะกระบวนการ (P)", "P"], ["2.3 ด้านคุณลักษณะ (A)", "A"]].forEach(([t, k]) => {
+    [[`${dn(2)}.1 ด้านความรู้ ความเข้าใจ (K)`, "K"], [`${dn(2)}.2 ด้านทักษะกระบวนการ (P)`, "P"], [`${dn(2)}.3 ด้านคุณลักษณะ (A)`, "A"]].forEach(([t, k]) => {
       out.push(para(t, { indent: { left: cm(1.2) }, keepNext: true }));
       lines(sec.objectives?.[k]).forEach((l) => out.push(body(l, { left: cm(1.8) })));
     });
@@ -210,7 +211,11 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     sign("", ctx.deputy, `${dT}${sch}`); }
     if (ctx.showDirector !== false) { out.push(para(cmt(rT, "ผู้อำนวยการ"), { bold: true, indent: { left: cm(0.6) }, before: 160 })); out.push(dl()); out.push(dl());
     sign("", ctx.director, `${rT}${sch}`); }
-    [...hid].sort((a, b) => b - a).forEach((n) => { if (starts[n] != null && starts[n + 1] != null) out.splice(starts[n], starts[n + 1] - starts[n]); });
+    if (!ctx.pnOnly && starts[1] != null && starts[13] != null) { // เรียงหัวข้อ 1–12 + หัวข้อที่ครูเพิ่มตามลำดับที่ลากไว้ (ข้ามหัวข้อที่ซ่อน)
+      const cus = Object.fromEntries((plan.sections?.custom ?? []).map((c) => ["c" + c.id, c]));
+      const mid = ord.flatMap((id) => typeof id === "number" ? out.slice(starts[id], starts[id + 1]) : [para(`${ord.indexOf(id) + 1}. ${cus[id]?.title ?? ""}`, { bold: true, before: 80, keepNext: true }), ...lines(cus[id]?.body).map((l) => body(l, { left: cm(0.6) }))]);
+      out.splice(0, out.length, ...out.slice(0, starts[1]), ...mid, ...out.slice(hid.has(13) && starts[14] != null ? starts[14] : starts[13]));
+    }
     if (ctx.pnOnly) { out.splice(0, starts[13] ?? 0); out.unshift(para(`${plan._un ? "หน่วยที่ " + plan._un + "  " : ""}แผนที่ ${plan.seq} ${plan.title ?? ""}`, { bold: true, pageBreakBefore: idx > 0, after: 60 })); }
     // attachments (worksheets / rubric)
     (ctx.pnOnly ? [] : attachmentSheets(orderAtts(sec))).forEach((a, ai) => {

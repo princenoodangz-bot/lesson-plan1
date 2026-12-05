@@ -6,7 +6,7 @@ import { fixRubricNumbers, parseAttachment as parseAtt, ROSTER_PREFIX, promptCen
 import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHERS, EQUIP, EPOS_LABEL } from "./diagram.js";
 import { qrSvg } from "./qr.js";
 import {
-  withMaterial, stripQA, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
+  withMaterial, stripQA, secOrder, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
   emptySections, promptCards, CARD_STYLE, WS_KINDS, promptWorksheetKinds, promptWorksheetKind, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptPlanRequest, promptField, promptAttachments,
 } from "./template.js";
 
@@ -1312,6 +1312,11 @@ async function renderPlanEditor() {
     <details class="sec"><summary>11. ${SECTIONS[10].title}${hideBtn(sec, 11)}</summary><div class="body">${ta("resources.inside", "แหล่งเรียนรู้ภายในโรงเรียน", 2)}${ta("resources.outside", "แหล่งเรียนรู้ภายนอกห้องเรียน", 2)}${ta("resources.local", "ภูมิปัญญาท้องถิ่น", 2)}</div></details>
     <details class="sec"><summary>12. ${SECTIONS[11].title}</summary><div class="body"><div class="tablewrap"><table><tr><th>รายการประเมิน</th><th>วิธีการวัด</th><th>เครื่องมือวัด</th><th>เกณฑ์การประเมินผล</th><th></th></tr>
       ${sec.assessment.map((a, i) => `<tr><td><input data-p="assessment.${i}.item" value="${esc(a.item)}"></td><td><textarea data-p="assessment.${i}.method" rows="2">${esc(a.method)}</textarea></td><td><textarea data-p="assessment.${i}.tool" rows="2">${esc(a.tool)}</textarea></td><td><textarea data-p="assessment.${i}.criteria" rows="2">${esc(a.criteria)}</textarea></td><td><button class="btn small danger" data-act="t4-as-del" data-i="${i}">✕</button></td></tr>`).join("")}</table></div><button class="btn small" data-act="t4-as-add">+ เพิ่มรายการประเมิน</button></div></details>
+    ${(sec.custom ?? []).map((c, i) => `<details class="sec"><summary>${200 + c.id}. ${esc(c.title)}</summary><div class="body">
+      <label>ชื่อหัวข้อ<input data-p="custom.${i}.title" value="${esc(c.title)}"></label>
+      <label>เนื้อหา (หนึ่งบรรทัดต่อหนึ่งข้อ)<textarea data-p="custom.${i}.body" rows="6">${esc(c.body ?? "")}</textarea></label>
+      <div class="row"><button type="button" class="btn small accent" data-act="t4-cs-ai" data-i="${i}">✨ AI เขียนเนื้อหาหัวข้อนี้</button><button type="button" class="btn small danger" data-act="t4-cs-del" data-i="${i}">🗑 ลบหัวข้อนี้</button></div>
+      <div class="muted small">ถ้าพิมพ์คำอธิบายสั้น ๆ ไว้ในช่องเนื้อหาก่อน AI จะเขียนต่อจากที่พิมพ์ไว้ · หัวข้อนี้แสดงใน Word/PDF ตามลำดับแท็บ</div></div></details>`).join("")}
     <details class="sec" ${(sec.attachments ?? []).some((x) => (x.images ?? []).length) ? "open" : ""}><summary>13. เอกสารแนบ (ใบงาน / เกณฑ์รูบริก) <span class="muted small">— ต่อท้ายไฟล์ Word</span></summary><div class="body">
       ${(sec.attachments ?? []).map((a, i) => `<div class="card" style="padding:10px"><div class="small"><b>${i + 1}. ${esc(a.title)}</b> ${(a.images ?? []).length ? `<span class="pill ok">🖼 มีรูป ${a.images.length} รูป</span>` : '<span class="pill">ไม่มีรูป</span>'}</div>${a.hidden ? '<div><span class="pill warn">ไม่ใส่ใน Word</span> ' : "<div>"}<button type="button" class="btn small ${a.hidden ? "" : "ghost"}" data-act="t4-att-hide" data-i="${i}">${a.hidden ? "👁 เอากลับมาใส่ใน Word" : "🚫 ไม่ใส่เอกสารนี้ใน Word"}</button></div><label>ชื่อเอกสาร<input data-p="attachments.${i}.title" value="${esc(a.title)}"></label><label>เนื้อหา<textarea data-p="attachments.${i}.body" rows="8">${esc(a.body)}</textarea></label>
         ${a.ws ? wsPanel(a, i) : quickPanel(a, i) + `<button type="button" class="btn small accent" data-act="t4-ws-prep" data-i="${i}">📋 เตรียมคำสั่งสร้างรูป + เฉลย จากใบงานนี้</button>`}
@@ -1354,6 +1359,7 @@ function ptState(n, sec, det) {
   if (n === 10) return T(sec.media) ? "done" : "none";
   if (n === 11) return cnt([sec.resources?.inside, sec.resources?.outside, sec.resources?.local]);
   if (n === 12) { const r = sec.assessment ?? []; if (!r.length) return "none"; const f = r.filter((a) => T(a.method) && T(a.tool)).length; return f === r.length ? "done" : r.some((a) => T(a.method) || T(a.tool)) ? "part" : "none"; }
+  if (n >= 200) return T((sec.custom ?? []).find((c) => 200 + c.id === n)?.body) ? "done" : "none";
   if (n === 13) return (sec.attachments ?? []).length ? "done" : "none";
   if (n >= 14 && n < 14 + 2 * A) {
     const i = (n - 14) >> 1, att = (t) => (sec.attachments ?? []).some((x) => x.title === t);
@@ -1368,20 +1374,43 @@ function planTabsInit(box) {
   const card = box.querySelector(":scope > .card"); if (!card || !S.plan) return;
   const dets = [...card.querySelectorAll(":scope > details.sec")]; if (!dets.length) return;
   const sec = S.plan.sections ?? {}, A = (sec.assessment ?? []).length;
-  const tabs = dets.map((d, idx) => {
+  let tabs = dets.map((d, idx) => {
     const sm = d.querySelector(":scope > summary"), m = (sm?.textContent ?? "").trim().match(/^(\d+)\./), n = m ? Number(m[1]) : idx + 1;
     let lb = PT_SHORT[n];
+    if (!lb && n >= 200) lb = String((sec.custom ?? []).find((c) => 200 + c.id === n)?.title ?? "หัวข้อเพิ่ม").slice(0, 14);
     if (!lb && n >= 14 && n < 14 + 2 * A) { const i = (n - 14) >> 1, nm = String(rubName(sec, i)).replace(/\s*\(.*?\)\s*/g, " ").trim().slice(0, 9); lb = ((n - 14) % 2 === 0 ? "เกณฑ์ " : "รายชื่อ ") + nm; }
     if (!lb && n === 14 + 2 * A) lb = "ข้อสอบ"; if (!lb && n === 15 + 2 * A) lb = "สื่อการสอน"; lb ??= "ส่วนที่ " + n;
-    return { n, lb, d };
+    return { n, lb, d, sm };
   });
+  // เรียงแท็บ 1–12 + หัวข้อเพิ่มตามลำดับที่ลากไว้ (sec.order) ส่วน 13+ อยู่ท้ายตามเดิม; เลขที่แสดง = ตำแหน่งจริง (ตรงกับเลขข้อใน Word)
+  const isZ = (n) => n <= 12 || n >= 200, ord = secOrder(sec), nCus = (sec.custom ?? []).length, idN = (x) => typeof x === "number" ? x : 200 + Number(x.slice(1));
+  tabs = [...ord.map((x) => tabs.find((t) => t.n === idN(x))).filter(Boolean), ...tabs.filter((t) => !isZ(t.n))];
+  tabs.forEach((t, k) => { t.disp = isZ(t.n) ? k + 1 : t.n + nCus; const t0 = t.sm?.firstChild; if (t0?.nodeType === 3) t0.nodeValue = t0.nodeValue.replace(/^\s*\d+\./, t.disp + "."); });
   const cur = S.ptab?.id === S.plan.id && tabs.some((t) => t.n === S.ptab.n) ? S.ptab.n : tabs[0].n;
-  const bar = document.createElement("div"); bar.className = "ptabs"; bar.innerHTML = tabs.map((t) => `<button type="button" class="ptab" data-ptn="${t.n}"><b>${t.n}</b>${esc(t.lb)}</button>`).join("")
-    + '<div class="ptleg small"><span class="ptd s-done"></span>สร้างแล้ว <span class="ptd s-part"></span>สร้างไม่เสร็จ <span class="ptd s-none"></span>ยังไม่สร้าง</div>';
+  const bar = document.createElement("div"); bar.className = "ptabs"; bar.innerHTML = tabs.map((t) => `<button type="button" class="ptab${isZ(t.n) ? " z" : ""}" data-ptn="${t.n}"><b>${t.disp}</b>${esc(t.lb)}</button>`).join("")
+    + '<button type="button" class="ptab ptadd" data-act="t4-cs-add"><b>＋</b>เพิ่มหัวข้อ</button><div class="ptleg small"><span class="ptd s-done"></span>สร้างแล้ว <span class="ptd s-part"></span>สร้างไม่เสร็จ <span class="ptd s-none"></span>ยังไม่สร้าง · ลากแท็บ 1–${12 + nCus} เพื่อเรียงลำดับ (Word/PDF ตามนี้) <button type="button" class="btn small ghost" data-act="t4-ord-all">ใช้ลำดับนี้กับทุกแผนในหน่วย</button></div>';
   card.insertBefore(bar, dets[0]);
-  const paint = () => { const sc = S.plan?.sections ?? sec; bar.querySelectorAll(".ptab").forEach((b) => { const t = tabs.find((x) => x.n === Number(b.dataset.ptn)); b.className = "ptab s-" + ptState(t.n, sc, t.d) + (Number(b.dataset.ptn) === S.ptab?.n ? " on" : ""); }); };
+  const paint = () => { const sc = S.plan?.sections ?? sec; bar.querySelectorAll(".ptab[data-ptn]").forEach((b) => { const t = tabs.find((x) => x.n === Number(b.dataset.ptn)); b.className = "ptab" + (b.classList.contains("z") ? " z" : "") + " s-" + ptState(t.n, sc, t.d) + (Number(b.dataset.ptn) === S.ptab?.n ? " on" : ""); }); };
   const show = (n) => { S.ptab = { id: S.plan.id, n }; tabs.forEach((t) => { const on = t.n === n; t.d.style.display = on ? "" : "none"; if (on) t.d.open = true; }); paint(); };
-  bar.addEventListener("click", (e) => { const b = e.target.closest(".ptab"); if (!b) return; try { collectPlan(); } catch {} show(Number(b.dataset.ptn)); if (bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: "start" }); });
+  bar.addEventListener("click", (e) => { const b = e.target.closest(".ptab"); if (!b || !b.dataset.ptn || bar._drag) return; try { collectPlan(); } catch {} show(Number(b.dataset.ptn)); if (bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: "start" }); });
+  // ลากแท็บ (ใช้ได้ทั้งเมาส์และนิ้วบน iPad)
+  let dg = null;
+  bar.addEventListener("pointerdown", (e) => { const b = e.target.closest(".ptab.z"); if (!b) return; dg = { b, x: e.clientX, y: e.clientY, on: false, over: null }; });
+  bar.addEventListener("pointermove", (e) => {
+    if (!dg) return;
+    if (!dg.on) { if (Math.hypot(e.clientX - dg.x, e.clientY - dg.y) < 10) return; dg.on = true; bar._drag = true; dg.b.classList.add("drag"); try { dg.b.setPointerCapture(e.pointerId); } catch {} }
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".ptab.z"); bar.querySelectorAll(".over").forEach((x) => x.classList.remove("over"));
+    dg.over = t && t !== dg.b ? t : null; if (dg.over) dg.over.classList.add("over");
+  });
+  const endDrag = async () => {
+    if (!dg) return; const d = dg; dg = null; d.b.classList.remove("drag"); bar.querySelectorAll(".over").forEach((x) => x.classList.remove("over"));
+    setTimeout(() => { bar._drag = false; }, 50); if (!d.on || !d.over) return;
+    try { collectPlan(); } catch {}
+    const sc = S.plan.sections, cur = secOrder(sc), a = idN2(d.b), z = idN2(d.over), from = cur.indexOf(a), to = cur.indexOf(z); if (from < 0 || to < 0) return;
+    cur.splice(from, 1); cur.splice(cur.indexOf(z) + (from < to ? 1 : 0), 0, a); sc.order = cur; await savePlan(); renderPlanEditor(); toast("เรียงลำดับแท็บแล้ว (Word/PDF ตามนี้)", "ok");
+  };
+  const idN2 = (el) => { const n = Number(el.dataset.ptn); return n >= 200 ? "c" + (n - 200) : n; };
+  bar.addEventListener("pointerup", endDrag); bar.addEventListener("pointercancel", () => { dg = null; bar.querySelectorAll(".drag,.over").forEach((x) => x.classList.remove("drag", "over")); });
   let tm; box.addEventListener("focusout", () => { clearTimeout(tm); tm = setTimeout(() => { if (!bar.isConnected) return; try { collectPlan(); } catch {} paint(); }, 300); });
   dets.forEach((d) => d.querySelector(":scope > summary")?.addEventListener("click", (e) => { if (!e.target.closest("button,a,input,label,select")) e.preventDefault(); })); // ไม่ให้พับหัวข้อที่กำลังดูโดยไม่ตั้งใจ
   show(cur);
@@ -1837,6 +1866,27 @@ const actions = {
       else if (r.table) { sec.rubric[k] = stripQA(Array.isArray(r.table) ? r.table.join("\n") : r.table); n++; } });
     if (!n) throw new Error("AI ตอบไม่ตรงรายการ ลองใหม่"); await savePlan(); renderPlanEditor(); toast(`AI เขียนเกณฑ์ ${n} รายการแล้ว ตรวจแล้วกด "แนบต่อท้ายไฟล์ Word"`, "ok");
   }),
+  "t4-cs-add": async () => {
+    collectPlan(); const sec = S.plan.sections, title = (prompt("ชื่อหัวข้อที่ต้องการเพิ่ม (เช่น วิธีเล่นตะกร้อ, ข้อควรระวัง)", "") ?? "").trim(); if (!title) return;
+    sec.custom ??= []; const id = Math.max(0, ...sec.custom.map((c) => c.id)) + 1; sec.order = secOrder(sec); sec.custom.push({ id, title, body: "" }); sec.order = secOrder(sec);
+    S.ptab = { id: S.plan.id, n: 200 + id }; await savePlan(); renderPlanEditor(); toast("เพิ่มหัวข้อแล้ว พิมพ์เนื้อหาเอง หรือกด ✨ AI เขียนเนื้อหา", "ok");
+  },
+  "t4-cs-del": async (b) => {
+    collectPlan(); const sec = S.plan.sections, i = Number(b.dataset.i), c = sec.custom?.[i]; if (!c || !confirm(`ลบหัวข้อ "${c.title}" ?`)) return;
+    sec.custom.splice(i, 1); sec.order = (sec.order ?? []).filter((x) => x !== "c" + c.id); S.ptab = { id: S.plan.id, n: 1 }; await savePlan(); renderPlanEditor(); toast("ลบหัวข้อแล้ว", "ok");
+  },
+  "t4-cs-ai": (b) => busy(b, async () => {
+    collectPlan(); const sec = S.plan.sections, i = Number(b.dataset.i), c = sec.custom?.[i]; if (!c) return;
+    const out = await callAI(promptCustom(S.plan, c)), t = Array.isArray(out.body) ? out.body.join("\n") : String(out.body ?? "").trim();
+    if (!t) throw new Error("AI ตอบไม่ครบ ลองใหม่"); c.body = t; await savePlan(); renderPlanEditor(); toast("AI เขียนเนื้อหาหัวข้อนี้แล้ว (ตรวจก่อนใช้จริง)", "ok");
+  }),
+  "t4-ord-all": async () => {
+    collectPlan(); const sec = S.plan.sections, ps = S.plans.filter((x) => x.unit_id === S.plan.unit_id && x.id !== S.plan.id);
+    if (!ps.length || !confirm(`ใช้ลำดับหัวข้อนี้กับอีก ${ps.length} แผนในหน่วยนี้?`)) return;
+    await savePlan(); const ord = secOrder(sec).filter((x) => typeof x === "number");
+    for (const x of ps) { const o = secOrder({ ...(x.sections ?? {}), order: ord }); await updatePlanRow(x.id, { sections: { ...(x.sections ?? {}), order: o } }); }
+    await loadPlans(); toast(`ใช้ลำดับนี้กับ ${ps.length} แผนแล้ว`, "ok");
+  },
   "t4-hide": async (b) => {
     collectPlan(); const sec = S.plan.sections, n = Number(b.dataset.n); sec.hide = { ...(sec.hide ?? {}), [n]: !sec.hide?.[n] };
     await savePlan(); renderPlanEditor(); toast(sec.hide[n] ? `ซ่อนข้อ ${n} จากไฟล์ Word แล้ว ข้อถัดไปเลื่อนเลขขึ้นมา (ข้อมูลยังอยู่ครบ)` : `ใส่ข้อ ${n} กลับในไฟล์ Word แล้ว`, "ok");
@@ -2641,6 +2691,19 @@ function syncTraitRubric(sec) {
   const ex = (sec.attachments ?? []).find((a) => a.title === rubTitle(sec, i)); if (ex) { ex.body = body; ex.compact = true; }
   return i;
 }
+// ให้ AI เขียนเนื้อหาหัวข้อที่ครูเพิ่มเอง (ต่อจากที่ครูพิมพ์ไว้ ถ้ามี)
+function promptCustom(plan, c) {
+  const x = plan.sections ?? {}, proc = (x.process ?? []).map((t, i) => `${PROCESS_STEPS[i]}: ${String(t || "-").replace(/\s+/g, " ").slice(0, 400)}`).join("\n");
+  return `ช่วยเขียนเนื้อหาของหัวข้อ "${c.title}" ที่ครูเพิ่มเข้าในแผนการจัดการเรียนรู้ เรื่อง ${plan.title} (ชั้นประถม)
+จุดประสงค์: K ${x.objectives?.K || "-"} | P ${x.objectives?.P || "-"} | A ${x.objectives?.A || "-"}
+สาระการเรียนรู้: ${String(x.content || "-").slice(0, 400)}
+กิจกรรมการเรียนรู้ (ย่อ):
+${proc}
+${String(c.body ?? "").trim() ? `ที่ครูพิมพ์ไว้แล้ว (ให้เขียนต่อ/ปรับปรุงให้สมบูรณ์ ห้ามขัดกับที่ครูเขียน):\n${c.body}` : ""}
+
+เขียนเป็นภาษาไทยสุภาพ กระชับ ใช้ได้จริงในห้องเรียนประถม หนึ่งบรรทัดต่อหนึ่งข้อ (ขึ้นต้นด้วยเลข 1. 2. 3. หรือขีด -) ไม่เกิน 8 บรรทัด ไม่ซ้ำกับหัวข้อมาตรฐานอื่นของแผน
+ตอบ JSON: {"body":"เนื้อหาหลายบรรทัดคั่นด้วย \\n"}`;
+}
 // ตรวจว่าคุณลักษณะ (ข้อ 5) / จุดเน้น 3Rs 8Cs (ข้อ 8) ที่ติ๊กไว้ ตรงกับกิจกรรมจริงของแผนไหม
 function promptCheckSel(plan, kind) {
   const x = plan.sections ?? {}, proc = (x.process ?? []).map((t, i) => `${PROCESS_STEPS[i]}: ${String(t || "-").replace(/\s+/g, " ").slice(0, 600)}`).join("\n");
@@ -2695,7 +2758,7 @@ function planFromOut0(out, prev, base, lines) {
     competencies: { ...base.competencies, ...out.competencies },
     sufficiency: { ...base.sufficiency, ...out.sufficiency },
     resources: { inside: lines(out.resources?.inside), outside: lines(out.resources?.outside) || "-", local: lines(out.resources?.local) || "-" },
-    focus: prev.focus ?? base.focus,
+    focus: prev.focus ?? base.focus, order: prev.order, custom: prev.custom ?? [], hide: prev.hide,
     attachments: prev.attachments ?? [], videos: prev.videos ?? [], media_kit: prev.media_kit ?? [], cards: prev.cards, rubric: prev.rubric ?? [],
     process: splitProcess(out.process),
     diagrams: Array.isArray(out.diagrams) ? Array.from({ length: 5 }, (_, i) => cleanSpec(out.diagrams[i])) : (prev.diagrams ?? []),

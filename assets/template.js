@@ -50,6 +50,13 @@ export const SECTIONS = [
   { n: 12, title: "การวัดและประเมินผลการเรียนรู้" },
 ];
 
+// ลำดับหัวข้อ 1–12 + หัวข้อที่ครูเพิ่มเอง ("c<id>") ที่ลากเรียงไว้ (sec.order) — หัวข้อที่ขาดจะต่อท้ายตามลำดับเดิม
+export const secOrder = (sec) => {
+  const cs = (sec?.custom ?? []).map((c) => "c" + c.id), all = [...Array.from({ length: 12 }, (_, i) => i + 1), ...cs], ok = new Set(all);
+  const saved = [...new Set((sec?.order ?? []).filter((x) => ok.has(x)))];
+  return [...saved, ...all.filter((x) => !saved.includes(x))];
+};
+
 export const emptySections = () => ({
   objectives: { K: "", P: "", A: "", S: "" },
   content: "",

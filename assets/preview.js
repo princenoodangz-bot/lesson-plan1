@@ -2,7 +2,7 @@
 import { diagramSvg, diagCaption } from "./diagram.js";
 import { hiddenSecs } from "./export.js";
 import { qrSvg } from "./qr.js";
-import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
+import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const lines = (v) => (Array.isArray(v) ? v : String(v ?? "").split(/\r?\n/)).map((l) => String(l).trim()).filter(Boolean);
@@ -20,7 +20,8 @@ export function planPreviewHtml(ctx, plan) {
   const P = (t, cls = "") => `<p class="${cls}">${nl(t)}</p>`;
   const L = (txt, fmt) => lines(txt).map((l, i) => P(fmt ? fmt(l, i) : l, "ind2")).join("");
   const out = [], hid = ctx.pnOnly ? new Set() : hiddenSecs(plan.sections);
-  dn = (n) => n - [...hid].filter((h) => h < n).length;
+  const ord = ctx.pnOnly ? [] : secOrder(sec).filter((x) => !(typeof x === "number" && hid.has(x))), nCus = ord.filter((x) => typeof x === "string").length;
+  dn = (n) => (n >= 13 || ctx.pnOnly) ? n - [...hid].filter((h) => h < n).length + nCus : ord.indexOf(n) + 1;
   out.push(`<h3 class="c"><u>แผนการจัดการเรียนรู้</u></h3>`);
   const row3 = (l, m, r) => `<div class="hd3"><span>${esc(l)}</span><span class="mid">${esc(m)}</span><span class="r">${esc(r)}</span></div>`;
   out.push(row3(`รายวิชา${ctx.subject}`, `รหัสวิชา ${c.course_code ?? ""}`, `ชั้นประถมศึกษาปีที่ ${c.grade}`, "40%"));
@@ -35,7 +36,7 @@ export function planPreviewHtml(ctx, plan) {
   if (!inds.length) out.push(`<p class="ph ind1">(ยังไม่ได้เลือกตัวชี้วัด)</p>`);
 
   out.push(H(2, SECTIONS[1].title));
-  [["2.1 ด้านความรู้ ความเข้าใจ (K)", "K"], ["2.2 ด้านทักษะกระบวนการ (P)", "P"], ["2.3 ด้านคุณลักษณะ (A)", "A"]].forEach(([t, k]) => {
+  [[`${dn(2)}.1 ด้านความรู้ ความเข้าใจ (K)`, "K"], [`${dn(2)}.2 ด้านทักษะกระบวนการ (P)`, "P"], [`${dn(2)}.3 ด้านคุณลักษณะ (A)`, "A"]].forEach(([t, k]) => {
     out.push(P(t, "ind1")); out.push(L(sec.objectives?.[k]) || `<p class="ph ind2">(ว่าง)</p>`);
   });
 
@@ -80,8 +81,7 @@ export function planPreviewHtml(ctx, plan) {
   const dl = (t = "") => `<div class="dl"><span>${esc(t)}</span></div>`;
   const dots = "...............";
   const sign = (role, name, extra) => `<div class="sg"><p>ลงชื่อ .........................................${role ? ` (${esc(role)})` : ""}</p><p>(${esc(name || "........................................")})</p>${extra ? `<p>${esc(extra)}</p>` : ""}<p>........../............../..........</p></div>`;
-  out.push(`<div class="pgbreak"></div>`);
-  out.push(H(13, "บันทึกหลังการสอน"));
+  out.push(H(13, "บันทึกหลังการสอน").replace("<h4>", (ctx.pnOnly ? "" : '<div class="pgbreak"></div>') + "<h4>"));
   if (sec.post_note?.items?.length) {
     let hn = 0;
     sec.post_note.items.forEach((it) => {
@@ -108,7 +108,13 @@ export function planPreviewHtml(ctx, plan) {
   if (ctx.showDeputy !== false) out.push(`<p class="b ind0">${esc(cmt(dT, "รองผู้อำนวยการ"))}</p>`, dl(), dl(), sign("", ctx.deputy, `${dT}${ctx.school ?? ""}`));
   if (ctx.showDirector !== false) out.push(`<p class="b ind0">${esc(cmt(rT, "ผู้อำนวยการ"))}</p>`, dl(), dl(), sign("", ctx.director, `${rT}${ctx.school ?? ""}`));
 
-  [...hid].sort((a, b) => b - a).forEach((n) => { const a = out.findIndex((x) => String(x).startsWith(`<!--S${n}-->`)), b = out.findIndex((x) => String(x).startsWith(`<!--S${n + 1}-->`)); if (a >= 0 && b > a) out.splice(a, b - a); });
+  if (!ctx.pnOnly) { // เรียงหัวข้อ 1–12 + หัวข้อที่ครูเพิ่มตามลำดับที่ลากไว้ (ข้ามหัวข้อที่ซ่อน)
+    const ix = (n) => out.findIndex((x) => String(x).startsWith(`<!--S${n}-->`)), cus = Object.fromEntries((sec.custom ?? []).map((c) => ["c" + c.id, c]));
+    if (ix(1) >= 0 && ix(13) > 0) {
+      const mid = ord.flatMap((id) => typeof id === "number" ? out.slice(ix(id), ix(id + 1)) : [`<h4>${ord.indexOf(id) + 1}. ${esc(cus[id]?.title ?? "")}</h4>`, ...lines(cus[id]?.body).map((l) => P(l, "ind1"))]);
+      out.splice(0, out.length, ...out.slice(0, ix(1)), ...mid, ...out.slice(hid.has(13) && ix(14) > 0 ? ix(14) : ix(13)));
+    }
+  }
   if (ctx.pnOnly) { const a = out.findIndex((x) => String(x).startsWith("<!--S13-->")), b = out.findIndex((x) => String(x).startsWith("<!--S14-->")); if (a > 0) out.splice(0, a); out.unshift(`<p class="b">${plan._un ? "หน่วยที่ " + esc(plan._un) + "  " : ""}แผนที่ ${esc(plan.seq)} ${esc(plan.title ?? "")}</p>`); }
   (ctx.pnOnly ? [] : attachmentSheets(orderAtts(sec))).forEach((a, i) => {
     if (a.exam) { const ex = a.exam, half = Math.ceil(ex.questions.length / 2), col = (qs) => qs.map((q) => `<p class="b" style="margin:6px 0 0;font-weight:400">${esc(q.n + ". " + q.text)}</p>` + q.options.map((o) => `<p style="margin:0 0 0 22px">${esc(o)}</p>`).join("")).join("");
