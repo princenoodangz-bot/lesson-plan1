@@ -51,11 +51,13 @@ export const SECTIONS = [
 ];
 
 // ลำดับหัวข้อ 1–12 + หัวข้อที่ครูเพิ่มเอง ("c<id>") ที่ลากเรียงไว้ (sec.order) — หัวข้อที่ขาดจะต่อท้ายตามลำดับเดิม
-export const secOrder = (sec) => {
-  const cs = (sec?.custom ?? []).map((c) => "c" + c.id), all = [...Array.from({ length: 12 }, (_, i) => i + 1), ...cs], ok = new Set(all);
-  const saved = [...new Set((sec?.order ?? []).filter((x) => ok.has(x)))];
-  return [...saved, ...all.filter((x) => !saved.includes(x))];
+export const secLayout = (sec) => { // zone = หัวข้อ 1–12 + หัวข้อเพิ่มที่อยู่ก่อนเอกสารแนบ · tail = หัวข้อเพิ่มที่ลากไปไว้ท้ายเอกสาร (หลังเอกสารแนบ, c.end)
+  const cs = sec?.custom ?? [], endIds = new Set(cs.filter((c) => c.end).map((c) => "c" + c.id)), all = [...Array.from({ length: 12 }, (_, i) => i + 1), ...cs.map((c) => "c" + c.id)], ok = new Set(all);
+  const saved = [...new Set((sec?.order ?? []).filter((x) => ok.has(x)))], full = [...saved, ...all.filter((x) => !saved.includes(x))];
+  return { zone: full.filter((x) => !endIds.has(x)), tail: full.filter((x) => endIds.has(x)) };
 };
+export const secOrder = (sec) => secLayout(sec).zone;
+
 
 // หัวข้อที่ครูเพิ่มเอง = รายการ "ชิ้นส่วน" (blocks): text | list | table | img | dots  (หัวข้อเก่าที่เก็บเป็น body/images แปลงให้อัตโนมัติ)
 export const CUS_KINDS = { text: "📝 ข้อความ", list: "🔢 รายการเป็นข้อ", table: "▦ ตาราง", img: "🖼 รูปภาพ", dots: "✏️ เส้นประให้เขียน" };

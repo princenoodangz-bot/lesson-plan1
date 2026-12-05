@@ -2,7 +2,7 @@
 // A4, margins L3.17 R1.75 T2.30 B1.50 cm, TH SarabunIT๙ 16 pt, 12 numbered sections, 4-column assessment table.
 import { diagramSvg, svgToPng, diagCaption, DIAG_SIZE } from "./diagram.js";
 import { qrPng } from "./qr.js";
-import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, customBlocks, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
+import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, secLayout, customBlocks, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const DOCX_CDN = "https://cdn.jsdelivr.net/npm/docx@9.16.1/+esm";
 const FONT = "TH SarabunIT๙";
@@ -211,9 +211,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     sign("", ctx.deputy, `${dT}${sch}`); }
     if (ctx.showDirector !== false) { out.push(para(cmt(rT, "ผู้อำนวยการ"), { bold: true, indent: { left: cm(0.6) }, before: 160 })); out.push(dl()); out.push(dl());
     sign("", ctx.director, `${rT}${sch}`); }
-    if (!ctx.pnOnly && starts[1] != null && starts[13] != null) { // เรียงหัวข้อ 1–12 + หัวข้อที่ครูเพิ่มตามลำดับที่ลากไว้ (ข้ามหัวข้อที่ซ่อน)
-      const cus = Object.fromEntries((plan.sections?.custom ?? []).map((c) => ["c" + c.id, c]));
-      const mid = ord.flatMap((id) => typeof id === "number" ? out.slice(starts[id], starts[id + 1]) : [para(`${ord.indexOf(id) + 1}. ${cus[id]?.title ?? ""}`, { bold: true, before: 80, keepNext: true }), ...customBlocks(cus[id] ?? {}).flatMap((b) => {
+    const cusOut = (c) => customBlocks(c).flatMap((b) => {
         if (b.k === "text") return lines(b.v).map((l) => body(l, { left: cm(0.6) }));
         if (b.k === "list") return lines(b.v).map((l, n) => body(`${n + 1}. ${stripNum(l)}`, { left: cm(0.6) }));
         if (b.k === "dots") return [...(b.label ? [para(b.label, { indent: { left: cm(0.6) } })] : []), ...Array.from({ length: Math.max(1, Number(b.n) || 3) }, () => dl("", 0.6))];
@@ -226,7 +224,10 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
           return new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 60, after: 60 }, children: [new ImageRun({ type: "jpg", data: u8, transformation: { width: Math.round(m.w * k), height: Math.round(m.h * k) } })] });
         });
         return [];
-      })]);
+      });
+    if (!ctx.pnOnly && starts[1] != null && starts[13] != null) { // เรียงหัวข้อ 1–12 + หัวข้อที่ครูเพิ่มตามลำดับที่ลากไว้ (ข้ามหัวข้อที่ซ่อน)
+      const cus = Object.fromEntries((plan.sections?.custom ?? []).map((c) => ["c" + c.id, c]));
+      const mid = ord.flatMap((id) => typeof id === "number" ? out.slice(starts[id], starts[id + 1]) : [para(`${ord.indexOf(id) + 1}. ${cus[id]?.title ?? ""}`, { bold: true, before: 80, keepNext: true }), ...cusOut(cus[id] ?? {})]);
       out.splice(0, out.length, ...out.slice(0, starts[1]), ...mid, ...out.slice(hid.has(13) && starts[14] != null ? starts[14] : starts[13]));
     }
     if (ctx.pnOnly) { out.splice(0, starts[13] ?? 0); out.unshift(para(`${plan._un ? "หน่วยที่ " + plan._un + "  " : ""}แผนที่ ${plan.seq} ${plan.title ?? ""}`, { bold: true, pageBreakBefore: idx > 0, after: 60 })); }
@@ -294,6 +295,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
         out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120 }, children: [new ImageRun({ type: "jpg", data: u8, transformation: { width: Math.round(wpx * k), height: Math.round(hpx * k) } })] }));
       });
     });
+    if (!ctx.pnOnly) secLayout(sec).tail.forEach((id) => { const c = (sec.custom ?? []).find((x) => "c" + x.id === id); if (!c) return; out.push(para(c.title ?? "", { bold: true, align: AlignmentType.CENTER, pageBreakBefore: true, after: 80 })); out.push(...cusOut(c)); });
     return out;
   };
 

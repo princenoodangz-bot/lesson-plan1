@@ -6,7 +6,7 @@ import { fixRubricNumbers, parseAttachment as parseAtt, ROSTER_PREFIX, promptCen
 import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHERS, EQUIP, EPOS_LABEL } from "./diagram.js";
 import { qrSvg } from "./qr.js";
 import {
-  withMaterial, stripQA, secOrder, customBlocks, CUS_KINDS, newBlock, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
+  withMaterial, stripQA, secOrder, secLayout, customBlocks, CUS_KINDS, newBlock, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
   emptySections, promptCards, CARD_STYLE, WS_KINDS, promptWorksheetKinds, promptWorksheetKind, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptPlanRequest, promptField, promptAttachments,
 } from "./template.js";
 
@@ -1394,7 +1394,7 @@ function planTabsInit(box) {
   });
   // เรียงแท็บ 1–12 + หัวข้อเพิ่มตามลำดับที่ลากไว้ (sec.order) ส่วน 13+ อยู่ท้ายตามเดิม; เลขที่แสดง = ตำแหน่งจริง (ตรงกับเลขข้อใน Word)
   const isZ = (n) => n <= 12 || n >= 200, ord = secOrder(sec), nCus = (sec.custom ?? []).length, idN = (x) => typeof x === "number" ? x : 200 + Number(x.slice(1));
-  tabs = [...ord.map((x) => tabs.find((t) => t.n === idN(x))).filter(Boolean), ...tabs.filter((t) => !isZ(t.n))];
+  const lay = secLayout(sec); tabs = [...lay.zone.map((x) => tabs.find((t) => t.n === idN(x))), ...tabs.filter((t) => t.n > 12 && t.n < 200), ...lay.tail.map((x) => tabs.find((t) => t.n === idN(x)))].filter(Boolean);
   const baseN = Math.max(...tabs.filter((t) => t.n < 200).map((t) => t.n), 0); tabs.forEach((t) => { t.disp = t.n >= 200 ? baseN + (sec.custom ?? []).findIndex((c) => 200 + c.id === t.n) + 1 : t.n; const t0 = t.sm?.firstChild; if (t0?.nodeType === 3) t0.nodeValue = t0.nodeValue.replace(/^\s*\d+\./, t.disp + "."); });
   const cur = S.ptab?.id === S.plan.id && tabs.some((t) => t.n === S.ptab.n) ? S.ptab.n : tabs[0].n;
   const bar = document.createElement("div"); bar.className = "ptabs"; bar.innerHTML = tabs.map((t) => `<button type="button" class="ptab${isZ(t.n) ? " z" : ""}"${isZ(t.n) ? ' draggable="true"' : ""} data-ptn="${t.n}"><b>${t.disp}</b>${esc(t.lb)}</button>`).join("")
@@ -1409,7 +1409,7 @@ function planTabsInit(box) {
   bar.addEventListener("pointermove", (e) => {
     if (!dg) return;
     if (!dg.on) { if (Math.hypot(e.clientX - dg.x, e.clientY - dg.y) < 10) return; dg.on = true; bar._drag = true; dg.b.classList.add("drag"); try { dg.b.setPointerCapture(e.pointerId); } catch {} }
-    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".ptab.z"); bar.querySelectorAll(".over").forEach((x) => x.classList.remove("over"));
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".ptab[data-ptn]"); bar.querySelectorAll(".over").forEach((x) => x.classList.remove("over"));
     dg.over = t && t !== dg.b ? t : null; if (dg.over) dg.over.classList.add("over");
   });
   const endDrag = async () => { try { await endDrag0(); } catch (e) { toast("ลากไม่สำเร็จ: " + (e.message ?? e), "err"); } };
@@ -1419,18 +1419,23 @@ function planTabsInit(box) {
     try { collectPlan(); } catch {}
     await moveTab(idN2(d.b), idN2(d.over));
   };
-  const moveTab = async (a, z) => {
+  const moveTab = async (a, z) => { // z = เลขข้อ 1–12 | "c<id>" | "FIXED" (แท็บ 13+ ที่ย้ายไม่ได้ = ท้ายเอกสาร)
     if (a === z) return; try { collectPlan(); } catch {}
-    const sc = S.plan.sections, cur = secOrder(sc), from = cur.indexOf(a), to = cur.indexOf(z); if (from < 0 || to < 0) return;
-    cur.splice(from, 1); cur.splice(cur.indexOf(z) + (from < to ? 1 : 0), 0, a); sc.order = cur; await savePlan(); renderPlanEditor(); toast("เรียงลำดับแท็บแล้ว (Word/PDF ตามนี้)", "ok");
+    const sc = S.plan.sections, lay = secLayout(sc), isC = typeof a === "string", c = isC ? (sc.custom ?? []).find((x) => "c" + x.id === a) : null;
+    const tailT = z === "FIXED" || lay.tail.includes(z);
+    if (!isC && tailT) { toast("ข้อ 1–12 ย้ายได้เฉพาะในกลุ่มก่อนเอกสารแนบ (หัวข้อที่เพิ่มเองย้ายไปท้ายได้)", "err"); return; }
+    const zoneL = lay.zone.filter((x) => x !== a), tailL = lay.tail.filter((x) => x !== a), src = tailT ? lay.tail : lay.zone, fromIdx = src.indexOf(a), toIdx = src.indexOf(z);
+    if (c) c.end = tailT;
+    if (z === "FIXED") tailL.push(a); else { const L = tailT ? tailL : zoneL, k = L.indexOf(z); L.splice(k + (fromIdx >= 0 && fromIdx < toIdx ? 1 : 0), 0, a); }
+    sc.order = [...zoneL, ...tailL]; await savePlan(); renderPlanEditor(); toast("เรียงลำดับแท็บแล้ว (Word/PDF ตามนี้)" + (tailT ? " · หัวข้อนี้อยู่ท้ายเอกสาร" : ""), "ok");
   };
   // เมาส์: ใช้การลากมาตรฐานของเบราว์เซอร์ (HTML5 drag & drop) ทุกเบราว์เซอร์รองรับ · นิ้ว/ปากกา: ใช้ pointer ด้านบน
   let nd = null; const clr = () => bar.querySelectorAll(".drag,.over").forEach((x) => x.classList.remove("drag", "over"));
   bar.addEventListener("dragstart", (e) => { const b = e.target.closest?.(".ptab.z"); if (!b) { e.preventDefault(); return; } nd = b; try { e.dataTransfer.setData("text/plain", b.dataset.ptn); e.dataTransfer.effectAllowed = "move"; } catch {} b.classList.add("drag"); });
-  bar.addEventListener("dragover", (e) => { const t = e.target.closest?.(".ptab.z"); if (!nd || !t) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; bar.querySelectorAll(".over").forEach((x) => x.classList.remove("over")); if (t !== nd) t.classList.add("over"); });
-  bar.addEventListener("drop", async (e) => { const t = e.target.closest?.(".ptab.z"); if (!nd || !t) return; e.preventDefault(); const a = nd; nd = null; clr(); try { await moveTab(idN2(a), idN2(t)); } catch (er) { toast("ลากไม่สำเร็จ: " + (er.message ?? er), "err"); } });
+  bar.addEventListener("dragover", (e) => { const t = e.target.closest?.(".ptab[data-ptn]"); if (!nd || !t) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; bar.querySelectorAll(".over").forEach((x) => x.classList.remove("over")); if (t !== nd) t.classList.add("over"); });
+  bar.addEventListener("drop", async (e) => { const t = e.target.closest?.(".ptab[data-ptn]"); if (!nd || !t) return; e.preventDefault(); const a = nd; nd = null; clr(); try { await moveTab(idN2(a), idN2(t)); } catch (er) { toast("ลากไม่สำเร็จ: " + (er.message ?? er), "err"); } });
   bar.addEventListener("dragend", () => { nd = null; clr(); });
-  const idN2 = (el) => { const n = Number(el.dataset.ptn); return n >= 200 ? "c" + (n - 200) : n; };
+  const idN2 = (el) => { const n = Number(el.dataset.ptn); return n >= 200 ? "c" + (n - 200) : n > 12 ? "FIXED" : n; };
     bar.addEventListener("pointerup", endDrag); bar.addEventListener("pointercancel", () => { dg = null; bar.querySelectorAll(".drag,.over").forEach((x) => x.classList.remove("drag", "over")); });
   let tm; box.addEventListener("focusout", () => { clearTimeout(tm); tm = setTimeout(() => { if (!bar.isConnected) return; try { collectPlan(); } catch {} paint(); }, 300); });
   dets.forEach((d) => d.querySelector(":scope > summary")?.addEventListener("click", (e) => { if (!e.target.closest("button,a,input,label,select")) e.preventDefault(); })); // ไม่ให้พับหัวข้อที่กำลังดูโดยไม่ตั้งใจ
@@ -1892,10 +1897,14 @@ const actions = {
     sec.custom.splice(i, 1); sec.order = (sec.order ?? []).filter((x) => x !== "c" + c.id); S.ptab = { id: S.plan.id, n: 1 }; await savePlan(); renderPlanEditor(); toast("ลบหัวข้อแล้ว", "ok");
   },
   "t4-tab-mv": async (b) => {
-    collectPlan(); const sec = S.plan.sections, n = S.ptab?.id === S.plan.id ? S.ptab.n : 0;
+    collectPlan(); const sec = S.plan.sections, n = S.ptab?.id === S.plan.id ? S.ptab.n : 0, d = Number(b.dataset.d);
     if (!(n >= 1 && n <= 12) && n < 201) { toast("เลือกแท็บข้อ 1–12 หรือหัวข้อที่เพิ่มก่อน แล้วกดย้าย", "err"); return; }
-    const id = n >= 200 ? "c" + (n - 200) : n, cur = secOrder(sec), f = cur.indexOf(id), t = f + Number(b.dataset.d); if (f < 0 || t < 0 || t >= cur.length) return;
-    [cur[f], cur[t]] = [cur[t], cur[f]]; sec.order = cur; await savePlan(); renderPlanEditor();
+    const id = n >= 200 ? "c" + (n - 200) : n, lay = secLayout(sec), c = typeof id === "string" ? sec.custom.find((x) => "c" + x.id === id) : null, inTail = lay.tail.includes(id), L = inTail ? lay.tail : lay.zone, f = L.indexOf(id), t = f + d;
+    if (t >= 0 && t < L.length) { [L[f], L[t]] = [L[t], L[f]]; }
+    else if (c && !inTail && d > 0) { c.end = true; L.splice(f, 1); lay.tail.unshift(id); }       // ขวาสุดของกลุ่มบน → ข้ามไปท้ายเอกสาร
+    else if (c && inTail && d < 0) { c.end = false; L.splice(f, 1); lay.zone.push(id); }          // ซ้ายสุดของท้ายเอกสาร → กลับขึ้นมา
+    else return;
+    sec.order = [...lay.zone, ...lay.tail]; await savePlan(); renderPlanEditor();
   },
   "t4-cs-add": () => {
     collectPlan(); openModal(`<h3>＋ เพิ่มหัวข้อใหม่</h3><label>ชื่อหัวข้อ<input id="csT" placeholder="เช่น ใบความรู้กติกาตะกร้อ"></label>
@@ -1904,8 +1913,8 @@ const actions = {
   },
   "t4-cs-make": async () => {
     const title = ($("#csT").value ?? "").trim(); if (!title) { toast("พิมพ์ชื่อหัวข้อก่อน", "err"); return; }
-    const sec = S.plan.sections; sec.custom ??= []; const id = Math.max(0, ...sec.custom.map((c) => c.id)) + 1; sec.order = secOrder(sec);
-    sec.custom.push({ id, title, blocks: [] }); sec.order = secOrder(sec);
+    const sec = S.plan.sections; sec.custom ??= []; const id = Math.max(0, ...sec.custom.map((c) => c.id)) + 1; let l0 = secLayout(sec); sec.order = [...l0.zone, ...l0.tail];
+    sec.custom.push({ id, title, blocks: [] }); l0 = secLayout(sec); sec.order = [...l0.zone, ...l0.tail];
     closeModal(); S.ptab = { id: S.plan.id, n: 200 + id }; await savePlan(); renderPlanEditor(); toast("เพิ่มหัวข้อแล้ว (หน้าเปล่า) กดเลือกสิ่งที่ต้องการใส่ได้เลย", "ok");
   },
   "t4-cs-blk": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; customBlocks(c).push(newBlock(b.dataset.k)); S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); },
