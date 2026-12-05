@@ -1397,7 +1397,7 @@ function planTabsInit(box) {
   tabs = [...ord.map((x) => tabs.find((t) => t.n === idN(x))).filter(Boolean), ...tabs.filter((t) => !isZ(t.n))];
   const baseN = Math.max(...tabs.filter((t) => t.n < 200).map((t) => t.n), 0); tabs.forEach((t) => { t.disp = t.n >= 200 ? baseN + (sec.custom ?? []).findIndex((c) => 200 + c.id === t.n) + 1 : t.n; const t0 = t.sm?.firstChild; if (t0?.nodeType === 3) t0.nodeValue = t0.nodeValue.replace(/^\s*\d+\./, t.disp + "."); });
   const cur = S.ptab?.id === S.plan.id && tabs.some((t) => t.n === S.ptab.n) ? S.ptab.n : tabs[0].n;
-  const bar = document.createElement("div"); bar.className = "ptabs"; bar.innerHTML = tabs.map((t) => `<button type="button" class="ptab${isZ(t.n) ? " z" : ""}" data-ptn="${t.n}"><b>${t.disp}</b>${esc(t.lb)}</button>`).join("")
+  const bar = document.createElement("div"); bar.className = "ptabs"; bar.innerHTML = tabs.map((t) => `<button type="button" class="ptab${isZ(t.n) ? " z" : ""}"${isZ(t.n) ? ' draggable="true"' : ""} data-ptn="${t.n}"><b>${t.disp}</b>${esc(t.lb)}</button>`).join("")
     + '<button type="button" class="ptab ptadd" data-act="t4-cs-add"><b>＋</b>เพิ่มหัวข้อ</button><div class="ptleg small"><span class="ptd s-done"></span>สร้างแล้ว <span class="ptd s-part"></span>สร้างไม่เสร็จ <span class="ptd s-none"></span>ยังไม่สร้าง · ลากแท็บเพื่อเรียงลำดับ (Word/PDF ตามนี้) <br>ย้ายแท็บที่เลือก (ข้อ 1–12 และหัวข้อเพิ่ม): <button type="button" class="btn small" data-act="t4-tab-mv" data-d="-1">◀ ซ้าย</button> <button type="button" class="btn small" data-act="t4-tab-mv" data-d="1">ขวา ▶</button> <button type="button" class="btn small ghost" data-act="t4-ord-all">ใช้ลำดับนี้กับทุกแผนในหน่วย</button></div>';
   card.insertBefore(bar, dets[0]);
   const paint = () => { const sc = S.plan?.sections ?? sec; bar.querySelectorAll(".ptab[data-ptn]").forEach((b) => { const t = tabs.find((x) => x.n === Number(b.dataset.ptn)); b.className = "ptab" + (b.classList.contains("z") ? " z" : "") + " s-" + ptState(t.n, sc, t.d) + (Number(b.dataset.ptn) === S.ptab?.n ? " on" : ""); }); };
@@ -1405,7 +1405,7 @@ function planTabsInit(box) {
   bar.addEventListener("click", (e) => { const b = e.target.closest(".ptab"); if (!b || !b.dataset.ptn || bar._drag) return; try { collectPlan(); } catch {} show(Number(b.dataset.ptn)); if (bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: "start" }); });
   // ลากแท็บ (ใช้ได้ทั้งเมาส์และนิ้วบน iPad)
   let dg = null;
-  bar.addEventListener("pointerdown", (e) => { const b = e.target.closest(".ptab.z"); if (!b) return; dg = { b, x: e.clientX, y: e.clientY, on: false, over: null }; });
+  bar.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") return; const b = e.target.closest(".ptab.z"); if (!b) return; dg = { b, x: e.clientX, y: e.clientY, on: false, over: null }; });
   bar.addEventListener("pointermove", (e) => {
     if (!dg) return;
     if (!dg.on) { if (Math.hypot(e.clientX - dg.x, e.clientY - dg.y) < 10) return; dg.on = true; bar._drag = true; dg.b.classList.add("drag"); try { dg.b.setPointerCapture(e.pointerId); } catch {} }
@@ -1417,12 +1417,21 @@ function planTabsInit(box) {
     if (!dg) return; const d = dg; dg = null; d.b.classList.remove("drag"); bar.querySelectorAll(".over").forEach((x) => x.classList.remove("over"));
     setTimeout(() => { bar._drag = false; }, 50); if (!d.on || !d.over) return;
     try { collectPlan(); } catch {}
-    const sc = S.plan.sections, cur = secOrder(sc), a = idN2(d.b), z = idN2(d.over), from = cur.indexOf(a), to = cur.indexOf(z); if (from < 0 || to < 0) return;
+    await moveTab(idN2(d.b), idN2(d.over));
+  };
+  const moveTab = async (a, z) => {
+    if (a === z) return; try { collectPlan(); } catch {}
+    const sc = S.plan.sections, cur = secOrder(sc), from = cur.indexOf(a), to = cur.indexOf(z); if (from < 0 || to < 0) return;
     cur.splice(from, 1); cur.splice(cur.indexOf(z) + (from < to ? 1 : 0), 0, a); sc.order = cur; await savePlan(); renderPlanEditor(); toast("เรียงลำดับแท็บแล้ว (Word/PDF ตามนี้)", "ok");
   };
+  // เมาส์: ใช้การลากมาตรฐานของเบราว์เซอร์ (HTML5 drag & drop) ทุกเบราว์เซอร์รองรับ · นิ้ว/ปากกา: ใช้ pointer ด้านบน
+  let nd = null; const clr = () => bar.querySelectorAll(".drag,.over").forEach((x) => x.classList.remove("drag", "over"));
+  bar.addEventListener("dragstart", (e) => { const b = e.target.closest?.(".ptab.z"); if (!b) { e.preventDefault(); return; } nd = b; try { e.dataTransfer.setData("text/plain", b.dataset.ptn); e.dataTransfer.effectAllowed = "move"; } catch {} b.classList.add("drag"); });
+  bar.addEventListener("dragover", (e) => { const t = e.target.closest?.(".ptab.z"); if (!nd || !t) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; bar.querySelectorAll(".over").forEach((x) => x.classList.remove("over")); if (t !== nd) t.classList.add("over"); });
+  bar.addEventListener("drop", async (e) => { const t = e.target.closest?.(".ptab.z"); if (!nd || !t) return; e.preventDefault(); const a = nd; nd = null; clr(); try { await moveTab(idN2(a), idN2(t)); } catch (er) { toast("ลากไม่สำเร็จ: " + (er.message ?? er), "err"); } });
+  bar.addEventListener("dragend", () => { nd = null; clr(); });
   const idN2 = (el) => { const n = Number(el.dataset.ptn); return n >= 200 ? "c" + (n - 200) : n; };
-  bar.addEventListener("dragstart", (e) => e.preventDefault()); bar.addEventListener("selectstart", (e) => e.preventDefault());
-  bar.addEventListener("pointerup", endDrag); bar.addEventListener("pointercancel", () => { dg = null; bar.querySelectorAll(".drag,.over").forEach((x) => x.classList.remove("drag", "over")); });
+    bar.addEventListener("pointerup", endDrag); bar.addEventListener("pointercancel", () => { dg = null; bar.querySelectorAll(".drag,.over").forEach((x) => x.classList.remove("drag", "over")); });
   let tm; box.addEventListener("focusout", () => { clearTimeout(tm); tm = setTimeout(() => { if (!bar.isConnected) return; try { collectPlan(); } catch {} paint(); }, 300); });
   dets.forEach((d) => d.querySelector(":scope > summary")?.addEventListener("click", (e) => { if (!e.target.closest("button,a,input,label,select")) e.preventDefault(); })); // ไม่ให้พับหัวข้อที่กำลังดูโดยไม่ตั้งใจ
   show(cur);
