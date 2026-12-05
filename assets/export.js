@@ -211,7 +211,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     sign("", ctx.deputy, `${dT}${sch}`); }
     if (ctx.showDirector !== false) { out.push(para(cmt(rT, "ผู้อำนวยการ"), { bold: true, indent: { left: cm(0.6) }, before: 160 })); out.push(dl()); out.push(dl());
     sign("", ctx.director, `${rT}${sch}`); }
-    const cusOut = (c) => customBlocks(c).flatMap((b) => {
+    const cusOut = (c) => customBlocks(c).filter((b) => !b.hide).flatMap((b) => {
         if (b.k === "text") return lines(b.v).map((l) => body(l, { left: cm(0.6) }));
         if (b.k === "list") return lines(b.v).map((l, n) => body(`${n + 1}. ${stripNum(l)}`, { left: cm(0.6) }));
         if (b.k === "dots") return [...(b.label ? [para(b.label, { indent: { left: cm(0.6) } })] : []), ...Array.from({ length: Math.max(1, Number(b.n) || 3) }, () => dl("", 0.6))];

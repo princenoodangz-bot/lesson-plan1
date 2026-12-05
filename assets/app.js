@@ -1359,7 +1359,8 @@ function cusBlockHtml(b, i, j, n) {
       <label class="small">คำสั่งสร้างรูป (แก้ไขได้)<textarea id="csPr${i}_${j}" data-p="${P}.prompt" rows="6" placeholder="กด ✨ ให้ AI เขียนให้ หรือพิมพ์เอง">${esc(b.prompt ?? "")}</textarea></label>
       <div class="row"><button type="button" class="btn small accent" data-act="open-chatgpt" data-t="csPr${i}_${j}">💬 คัดลอก + เปิด ChatGPT</button><button type="button" class="btn small accent" data-act="t4-cs-imggpt" data-i="${i}" data-j="${j}">🖼 สร้างรูปด้วย ChatGPT แล้วใส่ในหัวข้อนี้</button></div>
       <div class="small muted">สร้างรูปจากเว็บใช้เครดิต OpenAI 1 รูป/ครั้ง · หรือคัดลอกคำสั่งไปสร้างเอง แล้วแนบรูปที่ช่องด้านบน</div></div>`;
-  return `<div class="card" style="padding:8px">${head}${body}</div>`;
+  const hideBox = ["text", "list", "table"].includes(b.k) ? `<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" data-cshide="${i}.${j}" ${b.hide ? "checked" : ""} style="width:auto"> ซ่อนส่วนนี้ในเอกสาร Word/PDF ${b.hide ? '<b style="color:#b45309">(ซ่อนอยู่ — ยังใช้เป็นข้อมูลให้ AI สร้างรูปได้)</b>' : "(ยังเก็บไว้เป็นข้อมูลให้ AI)"}</label>` : "";
+  return `<div class="card" style="padding:8px${b.hide ? ";opacity:.75;border-style:dashed" : ""}">${head}${body}${hideBox}</div>`;
 }
 function ptState(n, sec, det) {
   const T = (v) => !!String(v ?? "").trim(), cnt = (arr) => { const f = arr.filter(T).length; return f === 0 ? "none" : f === arr.length ? "done" : "part"; }, A = (sec.assessment ?? []).length;
@@ -1937,7 +1938,8 @@ const actions = {
     const suffix = bl.style === "kn" ? "\nSTYLE: colorful, friendly kid-style infographic page, A4 portrait, large clear Thai text, plenty of white space, prints well." : "\nSTYLE (ใบงานลายเส้น): BLACK-AND-WHITE LINE ART ONLY. Pure white background, clean black outlines, NO colour fills, NO gradients, NO shading, NO grey areas, simple black line border, cute simple outline illustrations (coloring-book style), prints well on a black-and-white printer.";
     const img = await callOpenAIImage(String(bl.prompt).trim() + suffix);
     (bl.images ??= []).push(await imgToData(new File([b64Blob(img)], "cs.png", { type: "image/png" }), 1800));
-    S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); toast("✔ สร้างรูปแล้ว ใส่ในหัวข้อนี้ ตรวจคำสะกดก่อนใช้", "ok");
+    customBlocks(c).forEach((x) => { if (["text", "list", "table"].includes(x.k)) x.hide = true; }); // รูปสรุปเนื้อหาแล้ว → ซ่อนข้อความเดิมในเอกสาร (ติ๊กแสดงกลับได้)
+    S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); toast("✔ สร้างรูปแล้ว ใส่ในหัวข้อนี้ และซ่อนข้อความด้านบนในเอกสารให้แล้ว (ติ๊กที่ข้อความเพื่อแสดงกลับได้) ตรวจคำสะกดก่อนใช้", "ok");
   }),
   "t4-cs-prev": (b) => busy(b, async () => {
     collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; if (!c) return;
@@ -3196,6 +3198,10 @@ document.addEventListener("change", async (e) => {
 });
 
 document.addEventListener("change", async (e) => {
+  const hb = e.target.closest?.("[data-cshide]"); if (hb && S.plan) {
+    try { collectPlan(); const [ci, bj] = hb.dataset.cshide.split(".").map(Number), c = S.plan.sections.custom[ci]; customBlocks(c)[bj].hide = hb.checked; S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); } catch (err) { toast(err.message ?? String(err), "err"); }
+    return;
+  }
   const inp = e.target.closest?.("[data-csimg]"); if (!inp || !S.plan) return;
   try {
     collectPlan(); const [ci, bj] = inp.dataset.csimg.split(".").map(Number), c = S.plan.sections.custom[ci], bl = customBlocks(c)[bj]; bl.images ??= [];

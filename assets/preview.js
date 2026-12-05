@@ -108,7 +108,7 @@ export function planPreviewHtml(ctx, plan) {
   if (ctx.showDeputy !== false) out.push(`<p class="b ind0">${esc(cmt(dT, "รองผู้อำนวยการ"))}</p>`, dl(), dl(), sign("", ctx.deputy, `${dT}${ctx.school ?? ""}`));
   if (ctx.showDirector !== false) out.push(`<p class="b ind0">${esc(cmt(rT, "ผู้อำนวยการ"))}</p>`, dl(), dl(), sign("", ctx.director, `${rT}${ctx.school ?? ""}`));
 
-  const cusOut = (c) => customBlocks(c).flatMap((b) => b.k === "text" ? lines(b.v).map((l) => P(l, "ind1")) : b.k === "list" ? lines(b.v).map((l, n) => P(`${n + 1}. ${stripNum(l)}`, "ind1"))
+  const cusOut = (c) => customBlocks(c).filter((b) => !b.hide).flatMap((b) => b.k === "text" ? lines(b.v).map((l) => P(l, "ind1")) : b.k === "list" ? lines(b.v).map((l, n) => P(`${n + 1}. ${stripNum(l)}`, "ind1"))
         : b.k === "dots" ? [...(b.label ? [P(b.label, "ind1")] : []), ...Array.from({ length: Math.max(1, Number(b.n) || 3) }, () => dl())]
         : b.k === "table" ? [`<table class="pt">${(b.cols ?? []).some((x) => String(x).trim()) ? `<tr>${(b.cols ?? []).map((t) => `<th>${esc(t)}</th>`).join("")}</tr>` : ""}${(b.rows ?? []).map((r) => `<tr>${(b.cols ?? []).map((_, k) => `<td>${esc(r?.[k] ?? "") || "&nbsp;"}</td>`).join("")}</tr>`).join("")}</table>`]
         : b.k === "img" ? (b.images ?? []).map((m) => `<img class="att" src="${m.data}" alt="">`) : []);
