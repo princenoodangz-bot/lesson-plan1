@@ -953,14 +953,14 @@ async function render12() {
     <div data-pnpanel="b" ${PN.view === "b" ? "" : "hidden"}>
     <div class="card" style="padding:8px;margin:8px 0"><b>สถานะบันทึกหลังแผน</b>
       <div class="check"><div class="stat"><span class="muted small">เขียนบันทึกแล้ว</span><b>${PN.plans.filter(filled).length}/${PN.plans.length}</b></div><div class="stat warn"><span class="muted small">AI กำลังตรวจ</span><b id="pnRunN">${PN.running.size}</b></div><div class="stat bad"><span class="muted small">ยังไม่ได้บันทึก</span><b>${PN.plans.filter((p) => !filled(p)).length}</b></div><div class="stat ${PN.plans.some((p) => pnMissing(p).length) ? "warn" : ""}"><span class="muted small">แผนสร้างครบตามหัวข้อ</span><b>${PN.plans.filter((p) => !pnMissing(p).length).length}/${PN.plans.length}</b></div></div>
-      <div class="small muted">สถานะรายแผนดูด้านล่าง (ป้ายหลังชื่อแผน) · กด 👁 พรีวิว/แก้ เพื่อดูบันทึกของแผนนั้น</div><div class="row" style="margin-top:6px"><button type="button" class="btn small danger" data-act="pl-clear-all">🧹 ล้างแผนทั้งวิชานี้</button></div></div>
+      <div class="small muted">สถานะรายแผนดูด้านล่าง (ป้ายหลังชื่อแผน) · กด 👁 พรีวิว/แก้ เพื่อดูบันทึกของแผนนั้น</div><div class="row" style="margin-top:6px"><button type="button" class="btn small danger" data-act="pn-clear" ${PN.plans.some((p) => p.sections?.post_note) ? "" : "disabled"}>🧽 ล้างบันทึกหลังแผนทั้งวิชา</button><button type="button" class="btn small danger" data-act="pl-clear-all">🧹 ล้างแผนทั้งวิชานี้</button></div></div>
     <h3 style="margin-top:12px">เลือกแผนที่แสดงบันทึกหลังแผน</h3>
     <div class="row"><button class="btn small" data-act="pn-all" data-v="1">เลือกทั้งหมด</button><button class="btn small" data-act="pn-all" data-v="0">ไม่เลือกเลย</button></div>
-    ${units.map((u) => { const ps = PN.plans.filter((p) => p.unit_id === u.id); return `<div class="card" style="padding:8px"><b>หน่วยที่ ${u.seq} ${esc(u.name)}</b> <span class="muted small">(${ps.length} แผน)</span> <button type="button" class="btn small danger" data-act="pl-clear-unit" data-id="${u.id}" ${ps.length ? "" : "disabled"}>🧹 ล้างแผนหน่วยนี้</button>
+    ${units.map((u) => { const ps = PN.plans.filter((p) => p.unit_id === u.id); return `<div class="card" style="padding:8px"><b>หน่วยที่ ${u.seq} ${esc(u.name)}</b> <span class="muted small">(${ps.length} แผน)</span> <button type="button" class="btn small danger" data-act="pl-clear-unit" data-id="${u.id}" ${ps.length ? "" : "disabled"}>🧹 ล้างแผนหน่วยนี้</button> <button type="button" class="btn small danger" data-act="pn-clear" data-u="${u.id}" ${ps.some((p) => p.sections?.post_note) ? "" : "disabled"}>🧽 ล้างบันทึกหน่วยนี้</button>
       ${ps.map((p) => { const ms = pnMissing(p), fl = filled(p); return `<div style="margin-left:14px"><div class="row" style="gap:6px;align-items:center"><label style="flex-direction:row;gap:8px;align-items:center;color:var(--text);flex:1"><input type="checkbox" data-pnplan="${p.id}" ${p.sections?.hide?.[13] ? "" : "checked"}> แผนที่ ${p.seq} ${esc(p.title)}</label>
         <span id="pnst-${p.id}">${PN.running.has(p.id) ? '<span class="pill warn">⏳ AI กำลังตรวจ</span>' : fl ? `<span class="pill ok">✔ บันทึกแล้ว ${fl} ช่อง</span>` : '<span class="pill bad">ยังไม่ได้บันทึก</span>'}</span>
         ${ms.length ? `<span class="pill warn" title="${esc(ms.join(", "))}">แผนยังไม่ครบ ${ms.length} หัวข้อ</span>` : '<span class="pill ok">แผนครบ</span>'}${p.sections?.hide?.[13] ? '<span class="pill warn">ไม่แสดงใน Word</span>' : ""}
-        <button type="button" class="btn small" data-act="pn-pv" data-id="${p.id}">👁 พรีวิว/แก้</button><button type="button" class="btn small danger" data-act="pl-clear-one" data-id="${p.id}">🧹 ล้าง</button></div>
+        <button type="button" class="btn small" data-act="pn-pv" data-id="${p.id}">👁 พรีวิว/แก้</button><button type="button" class="btn small danger" data-act="pn-clear" data-id="${p.id}" ${p.sections?.post_note ? "" : "disabled"}>🧽 ล้างบันทึก</button><button type="button" class="btn small danger" data-act="pl-clear-one" data-id="${p.id}">🧹 ล้างแผน</button></div>
         ${ms.length ? `<div class="small muted" style="margin-left:26px">ยังขาด: ${esc(ms.join(", "))}</div>` : ""}<div data-pnpv="${p.id}" hidden></div></div>`; }).join("")}</div>`; }).join("")}
     <div class="row" style="margin-top:10px"><button class="btn primary" data-act="pn-save">💾 บันทึกหัวข้อ + ใช้กับแผนที่เลือก</button><button class="btn accent" data-act="pn-ai">✨ AI ตรวจแผนที่เลือก แล้วเขียนบันทึก</button></div>
     <div class="muted small">AI เขียนทีละแผน (ประมาณ 20-60 วินาทีต่อแผน) แผนที่เคยเขียนแล้วจะถูกเขียนทับ</div>
@@ -2056,6 +2056,17 @@ const actions = {
     S.plan = null; await loadPlans(); render4(); toast(`ล้างแผนทั้งวิชาแล้ว ${del.length} แผน`, del.length === have ? "ok" : "err");
   }),
   // ล้างแผนจากแถบ 9 และ 11 (ลบแถวใน lesson_plans จริง)
+  // ล้างเฉพาะบันทึกหลังแผน (ข้อ 13) ออกจากแผน เก็บเนื้อหาแผนส่วนอื่นไว้ ตัด post_note ออกจาก sections ในฐานข้อมูลจริง
+  "pn-clear": (b) => busy(b, async () => {
+    const all = b.dataset.id ? PN.plans.filter((p) => p.id === b.dataset.id) : b.dataset.u ? PN.plans.filter((p) => p.unit_id === b.dataset.u) : PN.plans, list = all.filter((p) => p.sections?.post_note);
+    if (!list.length) return toast("ยังไม่มีบันทึกหลังแผนให้ล้าง", "err");
+    const what = b.dataset.id ? `แผนที่ ${list[0].seq} ${list[0].title}` : b.dataset.u ? `หน่วยนี้ (${list.length} แผน)` : `ทั้งวิชา (${list.length} แผน)`;
+    if (!b.dataset.id && !b.dataset.u) { const say = prompt(`จะล้างบันทึกหลังแผนของ${what} ย้อนกลับไม่ได้ (เนื้อหาแผนส่วนอื่นไม่ถูกลบ)\nพิมพ์คำว่า ล้าง เพื่อยืนยัน`); if (String(say ?? "").trim() !== "ล้าง") return toast("ยกเลิกแล้ว ไม่ได้ลบอะไร"); }
+    else if (!confirm(`ล้างบันทึกหลังแผนของ ${what}?\nเนื้อหาแผนส่วนอื่นไม่ถูกลบ ย้อนกลับไม่ได้`)) return;
+    let ok = 0;
+    for (const p of list) { const sections = { ...p.sections }; delete sections.post_note; const r = must(await sb.from("lesson_plans").update({ sections, updated_at: new Date().toISOString() }).eq("id", p.id).select("id")); if (r.length) { ok++; p.sections = sections; if (S.plan?.id === p.id) { const q = { ...S.plan.sections }; delete q.post_note; S.plan.sections = q; } } }
+    await render12(); toast(`ล้างบันทึกหลังแผนแล้ว ${ok} แผน${ok < list.length ? ` (ลบไม่ครบ ${list.length - ok} แผน)` : ""}`, ok < list.length ? "err" : "ok");
+  }),
   "pl-clear-one": (b) => busy(b, async () => {
     const p = (T8.plans ?? []).find((x) => x.id === b.dataset.id) ?? PN.plans.find((x) => x.id === b.dataset.id) ?? S.plans.find((x) => x.id === b.dataset.id);
     if (!confirm(`ล้างแผนที่ ${p?.seq ?? ""} ${p?.title ?? ""} และลบออกจากฐานข้อมูลด้วย?\nย้อนกลับไม่ได้`)) return;
