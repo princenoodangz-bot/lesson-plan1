@@ -20,7 +20,7 @@ const stripNum = (s) => s.replace(/^\s*(\d+[.)]|[-•])\s*/, "");
 
 export async function buildDoc(ctx, plans) {
   const D = await getDocx();
-  const { ImageRun, TableLayoutType, TabStopType, LeaderType, LineRuleType, Document, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, HeadingLevel, TableOfContents, Footer, PageNumber, PageBreak, VerticalAlign } = D;
+  const { ImageRun, TableLayoutType, TabStopType, LeaderType, LineRuleType, Document, Paragraph, TextRun, Table, TableRow, TableCell, HeightRule, WidthType, AlignmentType, BorderStyle, HeadingLevel, TableOfContents, Footer, PageNumber, PageBreak, VerticalAlign } = D;
   const th = ctx.thNum;
   const qpng = new Map();
   for (const pl of plans ?? []) for (const v of pl.sections?.videos ?? []) if (v?.url && !qpng.has(v.url)) { try { qpng.set(v.url, await qrPng(v.url)); } catch { /* no canvas */ } }
@@ -52,7 +52,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
   const noBorder = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
   const line = { style: BorderStyle.SINGLE, size: 4, color: "000000" };
   const cell = (children, w, o = {}) => new TableCell({
-    children, width: { size: cm(w), type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP,
+    children, width: { size: cm(w), type: WidthType.DXA }, verticalAlign: o.narrow ? VerticalAlign.CENTER : VerticalAlign.TOP,
     margins: o.narrow ? { top: 30, bottom: 30, left: 25, right: 25 } : o.tight ? { top: 30, bottom: 30, left: 100, right: 100 } : { top: 60, bottom: 60, left: 100, right: 100 },
     borders: { top: line, bottom: line, left: line, right: line }, shading: o.fill ? { fill: o.fill } : undefined,
   });
@@ -234,7 +234,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
           para(`${q.n}. ${q.text}`, { size: SZQ, indent: { left: cm(0.7), hanging: cm(0.7) }, before: 10, line: 200 }),
           ...(q.options.every((o) => o.length <= 22) && q.options.length === 4 ? [`${q.options[0]}      ${q.options[1]}`, `${q.options[2]}      ${q.options[3]}`] : q.options).map((o) => para(o, { size: SZQ, indent: { left: cm(1.2), hanging: cm(0.5) }, line: 200 })),
         ]);
-        const qc = (qs) => new TableCell({ children: col(qs), width: { size: cm(W / 2), type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, margins: { top: 30, bottom: 30, left: 140, right: 140 }, borders: { top: line, bottom: line, left: line, right: line } });
+        const qc = (qs) => new TableCell({ children: col(qs), width: { size: cm(W / 2), type: WidthType.DXA }, verticalAlign: o.narrow ? VerticalAlign.CENTER : VerticalAlign.TOP, margins: { top: 30, bottom: 30, left: 140, right: 140 }, borders: { top: line, bottom: line, left: line, right: line } });
         out.push(new Table({ width: { size: cm(W), type: WidthType.DXA }, columnWidths: [cm(W / 2), cm(W / 2)], layout: TableLayoutType.FIXED, rows: [new TableRow({ children: [qc(ex.questions.slice(0, half)), qc(ex.questions.slice(half))] })] }));
         if (ctx.teacher) out.push(para(`${ctx.teacher}  :  ผู้ออกข้อสอบ`, { align: AlignmentType.CENTER, size: 26, before: 60, line: 220 }));
         return;
@@ -254,10 +254,11 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
             if (i >= 2 && i < n - 3) r2.push(new TableCell({ children: [para(b.sub[i], { bold: true, align: AlignmentType.CENTER, size: 26 })], width: { size: cm(BW[i]), type: WidthType.DXA }, margins: { top: 20, bottom: 20, left: 20, right: 20 }, borders: { top: line, bottom: line, left: line, right: line }, shading: { fill: "F2F2F2" } }));
           }
           hdrs = [new TableRow({ tableHeader: true, children: r1 }), new TableRow({ tableHeader: true, children: r2 })];
-        } else hdrs = [new TableRow({ tableHeader: true, children: b.head.map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER, size: zs })], BW[i], { fill: "F2F2F2" })) })];
-        const rws = b.rows.map((r) => new TableRow({ cantSplit: true, children: r.map((t, i) => cell([para(t, { ...((i === 0 && b.head.length === 3) || (b.sub && i >= 2) ? { align: AlignmentType.CENTER } : {}), size: b.sub ? 26 : zs, line: a.compact ? 230 : undefined })], BW[i], b.sub ? { narrow: true } : a.compact ? { tight: true } : {})) }));
+        } else hdrs = [new TableRow({ tableHeader: true, children: b.head.map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER, size: b.head[0] === "เลขที่" ? 26 : zs })], BW[i], { fill: "F2F2F2", ...(b.head[0] === "เลขที่" ? { narrow: true } : {}) })) })];
+        const ros = b.head[0] === "เลขที่", rz = b.sub || ros ? 26 : zs;
+        const rws = b.rows.map((r) => new TableRow({ cantSplit: true, ...(ros ? { height: { value: 380, rule: HeightRule.EXACT } } : {}), children: r.map((t0, i) => { const t = ros && !String(t0).trim() ? " " : t0; return cell([para(t, { ...((i === 0 && b.head.length === 3) || (b.sub && i >= 2) ? { align: AlignmentType.CENTER } : {}), size: rz, line: a.compact ? 230 : undefined })], BW[i], ros ? { narrow: true } : a.compact ? { tight: true } : {}); }) }));
         out.push(new Table({ width: { size: cm(17.3), type: WidthType.DXA }, columnWidths: BW.map(cm), rows: [...hdrs, ...rws], layout: TableLayoutType.FIXED }));
-        out.push(para(""));
+        out.push(ros ? para("", { line: 20, rule: LineRuleType.EXACT, size: 2 }) : para(""));
       });
       (a.images ?? []).forEach((m) => {
         const bin = atob(String(m.data).split(",")[1] ?? ""), u8 = Uint8Array.from(bin, (c) => c.charCodeAt(0));

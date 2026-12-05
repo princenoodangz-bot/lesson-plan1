@@ -1057,18 +1057,16 @@ const rosterBody = (sec, i, roster, title = S.plan?.title ?? "") => {
   let cols = [], mx, tail = [], grid = null;
   if (kws) { cols = (kws.questions ?? []).map((q, k) => `ข้อ ${k + 1} (${q.score} คะแนน)`); mx = 10; tail = ["รวม (10 คะแนน)", "ร้อยละ", "ผลการประเมิน (ผ่าน/ไม่ผ่าน)"]; }
   else { const its = rubItems(own); if (its.length && its.length <= 5) { mx = its.length * 3; grid = its; } else { mx = its.length ? its.length * 3 : 9; } }
-  const CK = "☐";
+  const INS = "คำชี้แจง : ให้ผู้สอนสังเกตการปฏิบัติ/ผลงานของนักเรียนในระหว่างเรียนและนอกเวลาเรียน แล้วขีด ✓ ลงในช่องที่ตรงกับระดับคะแนน";
   if (kws) { tail = ["รวม (10 คะแนน)", "ร้อยละ", "ผลการประเมิน (ผ่าน/ไม่ผ่าน)"]; }
   const all = [...cols, ...tail], blank = all.map(() => "   ").join(" | ");
   if (!kws) {
-    const lead = grid ? grid.map((t, k) => `ข้อ ${k + 1} = ${t}`) : [], gh = grid ? grid.flatMap((_, k) => [`ข้อ ${k + 1}`, "", ""]) : [], gs = grid ? grid.flatMap(() => ["3", "2", "1"]) : [], gb = grid ? grid.flatMap(() => [CK, CK, CK]) : [];
+    const gh = grid ? grid.flatMap((_, k) => [`ข้อ ${k + 1}`, "", ""]) : [], gs = grid ? grid.flatMap(() => ["3", "2", "1"]) : [], gb = grid ? grid.flatMap(() => ["   ", "   ", "   "]) : [];
     const th = ["เลขที่", "ชื่อ - สกุล", ...gh, grid ? "รวม" : `คะแนนรวม (เต็ม ${mx})`, "ผ่าน", "ไม่ผ่าน"].join(" | ");
     const sub = grid ? ["ระดับคะแนน", "", ...gs, "", "", ""].join(" | ") : null;
-    return [head, ...lead, th, ...(sub ? [sub] : []), ...st.map((s) => [s.no, s.name, ...gb, "   ", CK, CK].join(" | ")), bandsText(mx), "ลงชื่อ ..................................................... ผู้ประเมิน"].join("\n");
+    return [head, INS, th, ...(sub ? [sub] : []), ...st.map((s) => [s.no, s.name, ...gb, "   ", "   ", "   "].join(" | "))].join("\n");
   }
-  return [head, `เลขที่ | ชื่อ - สกุล | ${all.join(" | ")}`, ...st.map((s) => `${s.no} | ${s.name} | ${blank}`),
-    kws ? "เกณฑ์การผ่าน ได้คะแนน 6 คะแนนขึ้นไป (ร้อยละ 60) ถือว่าผ่านเกณฑ์" : bandsText(mx),
-    "ลงชื่อ ..................................................... ผู้ประเมิน"].join("\n");
+  return [head, INS, `เลขที่ | ชื่อ - สกุล | ${all.join(" | ")}`, ...st.map((s) => `${s.no} | ${s.name} | ${blank}`)].join("\n");
 };
 // แนบ/อัปเดตรายชื่อนักเรียนตามเกณฑ์ที่ใช้อยู่ของแผน (เกณฑ์กลางหรือเกณฑ์ของแผน)
 function rosterAttach(sec, roster, title, which) {
