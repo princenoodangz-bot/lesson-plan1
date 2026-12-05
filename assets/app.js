@@ -1054,11 +1054,18 @@ const rosterBody = (sec, i, roster, title = S.plan?.title ?? "") => {
   const name = rubName(sec, i), cen = sec.use_central ? (sec.central_rubric ?? []).find((x) => x.name === name)?.body : null, own = cen ?? sec.rubric?.[i] ?? "";
   const kws = i === kIndex(sec) && sec.k_ws && !cen && (sec.attachments ?? []).find((a) => a.ws)?.ws;
   const head = `# บัญชีรายชื่อนักเรียนเพื่อประเมิน เรื่อง ${title} : ${name}${roster.data?.room ? ` (${roster.data.room})` : ""}${cen ? " — ใช้เกณฑ์กลาง รายชื่อตามเกณฑ์กลาง" : ""}`, st = roster.data?.students ?? [];
-  let cols, mx, tail = [];
+  let cols = [], mx, tail = [], grid = null;
   if (kws) { cols = (kws.questions ?? []).map((q, k) => `ข้อ ${k + 1} (${q.score} คะแนน)`); mx = 10; tail = ["รวม (10 คะแนน)", "ร้อยละ", "ผลการประเมิน (ผ่าน/ไม่ผ่าน)"]; }
-  else { const its = rubItems(own); if (its.length && its.length <= 5) { cols = its.map((t) => `${t.length > 34 ? t.slice(0, 33) + "…" : t} (3 คะแนน)`); mx = its.length * 3; } else { cols = []; mx = its.length ? its.length * 3 : 9; }
-    tail = [cols.length ? `รวม (${mx} คะแนน)` : `คะแนนรวม (เต็ม ${mx})`, "ระดับคุณภาพ", "สรุปผล (ผ่าน/ไม่ผ่าน)"]; }
+  else { const its = rubItems(own); if (its.length && its.length <= 5) { mx = its.length * 3; grid = its; } else { mx = its.length ? its.length * 3 : 9; } }
+  const CK = "☐";
+  if (kws) { tail = ["รวม (10 คะแนน)", "ร้อยละ", "ผลการประเมิน (ผ่าน/ไม่ผ่าน)"]; }
   const all = [...cols, ...tail], blank = all.map(() => "   ").join(" | ");
+  if (!kws) {
+    const lead = grid ? grid.map((t, k) => `ข้อ ${k + 1} = ${t}`) : [], gh = grid ? grid.flatMap((_, k) => [`ข้อ ${k + 1}`, "", ""]) : [], gs = grid ? grid.flatMap(() => ["3", "2", "1"]) : [], gb = grid ? grid.flatMap(() => [CK, CK, CK]) : [];
+    const th = ["เลขที่", "ชื่อ - สกุล", ...gh, grid ? "รวม" : `คะแนนรวม (เต็ม ${mx})`, "ผ่าน", "ไม่ผ่าน"].join(" | ");
+    const sub = grid ? ["ระดับคะแนน", "", ...gs, "", "", ""].join(" | ") : null;
+    return [head, ...lead, th, ...(sub ? [sub] : []), ...st.map((s) => [s.no, s.name, ...gb, "   ", CK, CK].join(" | ")), bandsText(mx), "ลงชื่อ ..................................................... ผู้ประเมิน"].join("\n");
+  }
   return [head, `เลขที่ | ชื่อ - สกุล | ${all.join(" | ")}`, ...st.map((s) => `${s.no} | ${s.name} | ${blank}`),
     kws ? "เกณฑ์การผ่าน ได้คะแนน 6 คะแนนขึ้นไป (ร้อยละ 60) ถือว่าผ่านเกณฑ์" : bandsText(mx),
     "ลงชื่อ ..................................................... ผู้ประเมิน"].join("\n");

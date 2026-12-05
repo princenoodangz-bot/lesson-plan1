@@ -53,7 +53,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
   const line = { style: BorderStyle.SINGLE, size: 4, color: "000000" };
   const cell = (children, w, o = {}) => new TableCell({
     children, width: { size: cm(w), type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP,
-    margins: o.tight ? { top: 30, bottom: 30, left: 100, right: 100 } : { top: 60, bottom: 60, left: 100, right: 100 },
+    margins: o.narrow ? { top: 30, bottom: 30, left: 25, right: 25 } : o.tight ? { top: 30, bottom: 30, left: 100, right: 100 } : { top: 60, bottom: 60, left: 100, right: 100 },
     borders: { top: line, bottom: line, left: line, right: line }, shading: o.fill ? { fill: o.fill } : undefined,
   });
 
@@ -244,9 +244,19 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
         if (b.t === "h") return out.push(para(b.text, { bold: true, align: AlignmentType.CENTER, size: zs, after: 40 }));
         if (b.t === "p") return out.push(para(b.text, { indent: { left: cm(0.6) }, size: zs, line: a.compact ? 230 : undefined, keepNext: arr[bi + 1]?.t === "tbl" }));
         const wsum = b.w.reduce((x, y) => x + y, 0), BW = b.w.map((x) => (x * 17.3) / wsum);
-        const hdr = new TableRow({ tableHeader: true, children: b.head.map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER, size: zs })], BW[i], { fill: "F2F2F2" })) });
-        const rws = b.rows.map((r) => new TableRow({ cantSplit: true, children: r.map((t, i) => cell([para(t, { ...(i === 0 && b.head.length === 3 ? { align: AlignmentType.CENTER } : {}), size: zs, line: a.compact ? 230 : undefined })], BW[i], a.compact ? { tight: true } : {})) }));
-        out.push(new Table({ width: { size: cm(17.3), type: WidthType.DXA }, columnWidths: BW.map(cm), rows: [hdr, ...rws], layout: TableLayoutType.FIXED }));
+        let hdrs;
+        if (b.sub) { // หัวตาราง 2 ชั้น: รายการ (รวม 3 คอลัมน์) / ระดับ 3-2-1
+          const n = b.head.length, hp = (t, w, o2 = {}) => { const c = cell([para(t, { bold: true, align: AlignmentType.CENTER, size: zs })], w, { fill: "F2F2F2", tight: true }); return o2.span || o2.rows ? new TableCell({ ...c.options, columnSpan: o2.span, rowSpan: o2.rows }) : c; };
+          const r1 = [], r2 = [];
+          for (let i = 0; i < n; i++) {
+            if (i < 2 || i >= n - 3) { r1.push(new TableCell({ children: [para(b.head[i], { bold: true, align: AlignmentType.CENTER, size: 26 })], width: { size: cm(BW[i]), type: WidthType.DXA }, rowSpan: 2, verticalAlign: VerticalAlign.CENTER, margins: { top: 30, bottom: 30, left: 60, right: 60 }, borders: { top: line, bottom: line, left: line, right: line }, shading: { fill: "F2F2F2" } })); }
+            else if ((i - 2) % 3 === 0) { r1.push(new TableCell({ children: [para(b.head[i], { bold: true, align: AlignmentType.CENTER, size: 26 })], width: { size: cm(BW[i] + BW[i + 1] + BW[i + 2]), type: WidthType.DXA }, columnSpan: 3, margins: { top: 30, bottom: 30, left: 40, right: 40 }, borders: { top: line, bottom: line, left: line, right: line }, shading: { fill: "F2F2F2" } })); }
+            if (i >= 2 && i < n - 3) r2.push(new TableCell({ children: [para(b.sub[i], { bold: true, align: AlignmentType.CENTER, size: 26 })], width: { size: cm(BW[i]), type: WidthType.DXA }, margins: { top: 20, bottom: 20, left: 20, right: 20 }, borders: { top: line, bottom: line, left: line, right: line }, shading: { fill: "F2F2F2" } }));
+          }
+          hdrs = [new TableRow({ tableHeader: true, children: r1 }), new TableRow({ tableHeader: true, children: r2 })];
+        } else hdrs = [new TableRow({ tableHeader: true, children: b.head.map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER, size: zs })], BW[i], { fill: "F2F2F2" })) })];
+        const rws = b.rows.map((r) => new TableRow({ cantSplit: true, children: r.map((t, i) => cell([para(t, { ...((i === 0 && b.head.length === 3) || (b.sub && i >= 2) ? { align: AlignmentType.CENTER } : {}), size: b.sub ? 26 : zs, line: a.compact ? 230 : undefined })], BW[i], b.sub ? { narrow: true } : a.compact ? { tight: true } : {})) }));
+        out.push(new Table({ width: { size: cm(17.3), type: WidthType.DXA }, columnWidths: BW.map(cm), rows: [...hdrs, ...rws], layout: TableLayoutType.FIXED }));
         out.push(para(""));
       });
       (a.images ?? []).forEach((m) => {
