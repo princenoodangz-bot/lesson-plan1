@@ -7,7 +7,7 @@ import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHER
 import { qrSvg } from "./qr.js";
 import {
   withMaterial, stripQA, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
-  emptySections, promptCards, CARD_STYLE, WS_KINDS, promptWorksheetKinds, promptWorksheetKind, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptField, promptAttachments,
+  emptySections, promptCards, CARD_STYLE, WS_KINDS, promptWorksheetKinds, promptWorksheetKind, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptPlanRequest, promptField, promptAttachments,
 } from "./template.js";
 
 const { SUPABASE_URL, SUPABASE_KEY } = window.APP_CONFIG;
@@ -786,6 +786,12 @@ async function render4() {
     <div class="row"><label style="flex:1">หน่วยการเรียนรู้<select id="t4u">${unitOpts}</select></label></div>
     <div class="check"><div class="stat ${ph === S.unit.hours ? "ok" : "bad"}"><span class="muted small">ชั่วโมงแผนรวม</span><b>${ph}/${S.unit.hours}</b></div><div class="stat"><span class="muted small">จำนวนแผน</span><b>${S.plans.length}</b></div><div class="stat"><span class="muted small">ร่างแล้ว</span><b>${S.plans.filter(planDone).length}/${S.plans.length}</b></div></div>
     ${inBox("ti", "พิมพ์รายการหัวข้อ/เรื่องที่ครูจะสอนในหน่วยนี้ (บรรทัดละเรื่อง) หรือแนบกำหนดการ ระบบจะคงหัวข้อของครูไว้ เติมที่ขาดให้ครบชั่วโมงและตัวชี้วัด")}<div class="row" style="margin-top:10px"><button class="btn small primary" data-act="t4-add">+ เพิ่มหัวข้อ</button><button class="btn small accent" data-act="t4-ai-titles">✨ AI วางหัวข้อทั้งหน่วย (ใช้ข้อมูลจากครูด้านล่างถ้ามี)</button><button class="btn small" data-act="t4-check">ตรวจความครบถ้วน</button><button class="btn small" data-act="t4-export-unit">ส่งออก Word ทั้งหน่วย</button></div></div>
+    <div class="card" style="border-color:#f2c786;background:#fffaf0"><h3>💬 สั่ง AI สร้างแผนตามที่ครูเขียน</h3>
+      <div class="muted small">เล่าว่าอยากสอนเรื่องอะไรในหน่วยนี้ เช่น "ต้องการแผนเกี่ยวกับตะกร้อทั้งหน่วย เริ่มจากพื้นฐาน" AI จะสร้างชื่อแผนเรียงต่อเนื่องเรื่องนั้นตั้งแต่แผนแรก และเลือกตัวชี้วัดของหน่วยที่เกี่ยวข้องให้ (แต่ละแผนมีจุดมุ่งหมายเชื่อมกัน ตอนกด "ให้ AI ร่างแผนนี้" AI จะเห็นลำดับแผนทั้งหน่วยและเขียนต่อเนื่องกัน)</div>
+      <textarea id="tqT" rows="3" placeholder="เช่น ต้องการแผนเกี่ยวกับตะกร้อ 8 แผน เริ่มจากกติกาและความปลอดภัย แล้วฝึกการเตะ การรับ การส่งลูก จนเล่นเกมตะกร้อวง"></textarea>
+      <div class="row" style="margin-top:6px;align-items:flex-end"><label class="small" style="max-width:130px">จำนวนแผน (ว่าง = ตามชั่วโมงหน่วย)<input id="tqN" type="number" min="1" max="40" placeholder="${Math.max(1, num(S.unit.hours) - ph) || num(S.unit.hours)}"></label>
+        <label class="small" style="flex:1;min-width:200px">ถ้าหน่วยนี้มีแผนอยู่แล้ว<select id="tqM"><option value="append">เพิ่มต่อท้ายแผนเดิม</option><option value="replace">แทนที่แผนเดิมทั้งหน่วย (ลบแผนเดิม)</option></select></label>
+        <button class="btn accent" data-act="t4-ai-req">✨ สร้างแผนตามที่เขียน</button></div></div>
     <div class="card"><div class="row spread"><h3>แผนในหน่วยนี้</h3><div class="row"><button class="btn small danger" data-act="t4-clear-unit" ${S.plans.length ? "" : "disabled"}>🧹 ล้างแผนหน่วยนี้ (${S.plans.length})</button><button class="btn small danger" data-act="t4-clear-all">🧹 ล้างแผนทั้งวิชานี้</button><button class="btn small ${view === "table" ? "primary" : ""}" data-act="t4-view" data-v="table">ตาราง</button><button class="btn small ${view === "list" ? "primary" : ""}" data-act="t4-view" data-v="list">รายการ</button></div></div>
       <div style="margin-top:8px">${view === "table" ? tableHtml : listHtml}</div></div>
 `;
@@ -2169,6 +2175,25 @@ const actions = {
     }
     await loadPlans(); render4(); toast(`วางหัวข้อ ${list.length} แผนแล้ว ตรวจและแก้ชื่อได้ในตาราง แล้วกด “เขียนแผน →”`, "ok");
   }),
+  // ครูเล่าว่าอยากสอนเรื่องอะไร -> AI สร้างลำดับแผนต่อเนื่องเรื่องนั้น (เลือกตัวชี้วัดของหน่วยที่เกี่ยวข้อง) เก็บ note เป็นจุดมุ่งหมายของแต่ละแผน
+  "t4-ai-req": (b) => busy(b, async () => {
+    const req = ($("#tqT")?.value ?? "").trim(); if (!req) throw new Error("เขียนก่อนว่าอยากได้แผนเกี่ยวกับเรื่องอะไร");
+    const replace = $("#tqM")?.value === "replace" && S.plans.length, keep = replace ? [] : S.plans, have = sum(keep.map((p) => num(p.hours)));
+    const asked = Math.round(num($("#tqN")?.value)), count = Math.max(1, Math.min(40, asked || (replace ? num(S.unit.hours) : num(S.unit.hours) - have)));
+    if (!asked && !replace && num(S.unit.hours) - have <= 0) throw new Error("ชั่วโมงแผนครบตามหน่วยแล้ว ใส่จำนวนแผนที่ต้องการเพิ่ม หรือเลือกแทนที่แผนเดิม");
+    if (replace && !confirm(`จะลบแผนเดิมของหน่วยนี้ ${S.plans.length} แผน (รวมเนื้อหาที่เขียนไว้) แล้วสร้างแผนใหม่ ${count} แผนตามที่เขียน?\nย้อนกลับไม่ได้`)) return;
+    const all = await courseIndicators(), c = S.course, unitInds = all.filter((i) => S.unit.indicator_codes.includes(i.code));
+    toast("AI กำลังสร้างแผนตามที่เขียน...");
+    const inp = await readIn("tq"), out = await callAI(promptPlanRequest({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, indicators: unitInds, count, request: req, material: inp.text.replace(req, "").trim(), existing: keep.map((p) => p.title) }), { files: inp.files });
+    const list = (out.plans ?? []).slice(0, 40); if (!list.length) throw new Error("AI ไม่ได้ส่งรายการแผนกลับมา ลองใหม่");
+    if (replace) must(await sb.from("lesson_plans").delete().eq("unit_id", S.unit.id));
+    const valid = new Set(S.unit.indicator_codes); let seq = replace ? 0 : S.plans.at(-1)?.seq ?? 0;
+    for (const it of list) {
+      const codes = (it.indicator_codes ?? []).filter((x) => valid.has(x));
+      must(await sb.from("lesson_plans").insert({ unit_id: S.unit.id, seq: ++seq, title: String(it.title ?? `แผนที่ ${seq}`), hours: 1, indicator_codes: codes.length ? codes : S.unit.indicator_codes, sections: { ...emptySections(), brief: String(it.note ?? "").trim() } }));
+    }
+    S.plan = null; await loadPlans(); render4(); toast(`สร้าง ${list.length} แผนแล้ว ตรวจชื่อ/ตัวชี้วัดในตาราง แล้วกด “เขียนแผน →” ทีละแผน`, "ok");
+  }),
   "t4-ai-all": (b) => busy(b, async () => {
     const all = await courseIndicators(), c = S.course;
     const unitInds = all.filter((i) => S.unit.indicator_codes.includes(i.code));
@@ -2683,6 +2708,7 @@ async function aiDraftPlan(plan) {
   const out = await callAI(promptPlan({
     school: S.settings?.school_name, subject: subjName(c.subject_id), grade: c.grade, courseCode: c.course_code, unit: S.unit,
     plan, indicators: all.filter((i) => plan.indicator_codes.includes(i.code)),
+    siblings: S.plans.filter((x) => x.unit_id === plan.unit_id).map((x) => ({ id: x.id, title: x.title })), brief: plan.sections?.brief ?? "",
   }));
   plan.sections = planFromOut(out, plan.sections ?? {});
 }
