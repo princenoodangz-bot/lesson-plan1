@@ -57,6 +57,11 @@ export const secOrder = (sec) => {
   return [...saved, ...all.filter((x) => !saved.includes(x))];
 };
 
+// หัวข้อที่ครูเพิ่มเอง = รายการ "ชิ้นส่วน" (blocks): text | list | table | img | dots  (หัวข้อเก่าที่เก็บเป็น body/images แปลงให้อัตโนมัติ)
+export const CUS_KINDS = { text: "📝 ข้อความ", list: "🔢 รายการเป็นข้อ", table: "▦ ตาราง", img: "🖼 รูปภาพ", dots: "✏️ เส้นประให้เขียน" };
+export const newBlock = (k) => k === "table" ? { k, cols: ["", "", ""], rows: [["", "", ""], ["", "", ""]] } : k === "img" ? { k, images: [] } : k === "dots" ? { k, label: "", n: 3 } : { k, v: "" };
+export const customBlocks = (c) => (c.blocks ??= [...(String(c.body ?? "").trim() ? [{ k: "text", v: c.body }] : []), ...((c.images ?? []).length ? [{ k: "img", images: c.images }] : [])]);
+
 export const emptySections = () => ({
   objectives: { K: "", P: "", A: "", S: "" },
   content: "",

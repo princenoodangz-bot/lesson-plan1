@@ -6,7 +6,7 @@ import { fixRubricNumbers, parseAttachment as parseAtt, ROSTER_PREFIX, promptCen
 import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHERS, EQUIP, EPOS_LABEL } from "./diagram.js";
 import { qrSvg } from "./qr.js";
 import {
-  withMaterial, stripQA, secOrder, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
+  withMaterial, stripQA, secOrder, customBlocks, CUS_KINDS, newBlock, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
   emptySections, promptCards, CARD_STYLE, WS_KINDS, promptWorksheetKinds, promptWorksheetKind, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptPlanRequest, promptField, promptAttachments,
 } from "./template.js";
 
@@ -1314,10 +1314,9 @@ async function renderPlanEditor() {
       ${sec.assessment.map((a, i) => `<tr><td><input data-p="assessment.${i}.item" value="${esc(a.item)}"></td><td><textarea data-p="assessment.${i}.method" rows="2">${esc(a.method)}</textarea></td><td><textarea data-p="assessment.${i}.tool" rows="2">${esc(a.tool)}</textarea></td><td><textarea data-p="assessment.${i}.criteria" rows="2">${esc(a.criteria)}</textarea></td><td><button class="btn small danger" data-act="t4-as-del" data-i="${i}">✕</button></td></tr>`).join("")}</table></div><button class="btn small" data-act="t4-as-add">+ เพิ่มรายการประเมิน</button></div></details>
     ${(sec.custom ?? []).map((c, i) => `<details class="sec"><summary>${200 + c.id}. ${esc(c.title)}</summary><div class="body">
       <label>ชื่อหัวข้อ<input data-p="custom.${i}.title" value="${esc(c.title)}"></label>
-      ${c.kinds?.text === false ? "" : `<label>เนื้อหา (หนึ่งบรรทัดต่อหนึ่งข้อ) — เริ่มจากหน้าเปล่า พิมพ์เองได้เลย<textarea data-p="custom.${i}.body" rows="6">${esc(c.body ?? "")}</textarea></label>
-      <div class="row"><button type="button" class="btn small accent" data-act="t4-cs-ai" data-i="${i}">✨ AI เขียนเนื้อหาหัวข้อนี้ (ไม่บังคับ)</button></div>`}
-      ${c.kinds?.img ? `<div class="small muted">🖼 รูปในหัวข้อนี้ (แสดงเต็มความกว้างใน Word/PDF)</div><div class="row">${(c.images ?? []).map((m, k) => `<div style="position:relative"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t4-cs-imgdel" data-i="${i}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button></div>`).join("")}</div><input type="file" accept="image/*" multiple data-csimg="${i}">` : `<button type="button" class="btn small ghost" data-act="t4-cs-addimg" data-i="${i}">＋ เพิ่มช่องใส่รูป</button>`}
-      ${c.kinds?.text === false ? `<button type="button" class="btn small ghost" data-act="t4-cs-addtext" data-i="${i}">＋ เพิ่มช่องข้อความ</button>` : ""}
+      ${customBlocks(c).map((b, j) => cusBlockHtml(b, i, j, customBlocks(c).length)).join("") || '<div class="muted small">หน้าเปล่า — กดเลือกสิ่งที่ต้องการใส่ในหัวข้อนี้ด้านล่าง</div>'}
+      <div class="card" style="padding:8px;border-style:dashed"><b class="small">＋ เพิ่มลงในหัวข้อนี้ (เลือกได้หลายอย่าง เรียงลำดับได้)</b>
+        <div class="row" style="margin-top:6px">${Object.entries(CUS_KINDS).map(([k, l]) => `<button type="button" class="btn small" data-act="t4-cs-blk" data-i="${i}" data-k="${k}">${l}</button>`).join("")}</div></div>
       <div class="row"><button type="button" class="btn small danger" data-act="t4-cs-del" data-i="${i}">🗑 ลบหัวข้อนี้</button></div></div></details>`).join("")}
     <details class="sec" ${(sec.attachments ?? []).some((x) => (x.images ?? []).length) ? "open" : ""}><summary>13. เอกสารแนบ (ใบงาน / เกณฑ์รูบริก) <span class="muted small">— ต่อท้ายไฟล์ Word</span></summary><div class="body">
       ${(sec.attachments ?? []).map((a, i) => `<div class="card" style="padding:10px"><div class="small"><b>${i + 1}. ${esc(a.title)}</b> ${(a.images ?? []).length ? `<span class="pill ok">🖼 มีรูป ${a.images.length} รูป</span>` : '<span class="pill">ไม่มีรูป</span>'}</div>${a.hidden ? '<div><span class="pill warn">ไม่ใส่ใน Word</span> ' : "<div>"}<button type="button" class="btn small ${a.hidden ? "" : "ghost"}" data-act="t4-att-hide" data-i="${i}">${a.hidden ? "👁 เอากลับมาใส่ใน Word" : "🚫 ไม่ใส่เอกสารนี้ใน Word"}</button></div><label>ชื่อเอกสาร<input data-p="attachments.${i}.title" value="${esc(a.title)}"></label><label>เนื้อหา<textarea data-p="attachments.${i}.body" rows="8">${esc(a.body)}</textarea></label>
@@ -1347,6 +1346,15 @@ async function renderPlanEditor() {
 
 // ---------- แท็บเลือกหัวข้อ 1–27 ในหน้าเขียนแผน (แสดงทีละหัวข้อ ไม่ต้องเลื่อนยาว) สีพาสเทล: เขียว=สร้างแล้ว แดง=ยังไม่สร้าง ส้ม=สร้างไม่เสร็จ ----------
 const PT_SHORT = { 1: "ตัวชี้วัด", 2: "จุดประสงค์", 3: "สาระ", 4: "สาระสำคัญ", 5: "คุณลักษณะ", 6: "สมรรถนะ", 7: "พอเพียง", 8: "3Rs 8Cs", 9: "กระบวนการ", 10: "สื่อ", 11: "แหล่งเรียนรู้", 12: "วัดผล", 13: "เอกสารแนบ" };
+function cusBlockHtml(b, i, j, n) {
+  const P = `custom.${i}.blocks.${j}`, head = `<div class="row" style="justify-content:space-between"><b class="small">${CUS_KINDS[b.k] ?? b.k}</b><span><button type="button" class="btn small ghost" data-act="t4-cs-bmv" data-i="${i}" data-j="${j}" data-d="-1" ${j ? "" : "disabled"}>↑</button> <button type="button" class="btn small ghost" data-act="t4-cs-bmv" data-i="${i}" data-j="${j}" data-d="1" ${j < n - 1 ? "" : "disabled"}>↓</button> <button type="button" class="btn small danger" data-act="t4-cs-bdel" data-i="${i}" data-j="${j}">✕</button></span></div>`;
+  let body = "";
+  if (b.k === "text" || b.k === "list") body = `<textarea data-p="${P}.v" rows="5" placeholder="${b.k === "list" ? "หนึ่งบรรทัดต่อหนึ่งข้อ (ระบบใส่เลขให้เอง)" : "พิมพ์ข้อความ (หนึ่งบรรทัดต่อหนึ่งย่อหน้า)"}">${esc(b.v ?? "")}</textarea><div class="row"><button type="button" class="btn small accent" data-act="t4-cs-ai" data-i="${i}" data-j="${j}">✨ AI เขียนให้ (ต่อจากที่พิมพ์ไว้)</button></div>`;
+  else if (b.k === "dots") body = `<div class="row"><label style="flex:1;min-width:180px">ข้อความนำ (ไม่ใส่ก็ได้)<input data-p="${P}.label" value="${esc(b.label ?? "")}" placeholder="เช่น สิ่งที่ได้เรียนรู้"></label><label>จำนวนเส้น<input type="number" min="1" max="15" data-p="${P}.n" value="${b.n ?? 3}" style="width:80px"></label></div>`;
+  else if (b.k === "table") body = `<div class="tablewrap"><table><tr>${(b.cols ?? []).map((c, k) => `<th><input data-p="${P}.cols.${k}" value="${esc(c)}" placeholder="หัวคอลัมน์"></th>`).join("")}<th></th></tr>${(b.rows ?? []).map((r, q) => `<tr>${(b.cols ?? []).map((_, k) => `<td><textarea rows="1" data-p="${P}.rows.${q}.${k}">${esc(r?.[k] ?? "")}</textarea></td>`).join("")}<td><button type="button" class="btn small danger" data-act="t4-cs-tbl" data-i="${i}" data-j="${j}" data-o="delrow" data-q="${q}">✕</button></td></tr>`).join("")}</table></div><div class="row"><button type="button" class="btn small" data-act="t4-cs-tbl" data-i="${i}" data-j="${j}" data-o="addrow">＋ แถว</button><button type="button" class="btn small" data-act="t4-cs-tbl" data-i="${i}" data-j="${j}" data-o="addcol">＋ คอลัมน์</button><button type="button" class="btn small ghost" data-act="t4-cs-tbl" data-i="${i}" data-j="${j}" data-o="delcol">− คอลัมน์ท้าย</button></div>`;
+  else if (b.k === "img") body = `<div class="row">${(b.images ?? []).map((m, k) => `<div style="position:relative"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t4-cs-imgdel" data-i="${i}" data-j="${j}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button></div>`).join("")}</div><input type="file" accept="image/*" multiple data-csimg="${i}.${j}"><div class="small muted">รูปแสดงเต็มความกว้างหน้ากระดาษใน Word/PDF</div>`;
+  return `<div class="card" style="padding:8px">${head}${body}</div>`;
+}
 function ptState(n, sec, det) {
   const T = (v) => !!String(v ?? "").trim(), cnt = (arr) => { const f = arr.filter(T).length; return f === 0 ? "none" : f === arr.length ? "done" : "part"; }, A = (sec.assessment ?? []).length;
   if (n === 1) return (S.plan?.indicator_codes ?? []).length ? "done" : "none";
@@ -1361,7 +1369,7 @@ function ptState(n, sec, det) {
   if (n === 10) return T(sec.media) ? "done" : "none";
   if (n === 11) return cnt([sec.resources?.inside, sec.resources?.outside, sec.resources?.local]);
   if (n === 12) { const r = sec.assessment ?? []; if (!r.length) return "none"; const f = r.filter((a) => T(a.method) && T(a.tool)).length; return f === r.length ? "done" : r.some((a) => T(a.method) || T(a.tool)) ? "part" : "none"; }
-  if (n >= 200) return T((sec.custom ?? []).find((c) => 200 + c.id === n)?.body) ? "done" : "none";
+  if (n >= 200) return (() => { const c = (sec.custom ?? []).find((x) => 200 + x.id === n); return c && customBlocks(c).some((b) => T(b.v) || (b.images ?? []).length || (b.rows ?? []).flat().some(T) || b.k === "dots") ? "done" : "none"; })();
   if (n === 13) return (sec.attachments ?? []).length ? "done" : "none";
   if (n >= 14 && n < 14 + 2 * A) {
     const i = (n - 14) >> 1, att = (t) => (sec.attachments ?? []).some((x) => x.title === t);
@@ -1868,31 +1876,34 @@ const actions = {
       else if (r.table) { sec.rubric[k] = stripQA(Array.isArray(r.table) ? r.table.join("\n") : r.table); n++; } });
     if (!n) throw new Error("AI ตอบไม่ตรงรายการ ลองใหม่"); await savePlan(); renderPlanEditor(); toast(`AI เขียนเกณฑ์ ${n} รายการแล้ว ตรวจแล้วกด "แนบต่อท้ายไฟล์ Word"`, "ok");
   }),
-  "t4-cs-add": () => {
-    collectPlan(); openModal(`<h3>＋ เพิ่มหัวข้อใหม่</h3><label>ชื่อหัวข้อ<input id="csT" placeholder="เช่น ใบความรู้กติกาตะกร้อ"></label>
-      <p class="small muted">เริ่มจากหน้าเปล่า เลือกว่าหัวข้อนี้ให้มีอะไร (เพิ่มภายหลังได้)</p>
-      <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="csTx" checked style="width:auto"> 📝 ช่องข้อความ (พิมพ์เอง หรือให้ AI เขียน)</label>
-      <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="csIm" style="width:auto"> 🖼 ช่องใส่รูปภาพ (เช่น ใบความรู้ที่ถ่าย/สร้างไว้)</label>
-      <div class="row"><button class="btn primary" data-act="t4-cs-make">สร้างหัวข้อ</button><button class="btn" data-act="close-modal">ยกเลิก</button></div>`);
-  },
-  "t4-cs-make": async () => {
-    const title = ($("#csT").value ?? "").trim(), tx = $("#csTx").checked, im = $("#csIm").checked; if (!title) { toast("พิมพ์ชื่อหัวข้อก่อน", "err"); return; }
-    if (!tx && !im) { toast("เลือกอย่างน้อย 1 อย่าง", "err"); return; }
-    const sec = S.plan.sections; sec.custom ??= []; const id = Math.max(0, ...sec.custom.map((c) => c.id)) + 1; sec.order = secOrder(sec);
-    sec.custom.push({ id, title, body: "", kinds: { text: tx, img: im }, images: [] }); sec.order = secOrder(sec);
-    closeModal(); S.ptab = { id: S.plan.id, n: 200 + id }; await savePlan(); renderPlanEditor(); toast("เพิ่มหัวข้อแล้ว (หน้าเปล่า) · ลากแท็บเพื่อเลื่อนตำแหน่งในเอกสาร", "ok");
-  },
-  "t4-cs-addimg": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; c.kinds = { ...(c.kinds ?? { text: true }), img: true }; await savePlan(); renderPlanEditor(); },
-  "t4-cs-addtext": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; c.kinds = { ...(c.kinds ?? {}), text: true }; await savePlan(); renderPlanEditor(); },
-  "t4-cs-imgdel": async (b) => { collectPlan(); S.plan.sections.custom[Number(b.dataset.i)].images.splice(Number(b.dataset.k), 1); await savePlan(); renderPlanEditor(); },
   "t4-cs-del": async (b) => {
     collectPlan(); const sec = S.plan.sections, i = Number(b.dataset.i), c = sec.custom?.[i]; if (!c || !confirm(`ลบหัวข้อ "${c.title}" ?`)) return;
     sec.custom.splice(i, 1); sec.order = (sec.order ?? []).filter((x) => x !== "c" + c.id); S.ptab = { id: S.plan.id, n: 1 }; await savePlan(); renderPlanEditor(); toast("ลบหัวข้อแล้ว", "ok");
   },
+  "t4-cs-add": () => {
+    collectPlan(); openModal(`<h3>＋ เพิ่มหัวข้อใหม่</h3><label>ชื่อหัวข้อ<input id="csT" placeholder="เช่น ใบความรู้กติกาตะกร้อ"></label>
+      <p class="small muted">สร้างเป็นหน้าเปล่าก่อน แล้วเลือกสิ่งที่จะใส่ (ข้อความ รายการ ตาราง รูป เส้นประให้เขียน) ในหน้าหัวข้อนั้น</p>
+      <div class="row"><button class="btn primary" data-act="t4-cs-make">สร้างหัวข้อ</button><button class="btn" data-act="close-modal">ยกเลิก</button></div>`);
+  },
+  "t4-cs-make": async () => {
+    const title = ($("#csT").value ?? "").trim(); if (!title) { toast("พิมพ์ชื่อหัวข้อก่อน", "err"); return; }
+    const sec = S.plan.sections; sec.custom ??= []; const id = Math.max(0, ...sec.custom.map((c) => c.id)) + 1; sec.order = secOrder(sec);
+    sec.custom.push({ id, title, blocks: [] }); sec.order = secOrder(sec);
+    closeModal(); S.ptab = { id: S.plan.id, n: 200 + id }; await savePlan(); renderPlanEditor(); toast("เพิ่มหัวข้อแล้ว (หน้าเปล่า) กดเลือกสิ่งที่ต้องการใส่ได้เลย", "ok");
+  },
+  "t4-cs-blk": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; customBlocks(c).push(newBlock(b.dataset.k)); S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); },
+  "t4-cs-bdel": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; if (!confirm("ลบส่วนนี้?")) return; customBlocks(c).splice(Number(b.dataset.j), 1); S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); },
+  "t4-cs-bmv": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)], a = customBlocks(c), j = Number(b.dataset.j), t = j + Number(b.dataset.d); if (t < 0 || t >= a.length) return; [a[j], a[t]] = [a[t], a[j]]; S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); },
+  "t4-cs-tbl": async (b) => {
+    collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)], t = customBlocks(c)[Number(b.dataset.j)], o = b.dataset.o, nc = (t.cols ?? []).length;
+    if (o === "addrow") t.rows.push(Array(nc).fill("")); else if (o === "delrow") t.rows.splice(Number(b.dataset.q), 1); else if (o === "addcol") { t.cols.push(""); t.rows.forEach((r) => r.push("")); } else if (o === "delcol" && nc > 1) { t.cols.pop(); t.rows.forEach((r) => r.pop()); }
+    S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor();
+  },
+  "t4-cs-imgdel": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; customBlocks(c)[Number(b.dataset.j)].images.splice(Number(b.dataset.k), 1); S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); },
   "t4-cs-ai": (b) => busy(b, async () => {
-    collectPlan(); const sec = S.plan.sections, i = Number(b.dataset.i), c = sec.custom?.[i]; if (!c) return;
-    const out = await callAI(promptCustom(S.plan, c)), t = Array.isArray(out.body) ? out.body.join("\n") : String(out.body ?? "").trim();
-    if (!t) throw new Error("AI ตอบไม่ครบ ลองใหม่"); c.body = t; await savePlan(); renderPlanEditor(); toast("AI เขียนเนื้อหาหัวข้อนี้แล้ว (ตรวจก่อนใช้จริง)", "ok");
+    collectPlan(); const sec = S.plan.sections, c = sec.custom?.[Number(b.dataset.i)], bl = c && customBlocks(c)[Number(b.dataset.j)]; if (!bl) return;
+    const out = await callAI(promptCustom(S.plan, c, bl)), t = Array.isArray(out.body) ? out.body.join("\n") : String(out.body ?? "").trim();
+    if (!t) throw new Error("AI ตอบไม่ครบ ลองใหม่"); bl.v = t; S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); toast("AI เขียนให้แล้ว (ตรวจก่อนใช้จริง)", "ok");
   }),
   "t4-ord-all": async () => {
     collectPlan(); const sec = S.plan.sections, ps = S.plans.filter((x) => x.unit_id === S.plan.unit_id && x.id !== S.plan.id);
@@ -2706,16 +2717,16 @@ function syncTraitRubric(sec) {
   return i;
 }
 // ให้ AI เขียนเนื้อหาหัวข้อที่ครูเพิ่มเอง (ต่อจากที่ครูพิมพ์ไว้ ถ้ามี)
-function promptCustom(plan, c) {
+function promptCustom(plan, c, bl) {
   const x = plan.sections ?? {}, proc = (x.process ?? []).map((t, i) => `${PROCESS_STEPS[i]}: ${String(t || "-").replace(/\s+/g, " ").slice(0, 400)}`).join("\n");
   return `ช่วยเขียนเนื้อหาของหัวข้อ "${c.title}" ที่ครูเพิ่มเข้าในแผนการจัดการเรียนรู้ เรื่อง ${plan.title} (ชั้นประถม)
 จุดประสงค์: K ${x.objectives?.K || "-"} | P ${x.objectives?.P || "-"} | A ${x.objectives?.A || "-"}
 สาระการเรียนรู้: ${String(x.content || "-").slice(0, 400)}
 กิจกรรมการเรียนรู้ (ย่อ):
 ${proc}
-${String(c.body ?? "").trim() ? `ที่ครูพิมพ์ไว้แล้ว (ให้เขียนต่อ/ปรับปรุงให้สมบูรณ์ ห้ามขัดกับที่ครูเขียน):\n${c.body}` : ""}
+${String(bl?.v ?? "").trim() ? `ที่ครูพิมพ์ไว้แล้ว (ให้เขียนต่อ/ปรับปรุงให้สมบูรณ์ ห้ามขัดกับที่ครูเขียน):\n${bl.v}` : ""}
 
-เขียนเป็นภาษาไทยสุภาพ กระชับ ใช้ได้จริงในห้องเรียนประถม หนึ่งบรรทัดต่อหนึ่งข้อ (ขึ้นต้นด้วยเลข 1. 2. 3. หรือขีด -) ไม่เกิน 8 บรรทัด ไม่ซ้ำกับหัวข้อมาตรฐานอื่นของแผน
+เขียนเป็นภาษาไทยสุภาพ กระชับ ใช้ได้จริงในห้องเรียนประถม ${bl?.k === "list" ? "หนึ่งบรรทัดต่อหนึ่งข้อ ไม่ต้องใส่เลขนำหน้า" : "หนึ่งบรรทัดต่อหนึ่งย่อหน้า"} ไม่เกิน 8 บรรทัด
 ตอบ JSON: {"body":"เนื้อหาหลายบรรทัดคั่นด้วย \\n"}`;
 }
 // ตรวจว่าคุณลักษณะ (ข้อ 5) / จุดเน้น 3Rs 8Cs (ข้อ 8) ที่ติ๊กไว้ ตรงกับกิจกรรมจริงของแผนไหม
@@ -3119,8 +3130,8 @@ document.addEventListener("change", async (e) => {
 document.addEventListener("change", async (e) => {
   const inp = e.target.closest?.("[data-csimg]"); if (!inp || !S.plan) return;
   try {
-    collectPlan(); const c = S.plan.sections.custom[Number(inp.dataset.csimg)]; c.images ??= [];
-    for (const f of [...inp.files]) c.images.push(await imgToData(f));
+    collectPlan(); const [ci, bj] = inp.dataset.csimg.split(".").map(Number), c = S.plan.sections.custom[ci], bl = customBlocks(c)[bj]; bl.images ??= [];
+    for (const f of [...inp.files]) bl.images.push(await imgToData(f));
     S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); toast(`แนบรูปแล้ว ${inp.files.length} รูป`, "ok");
   } catch (err) { toast(err.message ?? String(err), "err"); }
 });

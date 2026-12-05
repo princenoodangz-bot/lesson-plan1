@@ -2,7 +2,7 @@
 import { diagramSvg, diagCaption } from "./diagram.js";
 import { hiddenSecs } from "./export.js";
 import { qrSvg } from "./qr.js";
-import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
+import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, customBlocks, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const lines = (v) => (Array.isArray(v) ? v : String(v ?? "").split(/\r?\n/)).map((l) => String(l).trim()).filter(Boolean);
@@ -111,7 +111,10 @@ export function planPreviewHtml(ctx, plan) {
   if (!ctx.pnOnly) { // เรียงหัวข้อ 1–12 + หัวข้อที่ครูเพิ่มตามลำดับที่ลากไว้ (ข้ามหัวข้อที่ซ่อน)
     const ix = (n) => out.findIndex((x) => String(x).startsWith(`<!--S${n}-->`)), cus = Object.fromEntries((sec.custom ?? []).map((c) => ["c" + c.id, c]));
     if (ix(1) >= 0 && ix(13) > 0) {
-      const mid = ord.flatMap((id) => typeof id === "number" ? out.slice(ix(id), ix(id + 1)) : [`<h4>${ord.indexOf(id) + 1}. ${esc(cus[id]?.title ?? "")}</h4>`, ...lines(cus[id]?.body).map((l) => P(l, "ind1")), ...(cus[id]?.images ?? []).map((m) => `<img class="att" src="${m.data}" alt="">`)]);
+      const mid = ord.flatMap((id) => typeof id === "number" ? out.slice(ix(id), ix(id + 1)) : [`<h4>${ord.indexOf(id) + 1}. ${esc(cus[id]?.title ?? "")}</h4>`, ...customBlocks(cus[id] ?? {}).flatMap((b) => b.k === "text" ? lines(b.v).map((l) => P(l, "ind1")) : b.k === "list" ? lines(b.v).map((l, n) => P(`${n + 1}. ${stripNum(l)}`, "ind1"))
+        : b.k === "dots" ? [...(b.label ? [P(b.label, "ind1")] : []), ...Array.from({ length: Math.max(1, Number(b.n) || 3) }, () => dl())]
+        : b.k === "table" ? [`<table class="pt">${(b.cols ?? []).some((x) => String(x).trim()) ? `<tr>${(b.cols ?? []).map((t) => `<th>${esc(t)}</th>`).join("")}</tr>` : ""}${(b.rows ?? []).map((r) => `<tr>${(b.cols ?? []).map((_, k) => `<td>${esc(r?.[k] ?? "") || "&nbsp;"}</td>`).join("")}</tr>`).join("")}</table>`]
+        : b.k === "img" ? (b.images ?? []).map((m) => `<img class="att" src="${m.data}" alt="">`) : [])]);
       out.splice(0, out.length, ...out.slice(0, ix(1)), ...mid, ...out.slice(hid.has(13) && ix(14) > 0 ? ix(14) : ix(13)));
     }
   }

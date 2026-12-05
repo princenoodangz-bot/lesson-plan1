@@ -2,7 +2,7 @@
 // A4, margins L3.17 R1.75 T2.30 B1.50 cm, TH SarabunIT๙ 16 pt, 12 numbered sections, 4-column assessment table.
 import { diagramSvg, svgToPng, diagCaption, DIAG_SIZE } from "./diagram.js";
 import { qrPng } from "./qr.js";
-import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
+import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, customBlocks, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const DOCX_CDN = "https://cdn.jsdelivr.net/npm/docx@9.16.1/+esm";
 const FONT = "TH SarabunIT๙";
@@ -213,9 +213,19 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     sign("", ctx.director, `${rT}${sch}`); }
     if (!ctx.pnOnly && starts[1] != null && starts[13] != null) { // เรียงหัวข้อ 1–12 + หัวข้อที่ครูเพิ่มตามลำดับที่ลากไว้ (ข้ามหัวข้อที่ซ่อน)
       const cus = Object.fromEntries((plan.sections?.custom ?? []).map((c) => ["c" + c.id, c]));
-      const mid = ord.flatMap((id) => typeof id === "number" ? out.slice(starts[id], starts[id + 1]) : [para(`${ord.indexOf(id) + 1}. ${cus[id]?.title ?? ""}`, { bold: true, before: 80, keepNext: true }), ...lines(cus[id]?.body).map((l) => body(l, { left: cm(0.6) })), ...(cus[id]?.images ?? []).map((m) => {
-        const bin = atob(String(m.data).split(",")[1] ?? ""), u8 = Uint8Array.from(bin, (c) => c.charCodeAt(0)), k = Math.min(Math.round(cm(16) / 15) / m.w, Math.round(cm(20) / 15) / m.h, 1.5);
-        return new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 60, after: 60 }, children: [new ImageRun({ type: "jpg", data: u8, transformation: { width: Math.round(m.w * k), height: Math.round(m.h * k) } })] });
+      const mid = ord.flatMap((id) => typeof id === "number" ? out.slice(starts[id], starts[id + 1]) : [para(`${ord.indexOf(id) + 1}. ${cus[id]?.title ?? ""}`, { bold: true, before: 80, keepNext: true }), ...customBlocks(cus[id] ?? {}).flatMap((b) => {
+        if (b.k === "text") return lines(b.v).map((l) => body(l, { left: cm(0.6) }));
+        if (b.k === "list") return lines(b.v).map((l, n) => body(`${n + 1}. ${stripNum(l)}`, { left: cm(0.6) }));
+        if (b.k === "dots") return [...(b.label ? [para(b.label, { indent: { left: cm(0.6) } })] : []), ...Array.from({ length: Math.max(1, Number(b.n) || 3) }, () => dl("", 0.6))];
+        if (b.k === "table") { const nc = Math.max(1, (b.cols ?? []).length), w = 16.4 / nc, hs = (b.cols ?? []).some((x) => String(x).trim());
+          return [new Table({ width: { size: cm(16.4), type: WidthType.DXA }, columnWidths: Array(nc).fill(cm(w)), layout: TableLayoutType.FIXED, indent: { size: cm(0.6), type: WidthType.DXA }, rows: [
+            ...(hs ? [new TableRow({ tableHeader: true, children: (b.cols ?? []).map((t) => cell([para(String(t ?? ""), { bold: true, align: AlignmentType.CENTER })], w, { fill: "F2F2F2" })) })] : []),
+            ...(b.rows ?? []).map((r) => new TableRow({ cantSplit: true, children: Array.from({ length: nc }, (_, k) => cell([para(String(r?.[k] ?? ""))], w)) }))] }), para("")]; }
+        if (b.k === "img") return (b.images ?? []).map((m) => {
+          const bin = atob(String(m.data).split(",")[1] ?? ""), u8 = Uint8Array.from(bin, (c) => c.charCodeAt(0)), k = Math.min(Math.round(cm(16) / 15) / m.w, Math.round(cm(20) / 15) / m.h, 1.5);
+          return new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 60, after: 60 }, children: [new ImageRun({ type: "jpg", data: u8, transformation: { width: Math.round(m.w * k), height: Math.round(m.h * k) } })] });
+        });
+        return [];
       })]);
       out.splice(0, out.length, ...out.slice(0, starts[1]), ...mid, ...out.slice(hid.has(13) && starts[14] != null ? starts[14] : starts[13]));
     }
