@@ -1768,7 +1768,7 @@ const actions = {
     if (!Array.isArray(out.rubrics) || !out.rubrics.length) throw new Error("AI ตอบไม่ครบ ลองใหม่");
     sec.rubric ??= []; let n = 0;
     out.rubrics.forEach((r) => { const k = Number(r.index); if (!which.includes(k)) return;
-      const raw = Array.isArray(r.items) ? r.items : [];
+      const raw = (Array.isArray(r.items) ? r.items : []).slice(0, k === kIndex(sec) ? 4 : 99); // ด้าน K ไม่เกิน 4 หัวข้อ
       const rn = (t, j) => `${k + 1}.${j + 1} ${String(t).replace(/^\s*\d+(\.\d+)*[.)]?\s*/, "")}`;
       const its = raw.map((x) => stripQA(String(typeof x === "object" && x ? x.item ?? "" : x ?? "")).trim()).filter(Boolean).map(rn);
       const levels = raw.filter((x) => x && typeof x === "object" && x.item).map((x, j) => ({ item: rn(stripQA(String(x.item)).trim(), j), l3: String(x.l3 ?? "").trim(), l2: String(x.l2 ?? "").trim(), l1: String(x.l1 ?? "").trim(), l0: String(x.l0 ?? "").trim() })), four = /สมรรถนะ/.test(rubName(sec, k));
@@ -2398,7 +2398,7 @@ body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{pa
     cenSync(); const c = S.course, all = b.dataset.i === "all", which = all ? [0, 1, 2, 4, 5] : [Number(b.dataset.i)];
     toast("AI กำลังร่างเกณฑ์กลาง... (ประมาณ 20-60 วินาที)");
     const out = await callAI(promptCentralRubric({ subject: subjName(c.subject_id), grade: c.grade, which })); let n = 0;
-    (out.rubrics ?? []).forEach((r) => { const k = Number(r.index); if (!which.includes(k)) return; const raw = Array.isArray(r.items) ? r.items.filter((x) => x && typeof x === "object" && x.item) : [];
+    (out.rubrics ?? []).forEach((r) => { const k = Number(r.index); if (!which.includes(k)) return; const raw = Array.isArray(r.items) ? r.items.filter((x) => x && typeof x === "object" && x.item).slice(0, k === 0 ? 4 : 99) : [];
       const rn = (t, j) => `${k + 1}.${j + 1} ${String(t).replace(/^\s*\d+(\.\d+)*[.)]?\s*/, "")}`, four = false;
       const levels = raw.map((x, j) => ({ item: rn(stripQA(String(x.item)).trim(), j), l3: String(x.l3 ?? "").trim(), l2: String(x.l2 ?? "").trim(), l1: String(x.l1 ?? "").trim(), l0: String(x.l0 ?? "").trim() }));
       if (levels.length) { CEN.draft[k] = rubricFormBody({ title: cenHead(RUB_NAMES[k]), levels, rows: levels.map((l) => l.item), four, kind: k === 0 ? "K" : k === 1 ? "P" : "A" }); n++; } });

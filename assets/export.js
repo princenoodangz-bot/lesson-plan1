@@ -243,7 +243,9 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
         if (b.t === "dots") return out.push(dl());
         if (b.t === "h") return out.push(para(b.text, { bold: true, align: AlignmentType.CENTER, size: zs, after: 40 }));
         if (b.t === "p") return out.push(para(b.text, { indent: { left: cm(0.6) }, size: zs, line: a.compact ? 230 : undefined, keepNext: arr[bi + 1]?.t === "tbl" }));
-        const wsum = b.w.reduce((x, y) => x + y, 0), BW = b.w.map((x) => (x * 17.3) / wsum);
+        const isRos = b.head[0] === "เลขที่", maxNm = isRos ? Math.max(...b.rows.map((r) => String(r[1] ?? "").length), 0) : 0, nmW = isRos ? Math.min(5.8, Math.max(b.w[1], maxNm * 0.19 + 0.35)) : 0;
+        if (isRos && nmW > b.w[1]) b.w = b.w.map((x, i) => (i === 1 ? nmW : x));
+        const wsum = b.w.reduce((x, y) => x + y, 0), BW = b.w.map((x) => (x * 17.3) / wsum), nmFs = isRos && maxNm * 0.19 + 0.35 > BW[1] ? (maxNm * 0.15 + 0.35 > BW[1] ? 20 : 22) : 0;
         let hdrs;
         if (b.sub) { // หัวตาราง 2 ชั้น: รายการ (รวม 3 คอลัมน์) / ระดับ 3-2-1
           const n = b.head.length, LV = b.span || 3, hp = (t, w, o2 = {}) => { const c = cell([para(t, { bold: true, align: AlignmentType.CENTER, size: zs })], w, { fill: "F2F2F2", tight: true }); return o2.span || o2.rows ? new TableCell({ ...c.options, columnSpan: o2.span, rowSpan: o2.rows }) : c; };
@@ -261,7 +263,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
         const pages = []; if (ros && b.rows.length > 30) { pages.push(b.rows.slice(0, 20)); for (let k = 20; k < b.rows.length; k += 30) pages.push(b.rows.slice(k, k + 30)); } else pages.push(b.rows);
         pages.forEach((prow, pi) => {
           const rn = prow.length, rh = ros ? Math.max(300, Math.min(380, Math.floor(10000 / Math.max(1, rn)))) : 0, rz = b.sub || ros ? (rn > 30 ? 24 : 26) : zs;
-          const rws = prow.map((r) => new TableRow({ cantSplit: true, ...(ros ? { height: { value: rh, rule: HeightRule.EXACT } } : {}), children: r.map((t0, i) => { const t = ros && !String(t0).trim() ? " " : t0; return cell([para(t, { ...((i === 0 && b.head.length === 3) || (b.sub && i >= 2) ? { align: AlignmentType.CENTER } : {}), size: b.sub && b.span > 3 ? Math.min(rz, 22) : rz, line: a.compact ? 230 : undefined })], BW[i], ros ? { narrow: true } : a.compact ? { tight: true } : {}); }) }));
+          const rws = prow.map((r) => new TableRow({ cantSplit: true, ...(ros ? { height: { value: rh, rule: nmFs ? HeightRule.AT_LEAST : HeightRule.EXACT } } : {}), children: r.map((t0, i) => { const t = ros && !String(t0).trim() ? " " : t0; return cell([para(t, { ...((i === 0 && b.head.length === 3) || (b.sub && i >= 2) ? { align: AlignmentType.CENTER } : {}), size: i === 1 && nmFs ? nmFs : b.sub && b.span > 3 ? Math.min(rz, 22) : rz, line: a.compact ? 230 : undefined })], BW[i], ros ? { narrow: true } : a.compact ? { tight: true } : {}); }) }));
           if (pi > 0) out.push(para("", { pageBreakBefore: true, line: 20, rule: LineRuleType.EXACT, size: 2 }));
           out.push(new Table({ width: { size: cm(17.3), type: WidthType.DXA }, columnWidths: BW.map(cm), rows: [...hdrs, ...rws], layout: TableLayoutType.FIXED }));
           out.push(ros ? para("", { line: 20, rule: LineRuleType.EXACT, size: 2 }) : para(""));
