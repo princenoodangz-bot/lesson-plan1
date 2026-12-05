@@ -1148,12 +1148,12 @@ function rubricSection(sec, i) {
   sec.rubric ??= []; sec.rubric[i] = rubEnsureHead(sec, i, sec.rubric[i] ?? ""); const att = (sec.attachments ?? []).some((a) => a.title === rubTitle(sec, i)), as = sec.assessment?.[i] ?? {}, tr = isTraitItem(sec, i);
   const pill = att ? '<span class="pill ok">แนบ Word แล้ว</span>' : '<span class="pill bad">ยังไม่แนบ Word</span>';
   const aiBtn = tr ? '<button type="button" class="btn small accent" data-act="t4-trait-form">📝 สร้างแบบประเมินจากข้อ 5 (1 หน้า A4)</button>'
-    : `<button type="button" class="btn small accent" data-act="t4-rub-ai" data-i="${i}">✨ AI เขียนเกณฑ์ข้อนี้</button>${i === 0 ? '<button type="button" class="btn small accent" data-act="t4-rub-ai" data-i="all">✨ AI เขียนทุกรายการ</button>' : ""}`;
+    : `<button type="button" class="btn small accent" data-act="t4-rub-ai" data-i="${i}">✨ AI เขียนเกณฑ์ข้อนี้</button>${i === 0 ? '<button type="button" class="btn small accent" data-act="t4-rub-ai" data-i="all">✨ AI เขียนทุกรายการ</button>' : ""}`, allAtt = i === 0 ? '<button type="button" class="btn small danger" data-act="t4-rub-att" data-i="all">＋ แนบทุกรายการต่อท้ายไฟล์ Word</button>' : "";
   return `<details class="sec" ${sec.rubric[i] ? "open" : ""}><summary>${rubNo(i)}. แบบประเมิน: ${esc(rubName(sec, i))} ${pill}</summary><div class="body">
     <div class="muted small">วิธีวัด: ${esc(as.method || "-")} · เครื่องมือ: ${esc(as.tool || "-")}</div>
     ${tr ? '<div class="muted small">แบบประเมินสร้างจากคุณลักษณะที่เลือกในข้อ 5 ตามแนวทางของ สพฐ. (ตัวชี้วัด/พฤติกรรมบ่งชี้ + ระดับ 0–3)</div>' + traitPicker(sec) : ""}
     <div class="muted small">แตะที่ช่องในตารางเพื่อแก้ไขได้</div><div id="rubTbl${i}" data-rubbox="${i}">${rubTable(sec.rubric[i])}</div>
-    <div class="row">${aiBtn}<button type="button" class="btn small ${att ? "green" : "danger"}" data-act="t4-rub-att" data-i="${i}">${att ? "✔ แนบแล้ว (กดเพื่ออัปเดตใน Word)" : "＋ แนบต่อท้ายไฟล์ Word"}</button>${sec.rubric[i] ? `<button type="button" class="btn small danger" data-act="t4-rub-del" data-i="${i}">🗑 ลบเกณฑ์นี้</button>` : ""}</div>
+    <div class="row">${aiBtn}${allAtt}<button type="button" class="btn small ${att ? "green" : "danger"}" data-act="t4-rub-att" data-i="${i}">${att ? "✔ แนบแล้ว (กดเพื่ออัปเดตใน Word)" : "＋ แนบต่อท้ายไฟล์ Word"}</button>${sec.rubric[i] ? `<button type="button" class="btn small danger" data-act="t4-rub-del" data-i="${i}">🗑 ลบเกณฑ์นี้</button>` : ""}</div>
     ${sec.rubric[i] ? `<div class="card" style="padding:10px;background:var(--panel2)"><b class="small">คำสั่งสร้างรูปแบบประเมินนี้ (ส่งไป AI ได้ทันที)</b><textarea id="rubP${i}" rows="3" readonly>${esc(rubImagePrompt(sec, i))}</textarea><div class="row"><button type="button" class="btn small primary" data-act="copy-text" data-t="rubP${i}">📋 คัดลอกคำสั่ง</button></div>${aiBtns("rubP" + i)}</div>` : ""}
     <div class="muted small">แก้แล้วกด "แนบ" อีกครั้งเพื่ออัปเดตในไฟล์ Word</div></div></details>`;
 }
@@ -1986,10 +1986,12 @@ const actions = {
     sec.rubric ??= []; sec.rubric[i] = body; await savePlan(); renderPlanEditor(); toast("สร้างแบบประเมินคุณลักษณะแล้ว ตรวจแล้วกด แนบต่อท้ายไฟล์ Word", "ok");
   }),
   "t4-rub-att": (b) => busy(b, async () => {
-    collectPlan(); const sec = S.plan.sections, i = Number(b.dataset.i), body = String(sec.rubric?.[i] ?? "").trim();
-    if (!body) throw new Error("ยังไม่มีเกณฑ์ในข้อนี้ กด AI เขียนเกณฑ์ก่อน"); const title = rubTitle(sec, i); const body2 = rubEnsureHead(sec, i, body); const ex = sec.attachments.find((a) => a.title === title);
-    const cp = true; if (ex) { ex.body = body2; ex.images = ex.images ?? []; ex.compact = cp; } else sec.attachments.push({ title, body: body2, compact: cp });
-    await savePlan(); renderPlanEditor(); toast("แนบเกณฑ์ต่อท้ายไฟล์ Word แล้ว (ดูที่ข้อ 13 และพรีวิว)", "ok");
+    collectPlan(); const sec = S.plan.sections; sec.attachments ??= [];
+    const which = b.dataset.i === "all" ? sec.assessment.map((_, k) => k).filter((k) => String(sec.rubric?.[k] ?? "").trim()) : [Number(b.dataset.i)];
+    if (!which.length || !which.every((i) => String(sec.rubric?.[i] ?? "").trim())) throw new Error(b.dataset.i === "all" ? "ยังไม่มีเกณฑ์ที่เขียนไว้เลย กด AI เขียนทุกรายการก่อน" : "ยังไม่มีเกณฑ์ในข้อนี้ กด AI เขียนเกณฑ์ก่อน");
+    for (const i of which) { const title = rubTitle(sec, i), body2 = rubEnsureHead(sec, i, String(sec.rubric[i]).trim()), ex = sec.attachments.find((a) => a.title === title);
+      if (ex) { ex.body = body2; ex.images = ex.images ?? []; ex.compact = true; } else sec.attachments.push({ title, body: body2, compact: true }); }
+    await savePlan(); renderPlanEditor(); toast(which.length > 1 ? `แนบเกณฑ์ ${which.length} รายการต่อท้ายไฟล์ Word แล้ว` : "แนบเกณฑ์ต่อท้ายไฟล์ Word แล้ว (ดูที่ข้อ 13 และพรีวิว)", "ok");
   }),
   "t4-media-kit": (b) => busy(b, async () => {
     collectPlan(); const c = S.course, all = await courseIndicators(), media = S.plan.sections.media;
