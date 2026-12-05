@@ -1314,9 +1314,11 @@ async function renderPlanEditor() {
       ${sec.assessment.map((a, i) => `<tr><td><input data-p="assessment.${i}.item" value="${esc(a.item)}"></td><td><textarea data-p="assessment.${i}.method" rows="2">${esc(a.method)}</textarea></td><td><textarea data-p="assessment.${i}.tool" rows="2">${esc(a.tool)}</textarea></td><td><textarea data-p="assessment.${i}.criteria" rows="2">${esc(a.criteria)}</textarea></td><td><button class="btn small danger" data-act="t4-as-del" data-i="${i}">✕</button></td></tr>`).join("")}</table></div><button class="btn small" data-act="t4-as-add">+ เพิ่มรายการประเมิน</button></div></details>
     ${(sec.custom ?? []).map((c, i) => `<details class="sec"><summary>${200 + c.id}. ${esc(c.title)}</summary><div class="body">
       <label>ชื่อหัวข้อ<input data-p="custom.${i}.title" value="${esc(c.title)}"></label>
-      <label>เนื้อหา (หนึ่งบรรทัดต่อหนึ่งข้อ)<textarea data-p="custom.${i}.body" rows="6">${esc(c.body ?? "")}</textarea></label>
-      <div class="row"><button type="button" class="btn small accent" data-act="t4-cs-ai" data-i="${i}">✨ AI เขียนเนื้อหาหัวข้อนี้</button><button type="button" class="btn small danger" data-act="t4-cs-del" data-i="${i}">🗑 ลบหัวข้อนี้</button></div>
-      <div class="muted small">ถ้าพิมพ์คำอธิบายสั้น ๆ ไว้ในช่องเนื้อหาก่อน AI จะเขียนต่อจากที่พิมพ์ไว้ · หัวข้อนี้แสดงใน Word/PDF ตามลำดับแท็บ</div></div></details>`).join("")}
+      ${c.kinds?.text === false ? "" : `<label>เนื้อหา (หนึ่งบรรทัดต่อหนึ่งข้อ) — เริ่มจากหน้าเปล่า พิมพ์เองได้เลย<textarea data-p="custom.${i}.body" rows="6">${esc(c.body ?? "")}</textarea></label>
+      <div class="row"><button type="button" class="btn small accent" data-act="t4-cs-ai" data-i="${i}">✨ AI เขียนเนื้อหาหัวข้อนี้ (ไม่บังคับ)</button></div>`}
+      ${c.kinds?.img ? `<div class="small muted">🖼 รูปในหัวข้อนี้ (แสดงเต็มความกว้างใน Word/PDF)</div><div class="row">${(c.images ?? []).map((m, k) => `<div style="position:relative"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t4-cs-imgdel" data-i="${i}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button></div>`).join("")}</div><input type="file" accept="image/*" multiple data-csimg="${i}">` : `<button type="button" class="btn small ghost" data-act="t4-cs-addimg" data-i="${i}">＋ เพิ่มช่องใส่รูป</button>`}
+      ${c.kinds?.text === false ? `<button type="button" class="btn small ghost" data-act="t4-cs-addtext" data-i="${i}">＋ เพิ่มช่องข้อความ</button>` : ""}
+      <div class="row"><button type="button" class="btn small danger" data-act="t4-cs-del" data-i="${i}">🗑 ลบหัวข้อนี้</button></div></div></details>`).join("")}
     <details class="sec" ${(sec.attachments ?? []).some((x) => (x.images ?? []).length) ? "open" : ""}><summary>13. เอกสารแนบ (ใบงาน / เกณฑ์รูบริก) <span class="muted small">— ต่อท้ายไฟล์ Word</span></summary><div class="body">
       ${(sec.attachments ?? []).map((a, i) => `<div class="card" style="padding:10px"><div class="small"><b>${i + 1}. ${esc(a.title)}</b> ${(a.images ?? []).length ? `<span class="pill ok">🖼 มีรูป ${a.images.length} รูป</span>` : '<span class="pill">ไม่มีรูป</span>'}</div>${a.hidden ? '<div><span class="pill warn">ไม่ใส่ใน Word</span> ' : "<div>"}<button type="button" class="btn small ${a.hidden ? "" : "ghost"}" data-act="t4-att-hide" data-i="${i}">${a.hidden ? "👁 เอากลับมาใส่ใน Word" : "🚫 ไม่ใส่เอกสารนี้ใน Word"}</button></div><label>ชื่อเอกสาร<input data-p="attachments.${i}.title" value="${esc(a.title)}"></label><label>เนื้อหา<textarea data-p="attachments.${i}.body" rows="8">${esc(a.body)}</textarea></label>
         ${a.ws ? wsPanel(a, i) : quickPanel(a, i) + `<button type="button" class="btn small accent" data-act="t4-ws-prep" data-i="${i}">📋 เตรียมคำสั่งสร้างรูป + เฉลย จากใบงานนี้</button>`}
@@ -1385,10 +1387,10 @@ function planTabsInit(box) {
   // เรียงแท็บ 1–12 + หัวข้อเพิ่มตามลำดับที่ลากไว้ (sec.order) ส่วน 13+ อยู่ท้ายตามเดิม; เลขที่แสดง = ตำแหน่งจริง (ตรงกับเลขข้อใน Word)
   const isZ = (n) => n <= 12 || n >= 200, ord = secOrder(sec), nCus = (sec.custom ?? []).length, idN = (x) => typeof x === "number" ? x : 200 + Number(x.slice(1));
   tabs = [...ord.map((x) => tabs.find((t) => t.n === idN(x))).filter(Boolean), ...tabs.filter((t) => !isZ(t.n))];
-  tabs.forEach((t, k) => { t.disp = isZ(t.n) ? k + 1 : t.n + nCus; const t0 = t.sm?.firstChild; if (t0?.nodeType === 3) t0.nodeValue = t0.nodeValue.replace(/^\s*\d+\./, t.disp + "."); });
+  const baseN = Math.max(...tabs.filter((t) => t.n < 200).map((t) => t.n), 0); tabs.forEach((t) => { t.disp = t.n >= 200 ? baseN + (sec.custom ?? []).findIndex((c) => 200 + c.id === t.n) + 1 : t.n; const t0 = t.sm?.firstChild; if (t0?.nodeType === 3) t0.nodeValue = t0.nodeValue.replace(/^\s*\d+\./, t.disp + "."); });
   const cur = S.ptab?.id === S.plan.id && tabs.some((t) => t.n === S.ptab.n) ? S.ptab.n : tabs[0].n;
   const bar = document.createElement("div"); bar.className = "ptabs"; bar.innerHTML = tabs.map((t) => `<button type="button" class="ptab${isZ(t.n) ? " z" : ""}" data-ptn="${t.n}"><b>${t.disp}</b>${esc(t.lb)}</button>`).join("")
-    + '<button type="button" class="ptab ptadd" data-act="t4-cs-add"><b>＋</b>เพิ่มหัวข้อ</button><div class="ptleg small"><span class="ptd s-done"></span>สร้างแล้ว <span class="ptd s-part"></span>สร้างไม่เสร็จ <span class="ptd s-none"></span>ยังไม่สร้าง · ลากแท็บ 1–${12 + nCus} เพื่อเรียงลำดับ (Word/PDF ตามนี้) <button type="button" class="btn small ghost" data-act="t4-ord-all">ใช้ลำดับนี้กับทุกแผนในหน่วย</button></div>';
+    + '<button type="button" class="ptab ptadd" data-act="t4-cs-add"><b>＋</b>เพิ่มหัวข้อ</button><div class="ptleg small"><span class="ptd s-done"></span>สร้างแล้ว <span class="ptd s-part"></span>สร้างไม่เสร็จ <span class="ptd s-none"></span>ยังไม่สร้าง · ลากแท็บเพื่อเรียงลำดับ (Word/PDF ตามนี้) <button type="button" class="btn small ghost" data-act="t4-ord-all">ใช้ลำดับนี้กับทุกแผนในหน่วย</button></div>';
   card.insertBefore(bar, dets[0]);
   const paint = () => { const sc = S.plan?.sections ?? sec; bar.querySelectorAll(".ptab[data-ptn]").forEach((b) => { const t = tabs.find((x) => x.n === Number(b.dataset.ptn)); b.className = "ptab" + (b.classList.contains("z") ? " z" : "") + " s-" + ptState(t.n, sc, t.d) + (Number(b.dataset.ptn) === S.ptab?.n ? " on" : ""); }); };
   const show = (n) => { S.ptab = { id: S.plan.id, n }; tabs.forEach((t) => { const on = t.n === n; t.d.style.display = on ? "" : "none"; if (on) t.d.open = true; }); paint(); };
@@ -1866,11 +1868,23 @@ const actions = {
       else if (r.table) { sec.rubric[k] = stripQA(Array.isArray(r.table) ? r.table.join("\n") : r.table); n++; } });
     if (!n) throw new Error("AI ตอบไม่ตรงรายการ ลองใหม่"); await savePlan(); renderPlanEditor(); toast(`AI เขียนเกณฑ์ ${n} รายการแล้ว ตรวจแล้วกด "แนบต่อท้ายไฟล์ Word"`, "ok");
   }),
-  "t4-cs-add": async () => {
-    collectPlan(); const sec = S.plan.sections, title = (prompt("ชื่อหัวข้อที่ต้องการเพิ่ม (เช่น วิธีเล่นตะกร้อ, ข้อควรระวัง)", "") ?? "").trim(); if (!title) return;
-    sec.custom ??= []; const id = Math.max(0, ...sec.custom.map((c) => c.id)) + 1; sec.order = secOrder(sec); sec.custom.push({ id, title, body: "" }); sec.order = secOrder(sec);
-    S.ptab = { id: S.plan.id, n: 200 + id }; await savePlan(); renderPlanEditor(); toast("เพิ่มหัวข้อแล้ว พิมพ์เนื้อหาเอง หรือกด ✨ AI เขียนเนื้อหา", "ok");
+  "t4-cs-add": () => {
+    collectPlan(); openModal(`<h3>＋ เพิ่มหัวข้อใหม่</h3><label>ชื่อหัวข้อ<input id="csT" placeholder="เช่น ใบความรู้กติกาตะกร้อ"></label>
+      <p class="small muted">เริ่มจากหน้าเปล่า เลือกว่าหัวข้อนี้ให้มีอะไร (เพิ่มภายหลังได้)</p>
+      <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="csTx" checked style="width:auto"> 📝 ช่องข้อความ (พิมพ์เอง หรือให้ AI เขียน)</label>
+      <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="csIm" style="width:auto"> 🖼 ช่องใส่รูปภาพ (เช่น ใบความรู้ที่ถ่าย/สร้างไว้)</label>
+      <div class="row"><button class="btn primary" data-act="t4-cs-make">สร้างหัวข้อ</button><button class="btn" data-act="close-modal">ยกเลิก</button></div>`);
   },
+  "t4-cs-make": async () => {
+    const title = ($("#csT").value ?? "").trim(), tx = $("#csTx").checked, im = $("#csIm").checked; if (!title) { toast("พิมพ์ชื่อหัวข้อก่อน", "err"); return; }
+    if (!tx && !im) { toast("เลือกอย่างน้อย 1 อย่าง", "err"); return; }
+    const sec = S.plan.sections; sec.custom ??= []; const id = Math.max(0, ...sec.custom.map((c) => c.id)) + 1; sec.order = secOrder(sec);
+    sec.custom.push({ id, title, body: "", kinds: { text: tx, img: im }, images: [] }); sec.order = secOrder(sec);
+    closeModal(); S.ptab = { id: S.plan.id, n: 200 + id }; await savePlan(); renderPlanEditor(); toast("เพิ่มหัวข้อแล้ว (หน้าเปล่า) · ลากแท็บเพื่อเลื่อนตำแหน่งในเอกสาร", "ok");
+  },
+  "t4-cs-addimg": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; c.kinds = { ...(c.kinds ?? { text: true }), img: true }; await savePlan(); renderPlanEditor(); },
+  "t4-cs-addtext": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; c.kinds = { ...(c.kinds ?? {}), text: true }; await savePlan(); renderPlanEditor(); },
+  "t4-cs-imgdel": async (b) => { collectPlan(); S.plan.sections.custom[Number(b.dataset.i)].images.splice(Number(b.dataset.k), 1); await savePlan(); renderPlanEditor(); },
   "t4-cs-del": async (b) => {
     collectPlan(); const sec = S.plan.sections, i = Number(b.dataset.i), c = sec.custom?.[i]; if (!c || !confirm(`ลบหัวข้อ "${c.title}" ?`)) return;
     sec.custom.splice(i, 1); sec.order = (sec.order ?? []).filter((x) => x !== "c" + c.id); S.ptab = { id: S.plan.id, n: 1 }; await savePlan(); renderPlanEditor(); toast("ลบหัวข้อแล้ว", "ok");
@@ -3102,6 +3116,14 @@ document.addEventListener("change", async (e) => {
   } catch (err) { toast(err.message ?? String(err), "err"); }
 });
 
+document.addEventListener("change", async (e) => {
+  const inp = e.target.closest?.("[data-csimg]"); if (!inp || !S.plan) return;
+  try {
+    collectPlan(); const c = S.plan.sections.custom[Number(inp.dataset.csimg)]; c.images ??= [];
+    for (const f of [...inp.files]) c.images.push(await imgToData(f));
+    S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); toast(`แนบรูปแล้ว ${inp.files.length} รูป`, "ok");
+  } catch (err) { toast(err.message ?? String(err), "err"); }
+});
 document.addEventListener("change", async (e) => {
   const el = e.target; if (!el.matches?.("[data-dg],[data-dgeq]") || !S.plan) return;
   collectPlan(); await savePlan(); renderPlanEditor();

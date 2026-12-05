@@ -213,7 +213,10 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     sign("", ctx.director, `${rT}${sch}`); }
     if (!ctx.pnOnly && starts[1] != null && starts[13] != null) { // เรียงหัวข้อ 1–12 + หัวข้อที่ครูเพิ่มตามลำดับที่ลากไว้ (ข้ามหัวข้อที่ซ่อน)
       const cus = Object.fromEntries((plan.sections?.custom ?? []).map((c) => ["c" + c.id, c]));
-      const mid = ord.flatMap((id) => typeof id === "number" ? out.slice(starts[id], starts[id + 1]) : [para(`${ord.indexOf(id) + 1}. ${cus[id]?.title ?? ""}`, { bold: true, before: 80, keepNext: true }), ...lines(cus[id]?.body).map((l) => body(l, { left: cm(0.6) }))]);
+      const mid = ord.flatMap((id) => typeof id === "number" ? out.slice(starts[id], starts[id + 1]) : [para(`${ord.indexOf(id) + 1}. ${cus[id]?.title ?? ""}`, { bold: true, before: 80, keepNext: true }), ...lines(cus[id]?.body).map((l) => body(l, { left: cm(0.6) })), ...(cus[id]?.images ?? []).map((m) => {
+        const bin = atob(String(m.data).split(",")[1] ?? ""), u8 = Uint8Array.from(bin, (c) => c.charCodeAt(0)), k = Math.min(Math.round(cm(16) / 15) / m.w, Math.round(cm(20) / 15) / m.h, 1.5);
+        return new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 60, after: 60 }, children: [new ImageRun({ type: "jpg", data: u8, transformation: { width: Math.round(m.w * k), height: Math.round(m.h * k) } })] });
+      })]);
       out.splice(0, out.length, ...out.slice(0, starts[1]), ...mid, ...out.slice(hid.has(13) && starts[14] != null ? starts[14] : starts[13]));
     }
     if (ctx.pnOnly) { out.splice(0, starts[13] ?? 0); out.unshift(para(`${plan._un ? "หน่วยที่ " + plan._un + "  " : ""}แผนที่ ${plan.seq} ${plan.title ?? ""}`, { bold: true, pageBreakBefore: idx > 0, after: 60 })); }

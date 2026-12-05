@@ -111,7 +111,7 @@ export function planPreviewHtml(ctx, plan) {
   if (!ctx.pnOnly) { // เรียงหัวข้อ 1–12 + หัวข้อที่ครูเพิ่มตามลำดับที่ลากไว้ (ข้ามหัวข้อที่ซ่อน)
     const ix = (n) => out.findIndex((x) => String(x).startsWith(`<!--S${n}-->`)), cus = Object.fromEntries((sec.custom ?? []).map((c) => ["c" + c.id, c]));
     if (ix(1) >= 0 && ix(13) > 0) {
-      const mid = ord.flatMap((id) => typeof id === "number" ? out.slice(ix(id), ix(id + 1)) : [`<h4>${ord.indexOf(id) + 1}. ${esc(cus[id]?.title ?? "")}</h4>`, ...lines(cus[id]?.body).map((l) => P(l, "ind1"))]);
+      const mid = ord.flatMap((id) => typeof id === "number" ? out.slice(ix(id), ix(id + 1)) : [`<h4>${ord.indexOf(id) + 1}. ${esc(cus[id]?.title ?? "")}</h4>`, ...lines(cus[id]?.body).map((l) => P(l, "ind1")), ...(cus[id]?.images ?? []).map((m) => `<img class="att" src="${m.data}" alt="">`)]);
       out.splice(0, out.length, ...out.slice(0, ix(1)), ...mid, ...out.slice(hid.has(13) && ix(14) > 0 ? ix(14) : ix(13)));
     }
   }
