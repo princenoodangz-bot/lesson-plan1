@@ -234,7 +234,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
           para(`${q.n}. ${q.text}`, { size: SZQ, indent: { left: cm(0.7), hanging: cm(0.7) }, before: 10, line: 200 }),
           ...(q.options.every((o) => o.length <= 22) && q.options.length === 4 ? [`${q.options[0]}      ${q.options[1]}`, `${q.options[2]}      ${q.options[3]}`] : q.options).map((o) => para(o, { size: SZQ, indent: { left: cm(1.2), hanging: cm(0.5) }, line: 200 })),
         ]);
-        const qc = (qs) => new TableCell({ children: col(qs), width: { size: cm(W / 2), type: WidthType.DXA }, verticalAlign: o.narrow ? VerticalAlign.CENTER : VerticalAlign.TOP, margins: { top: 30, bottom: 30, left: 140, right: 140 }, borders: { top: line, bottom: line, left: line, right: line } });
+        const qc = (qs) => new TableCell({ children: col(qs), width: { size: cm(W / 2), type: WidthType.DXA }, verticalAlign: VerticalAlign.TOP, margins: { top: 30, bottom: 30, left: 140, right: 140 }, borders: { top: line, bottom: line, left: line, right: line } });
         out.push(new Table({ width: { size: cm(W), type: WidthType.DXA }, columnWidths: [cm(W / 2), cm(W / 2)], layout: TableLayoutType.FIXED, rows: [new TableRow({ children: [qc(ex.questions.slice(0, half)), qc(ex.questions.slice(half))] })] }));
         if (ctx.teacher) out.push(para(`${ctx.teacher}  :  ผู้ออกข้อสอบ`, { align: AlignmentType.CENTER, size: 26, before: 60, line: 220 }));
         return;
