@@ -1352,7 +1352,13 @@ function cusBlockHtml(b, i, j, n) {
   if (b.k === "text" || b.k === "list") body = `<textarea data-p="${P}.v" rows="5" placeholder="${b.k === "list" ? "หนึ่งบรรทัดต่อหนึ่งข้อ (ระบบใส่เลขให้เอง)" : "พิมพ์ข้อความ (หนึ่งบรรทัดต่อหนึ่งย่อหน้า)"}">${esc(b.v ?? "")}</textarea><div class="row"><button type="button" class="btn small accent" data-act="t4-cs-ai" data-i="${i}" data-j="${j}">✨ AI เขียนให้ (ต่อจากที่พิมพ์ไว้)</button></div>`;
   else if (b.k === "dots") body = `<div class="row"><label style="flex:1;min-width:180px">ข้อความนำ (ไม่ใส่ก็ได้)<input data-p="${P}.label" value="${esc(b.label ?? "")}" placeholder="เช่น สิ่งที่ได้เรียนรู้"></label><label>จำนวนเส้น<input type="number" min="1" max="15" data-p="${P}.n" value="${b.n ?? 3}" style="width:80px"></label></div>`;
   else if (b.k === "table") body = `<div class="tablewrap"><table><tr>${(b.cols ?? []).map((c, k) => `<th><input data-p="${P}.cols.${k}" value="${esc(c)}" placeholder="หัวคอลัมน์"></th>`).join("")}<th></th></tr>${(b.rows ?? []).map((r, q) => `<tr>${(b.cols ?? []).map((_, k) => `<td><textarea rows="1" data-p="${P}.rows.${q}.${k}">${esc(r?.[k] ?? "")}</textarea></td>`).join("")}<td><button type="button" class="btn small danger" data-act="t4-cs-tbl" data-i="${i}" data-j="${j}" data-o="delrow" data-q="${q}">✕</button></td></tr>`).join("")}</table></div><div class="row"><button type="button" class="btn small" data-act="t4-cs-tbl" data-i="${i}" data-j="${j}" data-o="addrow">＋ แถว</button><button type="button" class="btn small" data-act="t4-cs-tbl" data-i="${i}" data-j="${j}" data-o="addcol">＋ คอลัมน์</button><button type="button" class="btn small ghost" data-act="t4-cs-tbl" data-i="${i}" data-j="${j}" data-o="delcol">− คอลัมน์ท้าย</button></div>`;
-  else if (b.k === "img") body = `<div class="row">${(b.images ?? []).map((m, k) => `<div style="position:relative"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t4-cs-imgdel" data-i="${i}" data-j="${j}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button></div>`).join("")}</div><input type="file" accept="image/*" multiple data-csimg="${i}.${j}"><div class="small muted">รูปแสดงเต็มความกว้างหน้ากระดาษใน Word/PDF</div>`;
+  else if (b.k === "img") body = `<div class="row">${(b.images ?? []).map((m, k) => `<div style="position:relative"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t4-cs-imgdel" data-i="${i}" data-j="${j}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button></div>`).join("")}</div><input type="file" accept="image/*" multiple data-csimg="${i}.${j}"><div class="small muted">รูปแสดงเต็มความกว้างหน้ากระดาษใน Word/PDF</div>
+    <div class="card" style="padding:8px;background:#fffdf5"><b class="small">🎨 สร้างใบงาน/ใบความรู้เป็นรูป จากเนื้อหาที่พิมพ์ไว้ในหัวข้อนี้</b>
+      <label class="small">แบบที่ต้องการ<select data-p="${P}.style"><option value="ws" ${b.style !== "kn" ? "selected" : ""}>ใบงาน (ลายเส้นขาว-ดำ มีช่องคะแนน)</option><option value="kn" ${b.style === "kn" ? "selected" : ""}>ใบความรู้ / อินโฟกราฟิก (สีสัน)</option></select></label>
+      <div class="row"><button type="button" class="btn small accent" data-act="t4-cs-imgai" data-i="${i}" data-j="${j}">✨ ให้ AI เขียนคำสั่งสร้างรูป (prompt)</button></div>
+      <label class="small">คำสั่งสร้างรูป (แก้ไขได้)<textarea id="csPr${i}_${j}" data-p="${P}.prompt" rows="6" placeholder="กด ✨ ให้ AI เขียนให้ หรือพิมพ์เอง">${esc(b.prompt ?? "")}</textarea></label>
+      <div class="row"><button type="button" class="btn small accent" data-act="open-chatgpt" data-t="csPr${i}_${j}">💬 คัดลอก + เปิด ChatGPT</button><button type="button" class="btn small accent" data-act="t4-cs-imggpt" data-i="${i}" data-j="${j}">🖼 สร้างรูปด้วย ChatGPT แล้วใส่ในหัวข้อนี้</button></div>
+      <div class="small muted">สร้างรูปจากเว็บใช้เครดิต OpenAI 1 รูป/ครั้ง · หรือคัดลอกคำสั่งไปสร้างเอง แล้วแนบรูปที่ช่องด้านบน</div></div>`;
   return `<div class="card" style="padding:8px">${head}${body}</div>`;
 }
 function ptState(n, sec, det) {
@@ -1918,6 +1924,21 @@ const actions = {
     closeModal(); S.ptab = { id: S.plan.id, n: 200 + id }; await savePlan(); renderPlanEditor(); toast("เพิ่มหัวข้อแล้ว (หน้าเปล่า) กดเลือกสิ่งที่ต้องการใส่ได้เลย", "ok");
   },
   "t4-cs-blk": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; customBlocks(c).push(newBlock(b.dataset.k)); S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); },
+  "t4-cs-imgai": (b) => busy(b, async () => {
+    collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)], bl = customBlocks(c)[Number(b.dataset.j)];
+    if (!customBlocks(c).some((x) => ["text", "list", "table"].includes(x.k) && (String(x.v ?? '').trim() || (x.rows ?? []).flat().some((v) => String(v ?? '').trim())))) throw new Error("ยังไม่มีเนื้อหาให้สร้างรูป พิมพ์เนื้อหาในช่องข้อความ/รายการ/ตารางของหัวข้อนี้ก่อน");
+    const out = await callAI(promptCustomImage(S.plan, c, bl)), t = String(out.prompt ?? "").trim(); if (!t) throw new Error("AI ตอบไม่ครบ ลองใหม่");
+    bl.prompt = t; S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); toast("AI เขียนคำสั่งสร้างรูปแล้ว ตรวจ แล้วกด 🖼 สร้างรูปด้วย ChatGPT", "ok");
+  }),
+  "t4-cs-imggpt": (b) => busy(b, async () => {
+    collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)], bl = customBlocks(c)[Number(b.dataset.j)]; if (!String(bl.prompt ?? '').trim()) throw new Error("ยังไม่มีคำสั่งสร้างรูป กด ✨ ให้ AI เขียนก่อน");
+    if (!confirm("สร้างรูป 1 รูปด้วย ChatGPT จะใช้เครดิต OpenAI ของคุณ (ใช้เวลา 30-90 วินาที ห้ามปิดหน้าเว็บ) ดำเนินการต่อ?")) return;
+    toast("ChatGPT กำลังวาดรูป...");
+    const suffix = bl.style === "kn" ? "\nSTYLE: colorful, friendly kid-style infographic page, A4 portrait, large clear Thai text, plenty of white space, prints well." : "\nSTYLE (ใบงานลายเส้น): BLACK-AND-WHITE LINE ART ONLY. Pure white background, clean black outlines, NO colour fills, NO gradients, NO shading, NO grey areas, simple black line border, cute simple outline illustrations (coloring-book style), prints well on a black-and-white printer.";
+    const img = await callOpenAIImage(String(bl.prompt).trim() + suffix);
+    (bl.images ??= []).push(await imgToData(new File([b64Blob(img)], "cs.png", { type: "image/png" }), 1800));
+    S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); toast("✔ สร้างรูปแล้ว ใส่ในหัวข้อนี้ ตรวจคำสะกดก่อนใช้", "ok");
+  }),
   "t4-cs-bdel": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; if (!confirm("ลบส่วนนี้?")) return; customBlocks(c).splice(Number(b.dataset.j), 1); S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); },
   "t4-cs-bmv": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)], a = customBlocks(c), j = Number(b.dataset.j), t = j + Number(b.dataset.d); if (t < 0 || t >= a.length) return; [a[j], a[t]] = [a[t], a[j]]; S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); },
   "t4-cs-tbl": async (b) => {
@@ -2754,6 +2775,21 @@ ${String(bl?.v ?? "").trim() ? `ที่ครูพิมพ์ไว้แล
 
 เขียนเป็นภาษาไทยสุภาพ กระชับ ใช้ได้จริงในห้องเรียนประถม ${bl?.k === "list" ? "หนึ่งบรรทัดต่อหนึ่งข้อ ไม่ต้องใส่เลขนำหน้า" : "หนึ่งบรรทัดต่อหนึ่งย่อหน้า"} ไม่เกิน 8 บรรทัด
 ตอบ JSON: {"body":"เนื้อหาหลายบรรทัดคั่นด้วย \\n"}`;
+}
+// ให้ AI เขียน prompt สร้างรูปใบงาน/ใบความรู้ จากข้อความที่ครูแนบไว้ในหัวข้อเดียวกัน
+function promptCustomImage(plan, c, bl) {
+  const src = customBlocks(c).filter((x) => ["text", "list", "table"].includes(x.k)).map((x) => x.k === "table" ? [(x.cols ?? []).join(" | "), ...(x.rows ?? []).map((r) => r.join(" | "))].join("\n") : x.v).filter(Boolean).join("\n").slice(0, 3500);
+  const grade = S.course?.grade ?? "", ws = bl.style !== "kn";
+  return `เขียน "คำสั่งสร้างรูป" (prompt ภาษาอังกฤษ ที่มีข้อความภาษาไทยที่ต้องปรากฏในรูปเขียนเป็นภาษาไทยที่สะกดถูกต้องครบถ้วน) สำหรับวางใน ChatGPT เพื่อสร้าง${ws ? "ใบงาน" : "ใบความรู้"} 1 หน้า A4 แนวตั้ง จากเนื้อหาของครูด้านล่าง
+เรื่อง: ${plan.title ?? ""} ${grade ? "(นักเรียนชั้นประถมศึกษาปีที่ " + grade + ")" : "(นักเรียนประถม)"} · หัวข้อ: ${c.title}
+เนื้อหาที่ครูแนบ:
+${src}
+
+ข้อกำหนด:
+${ws ? "- เป็นใบงานลายเส้นขาว-ดำ (coloring-book style) มีช่องชื่อ-ชั้น-เลขที่ ช่องคะแนนมุมล่าง \"คะแนน ..... / N\" และมีคะแนนกำกับแต่ละข้อ (N = ผลรวมทุกข้อ) สร้างข้อคำถาม/กิจกรรม 4-6 ข้อจากเนื้อหา ให้ช่องเว้นตอบ/เส้นประเพียงพอ ห้ามใส่เฉลยในรูป" : "- เป็นใบความรู้/อินโฟกราฟิกสีสันสดใสเหมาะเด็กประถม สรุปเนื้อหาเป็นหัวข้อสั้น ๆ พร้อมภาพประกอบน่ารัก ข้อความไม่แน่นเกินไป ตัวอักษรใหญ่อ่านง่าย"}
+- ใช้ข้อความภาษาไทยตามเนื้อหาของครูให้มากที่สุด ห้ามแต่งข้อมูลผิดไปจากที่ครูเขียน และระบุข้อความไทยทุกบรรทัดที่ต้องปรากฏให้ชัดใน prompt
+- ระบุ layout ชัดเจน: หัวกระดาษ ลำดับข้อ ตำแหน่งภาพประกอบ ขอบกระดาษ
+ตอบ JSON: {"prompt":"คำสั่งสร้างรูปทั้งหมด"}`;
 }
 // ตรวจว่าคุณลักษณะ (ข้อ 5) / จุดเน้น 3Rs 8Cs (ข้อ 8) ที่ติ๊กไว้ ตรงกับกิจกรรมจริงของแผนไหม
 function promptCheckSel(plan, kind) {
