@@ -1585,6 +1585,19 @@ async function t8Files(list) {
   return out;
 }
 // PDF file name = document title of the page being printed (Edge/Chrome use the top page title), so set it during printing
+// สไตล์ PDF ของแผน: ฟอนต์ TH SarabunIT๙ จริง (ความสูงบรรทัดตามฟอนต์ Word) + หน้า A4 ขอบเดียวกับไฟล์ Word
+const PDF_CSS = `body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{padding:2.2cm 1.75cm 2.2cm 1.75cm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+@font-face{font-family:"TH SarabunIT๙";src:url(assets/fonts/THSarabunIT9-Regular.woff) format("woff");font-weight:400;font-style:normal}
+@font-face{font-family:"TH SarabunIT๙";src:url(assets/fonts/THSarabunIT9-Bold.woff) format("woff");font-weight:700;font-style:normal}
+@font-face{font-family:"TH SarabunIT๙";src:url(assets/fonts/THSarabunIT9-Italic.woff) format("woff");font-weight:400;font-style:italic}
+@font-face{font-family:"TH SarabunIT๙";src:url(assets/fonts/THSarabunIT9-BoldItalic.woff) format("woff");font-weight:700;font-style:italic}
+.paper,.paper *{font-family:"TH SarabunIT๙","TH Sarabun New","Sarabun",sans-serif!important;font-size:16pt!important;line-height:1.36!important}.paper h3,.paper h4{margin-left:0!important}
+.paper{box-shadow:none!important;border:0!important;padding:0!important;max-width:none!important;border-radius:0!important}
+.paper hr{border:0!important;margin:0!important;height:0;page-break-after:always;break-after:page}
+.paper .hd3{display:block!important}.paper .hd3 span{display:inline!important;width:auto!important}.paper .hd3 .mid,.paper .hd3 .r{margin-left:.5em}
+.paper .dl{border-bottom:1px dotted #000!important;min-height:1.36em!important;padding-left:34px}.paper .dots{border-bottom:1px dotted #000!important;height:1.2em!important;margin-bottom:0!important}
+.pdfplan{page-break-after:always;break-after:page}.pdfplan:last-child{page-break-after:auto;break-after:auto}
+.paper img.att{width:auto!important;max-width:19cm;max-height:26.2cm;display:block;margin:-1.2cm 0 0 0!important;position:relative;left:50%;transform:translateX(-50%)}.paper table,.paper tr{page-break-inside:avoid}`;
 async function printNamed(fr, name) {
   const old = document.title; document.title = name; try { fr.contentDocument.title = name; } catch {}
   const back = () => { document.title = old; window.removeEventListener("afterprint", back); };
@@ -1598,19 +1611,10 @@ async function printPlansPdf(list, title, pnOnly = false) {
   for (const p of list) { const u = S.units.find((x) => x.id === p.unit_id), ctx = await exportCtx(u); html += `<div class="pdfplan">${planPreviewHtml(pnOnly ? { ...ctx, pnOnly: true } : ctx, { ...p, indicator_codes: p.indicator_codes ?? [], sections: p.sections ?? {}, _un: p._un ?? "" })}</div>`; }
   const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   fr.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}
-body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{padding:2.2cm 1.75cm 2.2cm 1.75cm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-@font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew-webfont.woff) format("woff");font-weight:400;font-style:normal}
-@font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew_bold-webfont.woff) format("woff");font-weight:700;font-style:normal}
-@font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew_italic-webfont.woff) format("woff");font-weight:400;font-style:italic}
-@font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew_bolditalic-webfont.woff) format("woff");font-weight:700;font-style:italic}
-.paper,.paper *{font-family:"TH Sarabun PDF","TH Sarabun New","Sarabun",sans-serif!important;font-size:16pt!important;line-height:1.3!important}.paper h3,.paper h4{margin-left:0!important}
-.paper{box-shadow:none!important;border:0!important;padding:0!important;max-width:none!important;border-radius:0!important}
-.paper hr{border:0!important;margin:0!important;height:0;page-break-after:always;break-after:page}
-.pdfplan{page-break-after:always;break-after:page}.pdfplan:last-child{page-break-after:auto;break-after:auto}
-.paper img.att{width:auto!important;max-width:19cm;max-height:26.2cm;display:block;margin:-1.2cm 0 0 0!important;position:relative;left:50%;transform:translateX(-50%)}.paper table,.paper tr{page-break-inside:avoid}</style></head><body><div class="pg">${html}</div></body></html>`;
+${PDF_CSS}</style></head><body><div class="pg">${html}</div></body></html>`;
   document.body.appendChild(fr);
   await new Promise((res) => { fr.onload = res; setTimeout(res, 1500); });
-  try { await fr.contentDocument.fonts.load("16pt 'TH Sarabun PDF'", "กขค"); await fr.contentDocument.fonts.ready; } catch {}
+  try { await fr.contentDocument.fonts.load("16pt 'TH SarabunIT๙'", "กขค"), fr.contentDocument.fonts.load("bold 16pt 'TH SarabunIT๙'", "กขค"); await fr.contentDocument.fonts.ready; } catch {}
   await new Promise((r) => setTimeout(r, 400)); await printNamed(fr, title);
   setTimeout(() => fr.remove(), 60000); toast("เปิดหน้าต่างพิมพ์แล้ว เลือกบันทึกเป็น PDF (iPad: กดแชร์ → บันทึกลงไฟล์)", "ok");
 }
@@ -2346,18 +2350,10 @@ const actions = {
     const html = await planPreviewHtml(ctx, S.plan);
     const fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
     fr.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(t8Name(S.plan))}</title><style>${css}
-body{background:#fff!important;color:#000;margin:0}@page{size:A4;margin:0}.pg{padding:2.2cm 1.75cm 2.2cm 1.75cm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-@font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew-webfont.woff) format("woff");font-weight:400;font-style:normal}
-@font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew_bold-webfont.woff) format("woff");font-weight:700;font-style:normal}
-@font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew_italic-webfont.woff) format("woff");font-weight:400;font-style:italic}
-@font-face{font-family:"TH Sarabun PDF";src:url(assets/fonts/THSarabunNew_bolditalic-webfont.woff) format("woff");font-weight:700;font-style:italic}
-.paper,.paper *{font-family:"TH Sarabun PDF","TH Sarabun New","Sarabun",sans-serif!important;font-size:16pt!important;line-height:1.3!important}.paper h3,.paper h4{margin-left:0!important}
-.paper{box-shadow:none!important;border:0!important;padding:0!important;max-width:none!important;border-radius:0!important}
-.paper hr{border:0!important;margin:0!important;height:0;page-break-after:always;break-after:page}
-.paper img.att{width:auto!important;max-width:19cm;max-height:26.2cm;display:block;margin:-1.2cm 0 0 0!important;position:relative;left:50%;transform:translateX(-50%)}.paper table,.paper tr{page-break-inside:avoid}</style></head><body><div class="pg">${html}</div></body></html>`;
+${PDF_CSS}</style></head><body><div class="pg">${html}</div></body></html>`;
     document.body.appendChild(fr);
     await new Promise((res) => { fr.onload = res; setTimeout(res, 1500); });
-    try { await fr.contentDocument.fonts.load("16pt 'TH Sarabun PDF'", "กขค"); await fr.contentDocument.fonts.ready; } catch {}
+    try { await fr.contentDocument.fonts.load("16pt 'TH SarabunIT๙'", "กขค"), fr.contentDocument.fonts.load("bold 16pt 'TH SarabunIT๙'", "กขค"); await fr.contentDocument.fonts.ready; } catch {}
   await new Promise((r) => setTimeout(r, 400)); await printNamed(fr, t8Name(S.plan));
     setTimeout(() => fr.remove(), 60000); toast("เปิดหน้าต่างพิมพ์แล้ว เลือกบันทึกเป็น PDF", "ok");
   }),
