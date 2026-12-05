@@ -7,7 +7,7 @@ import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHER
 import { qrSvg } from "./qr.js";
 import {
   withMaterial, stripQA, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
-  emptySections, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptField, promptAttachments,
+  emptySections, WS_KINDS, promptWorksheetKinds, promptWorksheetKind, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptField, promptAttachments,
 } from "./template.js";
 
 const { SUPABASE_URL, SUPABASE_KEY } = window.APP_CONFIG;
@@ -1275,6 +1275,11 @@ async function renderPlanEditor() {
         <input type="file" accept="image/*" multiple data-attimg="${i}">
         <button class="btn small danger" data-act="t4-att-del" data-i="${i}">ลบเอกสารนี้</button></div>`).join("") || '<div class="muted">ยังไม่มีเอกสารแนบ</div>'}
       <div class="card" style="padding:10px;border-style:dashed"><b class="small">🧾 สร้างใบงาน (ข้อความ + คำสั่งสร้างรูป + เฉลย)</b><div class="row" style="margin-top:6px"><label class="small" style="flex-direction:row;gap:6px;align-items:center">จำนวนข้อ<input type="number" id="wsN" value="7" min="3" max="10" style="width:70px"></label><label class="small" style="flex-direction:row;gap:6px;align-items:center">สี<select id="wsTheme" style="width:auto"><option value="blue">ฟ้า</option><option value="pink">ชมพู</option><option value="green">เขียว</option><option value="orange">ส้ม</option><option value="purple">ม่วง</option></select></label><input id="wsExtra" placeholder="ข้อความเพิ่มเติม (ถ้ามี) เช่น เน้นข้อวาดภาพ" style="flex:1;min-width:180px"><button class="btn small primary" data-act="t4-ws">✨ สร้างใบงาน</button></div></div>
+      <div class="card" style="padding:10px;border-style:dashed"><b class="small">💡 รูปแบบใบงานอื่น (บัตรคำ จับคู่ เติมคำ ผังความคิด ตารางบันทึก)</b>
+        <div class="row" style="margin-top:6px"><button class="btn small accent" data-act="t4-wk-suggest">💡 ให้ AI เสนอรูปแบบที่เหมาะกับแผนนี้</button></div>
+        <div id="wkSug" class="small" style="margin:6px 0"></div>
+        <div class="row"><select id="wkKind" style="width:auto">${Object.entries(WS_KINDS).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join("")}</select><button class="btn small primary" data-act="t4-wk-make">✨ สร้างใบงานรูปแบบนี้</button></div>
+        <div class="muted small">ใบงานรูปแบบนี้ต่อท้ายไฟล์ Word เป็นตาราง ใช้ช่องข้อความเพิ่มเติมด้านบน (ถ้ามี) เป็นคำสั่งเพิ่ม</div></div>
       <div class="row"><button class="btn small" data-act="t4-att-add">+ เพิ่มเอกสารแนบ</button><button class="btn small accent" data-act="t4-att-ai">✨ AI ร่างใบงาน + รูบริก</button></div></div></details>
     ${(sec.assessment ?? []).map((_, i) => (i === 5 ? testSection(sec, p) : "") + rubricSection(sec, i)).join("")}${(sec.assessment ?? []).length <= 5 ? testSection(sec, p) : ""}
     ${(sec.assessment ?? []).map((_, i) => rosterSection(sec, i)).join("")}
@@ -2091,6 +2096,21 @@ const actions = {
     toast("คัดลอกคำสั่งแล้ว ถ้าช่องพิมพ์ว่างให้กดวาง", "ok");
   },
   "copy-text": async (b) => { const t = document.getElementById(b.dataset.t); if (!t) return; try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand?.("copy"); } toast("คัดลอกแล้ว", "ok"); },
+  "t4-wk-suggest": (b) => busy(b, async () => {
+    collectPlan(); const all = await courseIndicators(), c = S.course, p = S.plan;
+    const out = await callAI(promptWorksheetKinds({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: p, indicators: all.filter((i) => p.indicator_codes.includes(i.code)), kObj: p.sections.objectives?.K }));
+    const ks = (out.kinds ?? []).filter((x) => WS_KINDS[x.key] || x.key === "q");
+    $("#wkSug").innerHTML = ks.length ? ks.map((x) => x.key === "q" ? `<div>• <b>ข้อคำถามปกติ</b> — ${esc(x.why ?? "")} (ใช้ปุ่ม ✨ สร้างใบงาน ด้านบน)</div>` : `<div>• <b>${esc(WS_KINDS[x.key].name)}</b> — ${esc(x.why ?? "")} <button type="button" class="btn small" data-act="t4-wk-pick" data-k="${x.key}">เลือก</button></div>`).join("") : "AI ไม่ได้เสนอรูปแบบ ลองใหม่";
+  }),
+  "t4-wk-pick": (b) => { const s = $("#wkKind"); if (s) s.value = b.dataset.k; toast(`เลือก "${WS_KINDS[b.dataset.k].name}" แล้ว กด ✨ สร้างใบงานรูปแบบนี้`, "ok"); },
+  "t4-wk-make": (b) => busy(b, async () => {
+    collectPlan(); const all = await courseIndicators(), c = S.course, p = S.plan, kind = $("#wkKind")?.value || "flash";
+    toast("AI กำลังสร้างใบงาน... (ประมาณ 10-30 วินาที)");
+    const out = await callAI(promptWorksheetKind({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: p, indicators: all.filter((i) => p.indicator_codes.includes(i.code)), kind, kObj: p.sections.objectives?.K, extra: $("#wsExtra")?.value }));
+    const body = String(out.body ?? "").trim(); if (!body) throw new Error("AI ไม่ได้ส่งเนื้อหามา ลองใหม่");
+    (p.sections.attachments ??= []).push({ title: String(out.title || `ใบงาน ${WS_KINDS[kind].name} ${p.title}`), body: (out.instructions ? `คำชี้แจง: ${out.instructions}\n` : "") + body, images: [] });
+    await savePlan(); renderPlanEditor(); toast(`สร้างใบงาน${WS_KINDS[kind].name}แล้ว (ดูในข้อ 13 เอกสารแนบ ตรวจ/แก้ได้)`, "ok");
+  }),
   "t4-ws-card": (b) => busy(b, async () => {
     collectPlan(); const a = S.plan.sections.attachments[Number(b.dataset.i)], m = await import("./worksheet.js");
     a.images = await m.renderWorksheet(a.ws, { theme: a.theme, meta: { sub: a.sub } }); a.body = "";
