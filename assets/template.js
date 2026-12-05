@@ -413,7 +413,7 @@ export function parseAttachment(body) {
 
 // classify a teaching-step line: "ans" (student answer, pink) / "qst" (teacher asks, blue) / ""
 const PFX = "^[\\s\\-•–*·0-9๐-๙.)(]*";
-const ANS_RE = new RegExp(PFX + "(ตัวอย่างคำตอบ|ตัวอย่างการตอบ|ตัวอย่าง|คำตอบของนักเรียน|คำตอบนักเรียน|นักเรียนตอบ|นักเรียนอาจตอบ|คำตอบ)");
+const ANS_RE = new RegExp(PFX + "(ตัวอย่างคำตอบ|ตัวอย่างการตอบ|ตัวอย่าง|ตัวช่วยตอบ|แนวคำตอบ|แนวตอบ|คำตอบของนักเรียน|คำตอบนักเรียน|นักเรียนตอบ|นักเรียนอาจตอบ|คำตอบ)");
 const QST_RE = new RegExp(PFX + "(ครูถาม|ครูตั้งคำถาม|ครูใช้คำถาม|ครู\\s*[:：]|คำถามครู|คำถาม\\s*[:：])");
 export const QA_STRICT = /(ครูถามว่า|^[\s\-•*·\d.)]*คำถาม|ตัวอย่างคำตอบ(ของนักเรียน)?)\s*[:：]/m;
 export const stripQA = (v) => String(v ?? "").split("\n").filter((l) => !QA_STRICT.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "");
