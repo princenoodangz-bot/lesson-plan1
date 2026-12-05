@@ -2711,6 +2711,15 @@ async function aiDraftPlan(plan) {
     siblings: S.plans.filter((x) => x.unit_id === plan.unit_id).map((x) => ({ id: x.id, title: x.title })), brief: plan.sections?.brief ?? "",
   }));
   plan.sections = planFromOut(out, plan.sections ?? {});
+  // ข้อ 8: ให้ AI เลือก 3Rs 8Cs ให้เอง (เฉพาะเมื่อครูยังไม่ได้ติ๊ก; ถ้าพลาดก็ข้าม)
+  const f = plan.sections.focus;
+  if (!(f?.r3?.length || f?.c8?.length)) {
+    try {
+      const o = await callAI(promptCheckSel(plan, "focus")), sel = (Array.isArray(o.selected) ? o.selected : []).map(String);
+      const r3 = sel.filter((t) => R3.includes(t)), c8 = sel.filter((t) => C8.includes(t));
+      if (r3.length || c8.length) plan.sections.focus = { ...(f ?? {}), r3, c8 };
+    } catch (e) { console.warn("focus auto-fill skipped", e); }
+  }
 }
 const PLAN_FIELDS = ["objectives.K", "objectives.P", "objectives.A", "objectives.S", "content", "key_idea", "media", "competencies.key", "sufficiency.moderation", "sufficiency.reason", "sufficiency.immunity", "sufficiency.knowledge", "sufficiency.morality", "resources.inside", "process.0", "process.1", "process.2", "process.3", "process.4", "traits", ...[0, 1, 2, 3].flatMap((i) => ["method", "tool", "criteria"].map((k) => `assessment.${i}.${k}`))];
 const pGet = (o, path) => path.split(".").reduce((x, k) => x?.[k], o);
