@@ -124,3 +124,46 @@ export async function renderWorksheet(ws, { theme = "blue", meta = {}, makeCanva
   }
   return out;
 }
+
+// บัตรคำ 6x9 ซม. วาง 3x3 บน A4 (150 dpi: 1240x1754) — วาดกรอบและตัวอักษรไทยเอง รูปภาพมาจากครูแนบ
+const loadImg = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+export async function renderCards({ head, cards }, { makeCanvas, font = "Sarabun, 'Noto Sans Thai', sans-serif" } = {}) {
+  const mk = makeCanvas ?? (() => Object.assign(document.createElement("canvas"), { width: W, height: H }));
+  if (typeof document !== "undefined" && document.fonts?.load) { try { await Promise.all(["400", "700"].map((w) => document.fonts.load(`${w} 32px Sarabun`, "กขค"))); } catch {} }
+  const CW = 354, CH = 531, X0 = Math.round((W - 3 * CW) / 2), Y0 = Math.round((H - 3 * CH) / 2), pages = [];
+  const imgs = await Promise.all(cards.map((c) => (c.img?.data ? loadImg(c.img.data) : null)));
+  for (let pg = 0; pg * 9 < cards.length; pg++) {
+    const cv = mk(), g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.textBaseline = "alphabetic"; g.textAlign = "center";
+    const F = (px, w = 700) => { g.font = `${w} ${px}px ${font}`; };
+    const fit = (txt, maxW, start, min, w = 700) => { let px = start; F(px, w); while (px > min && g.measureText(txt).width > maxW) { px -= 2; F(px, w); } return px; };
+    const lines2 = (txt, maxW, px, w = 400) => { F(px, w); return wrap(g, txt, maxW); };
+    for (let k = 0; k < 9; k++) {
+      const idx = pg * 9 + k; if (idx >= cards.length) break; const c = cards[idx], x = X0 + (k % 3) * CW, y = Y0 + Math.floor(k / 3) * CH;
+      g.strokeStyle = "#999"; g.lineWidth = 2; g.strokeRect(x, y, CW, CH);
+      const cx = x + CW / 2;
+      // หัวบัตร
+      const hp = fit(head || "บัตรคำ", CW - 130, 32, 20); const hw = g.measureText(head || "บัตรคำ").width + 36;
+      g.fillStyle = "#000"; rr(g, cx - hw / 2, y + 12, hw, 44, 22); g.fill(); g.fillStyle = "#fff"; g.fillText(head || "บัตรคำ", cx, y + 12 + 33);
+      star(g, cx - hw / 2 - 18, y + 36, 13, "#ffd21f"); star(g, cx + hw / 2 + 18, y + 36, 13, "#ffd21f");
+      // รูป
+      const ix = x + 12, iy = y + 66, iw = CW - 24, ih = 226;
+      g.save(); rr(g, ix, iy, iw, ih, 16); g.clip();
+      const im = imgs[idx];
+      if (im) { const r = Math.max(iw / im.width, ih / im.height), dw = im.width * r, dh = im.height * r; g.drawImage(im, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh); }
+      else { g.fillStyle = "#eaf6ff"; g.fillRect(ix, iy, iw, ih); g.fillStyle = "#9bb"; F(26, 400); g.fillText(`(ใส่รูปบัตรที่ ${idx + 1})`, cx, iy + ih / 2 + 8); }
+      g.restore(); g.strokeStyle = "#000"; g.lineWidth = 4; rr(g, ix, iy, iw, ih, 16); g.stroke();
+      // คำ
+      const by = y + 302, bh = 66; g.fillStyle = "#000"; rr(g, x + 12, by, CW - 24, bh, 18); g.fill(); g.fillStyle = "#fff";
+      const wp = fit(c.word ?? "", CW - 56, 40, 22); F(wp, 700);
+      const wl = g.measureText(c.word ?? "").width > CW - 56 ? wrap(g, c.word ?? "", CW - 56).slice(0, 2) : [c.word ?? ""];
+      wl.forEach((l, i) => g.fillText(l, cx, by + (wl.length === 1 ? bh / 2 + wp * 0.3 : bh / 2 - 2 + i * (wp * 0.95) - (wp * 0.15))));
+      // ความหมาย
+      const my = y + 378, mh = 141; g.fillStyle = "#fff"; rr(g, x + 12, my, CW - 24, mh, 18); g.fill(); g.strokeStyle = "#000"; g.lineWidth = 3; rr(g, x + 12, my, CW - 24, mh, 18); g.stroke();
+      g.fillStyle = "#000"; F(24, 700); g.fillText("ความหมาย", cx, my + 32); star(g, cx - 66 - 22, my + 24, 10, "#ffd21f"); star(g, cx + 66 + 22, my + 24, 10, "#ffd21f");
+      let mp = 25, ml = lines2(c.meaning ?? "", CW - 56, mp); while ((ml.length > 4 || ml.length * mp * 1.15 > mh - 52) && mp > 16) { mp -= 1; ml = lines2(c.meaning ?? "", CW - 56, mp); }
+      g.fillStyle = "#111"; F(mp, 400); ml.forEach((l, i) => g.fillText(l, cx, my + 62 + i * mp * 1.15));
+    }
+    pages.push({ name: `บัตรคำ-${pg + 1}.jpg`, data: cv.toDataURL("image/jpeg", 0.9), w: cv.width, h: cv.height });
+  }
+  return pages;
+}

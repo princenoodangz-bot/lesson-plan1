@@ -7,7 +7,7 @@ import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHER
 import { qrSvg } from "./qr.js";
 import {
   withMaterial, stripQA, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
-  emptySections, WS_KINDS, promptWorksheetKinds, promptWorksheetKind, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptField, promptAttachments,
+  emptySections, promptCards, CARD_STYLE, WS_KINDS, promptWorksheetKinds, promptWorksheetKind, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptField, promptAttachments,
 } from "./template.js";
 
 const { SUPABASE_URL, SUPABASE_KEY } = window.APP_CONFIG;
@@ -1179,6 +1179,36 @@ LAYOUT (important):
   Line 3: สื่อประกอบการสอนเรื่อง ${topic}`;
 };
 const mkAtt = (sec, k) => (sec.attachments ?? []).find((x) => x.title === k.name && (x.images ?? []).length);
+
+// ---------- บัตรคำ (สื่อการสอน) 6x9 ซม. 9 ใบ/แผ่น A4 ----------
+const cdOf = (sec) => sec.cards ?? { head: "", sheets: 3, cards: [] };
+function cardsPanel(sec) {
+  const d = cdOf(sec), cs = d.cards ?? [], have = cs.filter((c) => c.img?.data).length;
+  return `<div class="card" style="padding:10px;margin-top:10px;border-style:dashed"><b>🃏 บัตรคำ</b> <span class="muted small">— บัตรขนาด 6×9 ซม. วาง 9 ใบต่อ A4 (3×3) สร้างอย่างน้อย 3 แผ่น = 27 ใบ ระบบวาดกรอบและตัวอักษรไทยให้ ครูแนบรูปการ์ตูนเอง</span>
+    <div class="row" style="margin-top:6px"><label class="small" style="flex:1;min-width:160px">หัวบัตร (ข้อความบนทุกใบ เช่น สำนวนไทย)<input id="cdHead" value="${esc(d.head ?? "")}" placeholder="เว้นว่างให้ AI ตั้งให้"></label><label class="small">จำนวนแผ่น A4<select id="cdSheets" style="width:auto">${[3, 4, 5, 6].map((n) => `<option value="${n}" ${Number(d.sheets) === n ? "selected" : ""}>${n} แผ่น (${n * 9} ใบ)</option>`).join("")}</select></label></div>
+    <div class="row"><button type="button" class="btn small accent" data-act="cd-ai">✨ AI ร่างบัตรคำจากแผนนี้</button>${cs.length ? '<button type="button" class="btn small primary" data-act="cd-make">🖨 สร้างหน้า A4 แนบท้าย Word</button>' : ""}</div>
+    ${cs.length ? `<div class="small muted" style="margin:6px 0">มี ${cs.length} ใบ · มีรูปแล้ว ${have} ใบ</div>
+    <details class="sec"><summary>รายการบัตร (แก้คำ/ความหมายได้)</summary><div class="body">${cs.map((c, i) => `<div class="row" style="gap:4px;align-items:center;flex-wrap:nowrap;margin:2px 0"><span class="small muted" style="width:24px">${i + 1}</span><input data-cdw="${i}" value="${esc(c.word ?? "")}" style="width:28%;min-width:0"><input data-cdm="${i}" value="${esc(c.meaning ?? "")}" style="flex:1;min-width:0">${c.img?.data ? `<img src="${c.img.data}" alt="" style="height:34px;border-radius:4px">` : '<span class="pill bad">ไม่มีรูป</span>'}<label class="btn small" style="margin:0">รูป<input type="file" accept="image/*" data-cdimg="${i}" hidden></label></div>`).join("")}</div></details>
+    <div class="row"><label class="small">แนบรูปทั้งหมดทีเดียว (เลือกหลายไฟล์ เรียงตามชื่อไฟล์ = บัตรที่ 1, 2, 3…)<input type="file" accept="image/*" multiple data-cdbulk></label></div>
+    <div class="row"><button type="button" class="btn small accent" data-act="cd-gpt-all">🖼 ให้ ChatGPT วาดรูปทุกใบที่ยังไม่มีรูป</button><button type="button" class="btn small" data-act="cd-copy-all">📋 คัดลอกคำสั่งสร้างรูปทั้งหมด</button></div>
+    <textarea id="cdAllP" rows="4" readonly hidden></textarea>` : ""}</div>`;
+}
+function cdSync() {
+  const sec = S.plan?.sections; if (!sec) return; const d = sec.cards ??= { head: "", sheets: 3, cards: [] };
+  const h = $("#cdHead"); if (h) d.head = h.value.trim(); const sh = $("#cdSheets"); if (sh) d.sheets = Number(sh.value) || 3;
+  document.querySelectorAll("[data-cdw]").forEach((x) => { const c = d.cards[Number(x.dataset.cdw)]; if (c) c.word = x.value.trim(); });
+  document.querySelectorAll("[data-cdm]").forEach((x) => { const c = d.cards[Number(x.dataset.cdm)]; if (c) c.meaning = x.value.trim(); });
+  return d;
+}
+document.addEventListener("change", async (e) => {
+  const one = e.target.closest?.("[data-cdimg]"), many = e.target.closest?.("[data-cdbulk]"), inp = one || many; if (!inp || !S.plan || !inp.files.length) return;
+  try {
+    collectPlan(); const d = cdSync();
+    if (one) d.cards[Number(one.dataset.cdimg)].img = await imgToData(inp.files[0], 700);
+    else { const fs = [...inp.files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })); for (let i = 0; i < fs.length && i < d.cards.length; i++) d.cards[i].img = await imgToData(fs[i], 700); }
+    await savePlan(); renderPlanEditor(); toast("แนบรูปบัตรคำแล้ว กด \"สร้างหน้า A4\" เพื่อจัดหน้าใหม่", "ok");
+  } catch (err) { toast(err.message ?? String(err), "err"); }
+});
 function mediaKitPanel(sec) {
   const kit = sec.media_kit ?? []; if (!kit.length) return "";
   return `<div class="row" style="margin-top:8px"><button type="button" class="btn small accent" data-act="t4-mk-gpt-all" style="font-size:15px;padding:10px 14px">🖼 สร้างรูปด้วย ChatGPT ทุกชิ้นที่ยังไม่มีรูป</button></div><div class="tablewrap" style="margin-top:8px"><table><tr><th>#</th><th>ชื่อสื่อ</th><th>ชนิด</th><th>สถานะ</th></tr>${kit.map((k, i) => `<tr style="background:${MK_COL[i % MK_COL.length][0]}"><td><b style="color:${MK_COL[i % MK_COL.length][1]}">${i + 1}</b></td><td>${esc(k.name)}</td><td>${esc(k.type)}</td><td>${mkAtt(sec, k) ? `<b style="color:#1f9d63">✔ แนบรูปแล้ว (${mkAtt(sec, k).images.length})</b>` : "รอสร้างรูป"}</td></tr>`).join("")}</table></div><div class="card" style="padding:10px;background:var(--panel2);margin-top:8px"><b class="small">พร้อมสร้าง — คัดลอกคำสั่งไปวางใน ChatGPT / Gemini</b>${kit.map((k, i) => `<div style="margin-top:10px;padding:10px;border-radius:10px;background:${MK_COL[i % MK_COL.length][0]};border:2px solid ${MK_COL[i % MK_COL.length][1]};border-left:10px solid ${MK_COL[i % MK_COL.length][1]}"><b style="background:${MK_COL[i % MK_COL.length][1]};color:#fff;border-radius:999px;padding:2px 10px">${i + 1}</b> <b>${esc(k.name)}</b> <span class="pill ok">${esc(k.type)}</span>
@@ -1285,7 +1315,7 @@ async function renderPlanEditor() {
     ${(sec.assessment ?? []).map((_, i) => rosterSection(sec, i)).join("")}
     <details class="sec" ${(sec.media_kit ?? []).length ? "open" : ""}><summary>${15 + 2 * (sec.assessment ?? []).length}. พร้อมสร้างสื่อการสอน <span class="muted small">— คำสั่งคัดลอกไปสร้างสื่อ + แนบรูปที่ได้ต่อท้าย Word</span></summary><div class="body">
       <p class="muted small">ระบบอ่านรายการสื่อในข้อ 10 แล้วเตรียมคำสั่งให้ทีละชิ้น คัดลอกไปสร้างใน ChatGPT/Gemini แล้วนำรูปที่ได้มาแนบกลับที่นี่</p>
-      <div class="row"><button type="button" class="btn small accent" data-act="t4-media-kit">📋 เตรียมคำสั่งสร้างสื่อทุกชิ้น (คัดลอกไปสร้าง)</button></div><div id="mkPanel">${mediaKitPanel(sec)}</div></div></details>
+      <div class="row"><button type="button" class="btn small accent" data-act="t4-media-kit">📋 เตรียมคำสั่งสร้างสื่อทุกชิ้น (คัดลอกไปสร้าง)</button></div><div id="mkPanel">${mediaKitPanel(sec)}</div>${cardsPanel(sec)}</div></details>
     <div class="card" style="padding:10px;margin-top:10px;background:var(--panel2)"><b>⬇ ดาวน์โหลดแผนนี้ (รวมเอกสารแนบทุกแผ่น)</b>
       <div class="row" style="margin-top:6px"><button type="button" class="btn small primary" data-act="t4-export">📄 ดาวน์โหลด Word (.docx)</button><button type="button" class="btn small accent" data-act="t4-pdf">📕 ดาวน์โหลด PDF</button></div>
       <div class="muted small">PDF: จะเปิดหน้าต่างพิมพ์ เลือก "บันทึกเป็น PDF" (iPad: กดปุ่มแชร์ → บันทึกลงไฟล์)</div></div>
@@ -2096,6 +2126,28 @@ const actions = {
     toast("คัดลอกคำสั่งแล้ว ถ้าช่องพิมพ์ว่างให้กดวาง", "ok");
   },
   "copy-text": async (b) => { const t = document.getElementById(b.dataset.t); if (!t) return; try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand?.("copy"); } toast("คัดลอกแล้ว", "ok"); },
+  "cd-ai": (b) => busy(b, async () => {
+    collectPlan(); const d = cdSync(), c = S.course, p = S.plan, all = await courseIndicators();
+    if ((d.cards ?? []).length && !confirm("ร่างบัตรคำใหม่ บัตรและรูปเดิมจะถูกแทนที่ ดำเนินการต่อ?")) return;
+    const count = d.sheets * 9; toast(`AI กำลังร่างบัตรคำ ${count} ใบ... (ประมาณ 20-60 วินาที)`);
+    const out = await callAI(promptCards({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: p, head: d.head, count, indicators: all.filter((i) => p.indicator_codes.includes(i.code)), extra: $("#wsExtra")?.value }));
+    const cs = (out.cards ?? []).filter((x) => x?.word).map((x) => ({ word: String(x.word).trim(), meaning: String(x.meaning ?? "").trim(), prompt: String(x.image_prompt ?? "").trim() }));
+    if (!cs.length) throw new Error("AI ไม่ได้ส่งบัตรมา ลองใหม่"); d.cards = cs; d.head = d.head || String(out.head ?? "").trim();
+    await savePlan(); renderPlanEditor(); toast(`ร่างบัตรคำ ${cs.length} ใบแล้ว ตรวจ/แก้ แล้วแนบรูป และกด "สร้างหน้า A4"`, "ok");
+  }),
+  "cd-copy-all": () => { collectPlan(); const d = cdSync(), t = (d.cards ?? []).map((c, i) => `${i + 1}. ${CARD_STYLE}${c.prompt || c.word}`).join("\n"); const ta = $("#cdAllP"); if (ta) { ta.hidden = false; ta.value = t; ta.select(); } try { navigator.clipboard.writeText(t); toast("คัดลอกคำสั่งสร้างรูปทั้งหมดแล้ว (ให้ ChatGPT/Gemini ทำทีละข้อ)", "ok"); } catch { toast("เลือกข้อความในช่องแล้วคัดลอกเอง", "ok"); } },
+  "cd-gpt-all": (b) => busy(b, async () => {
+    collectPlan(); const d = cdSync(), todo = (d.cards ?? []).map((c, i) => ({ c, i })).filter(({ c }) => !c.img?.data);
+    if (!todo.length) return toast("ทุกใบมีรูปแล้ว", "ok"); if (!confirm(`ให้ ChatGPT วาดรูป ${todo.length} ใบ ใช้เครดิต OpenAI ${todo.length} รูป (ใบละประมาณ 1-2 นาที ห้ามปิดหน้าเว็บ) ดำเนินการต่อ?`)) return;
+    let n = 0; try { for (const { c } of todo) { toast(`ChatGPT กำลังวาดรูป ${++n}/${todo.length}...`); const img = await callOpenAIImage(CARD_STYLE + (c.prompt || c.word)); c.img = await imgToData(new File([b64Blob(img)], "card.png", { type: "image/png" }), 700); await savePlan(); } } finally { renderPlanEditor(); }
+    toast("วาดรูปครบแล้ว กด \"สร้างหน้า A4\"", "ok");
+  }),
+  "cd-make": (b) => busy(b, async () => {
+    collectPlan(); const d = cdSync(), p = S.plan; if (!(d.cards ?? []).length) throw new Error("ยังไม่มีบัตร");
+    const m = await import("./worksheet.js"), pages = await m.renderCards({ head: d.head, cards: d.cards }), title = `บัตรคำ ${d.head || p.title}`;
+    const atts = p.sections.attachments ??= []; let a = atts.find((x) => x.cardsAtt); if (!a) { a = { title, body: "", images: [], cardsAtt: true }; atts.push(a); }
+    a.title = title; a.images = pages; a.hidden = false; await savePlan(); renderPlanEditor(); toast(`สร้างหน้าบัตรคำ ${pages.length} แผ่น A4 แล้ว (ต่อท้าย Word ดูที่ข้อ 13)`, "ok");
+  }),
   "t4-wk-suggest": (b) => busy(b, async () => {
     collectPlan(); const all = await courseIndicators(), c = S.course, p = S.plan;
     const out = await callAI(promptWorksheetKinds({ subject: subjName(c.subject_id), grade: c.grade, unit: S.unit, plan: p, indicators: all.filter((i) => p.indicator_codes.includes(i.code)), kObj: p.sections.objectives?.K }));
@@ -2511,7 +2563,7 @@ function planFromOut0(out, prev, base, lines) {
     sufficiency: { ...base.sufficiency, ...out.sufficiency },
     resources: { inside: lines(out.resources?.inside), outside: lines(out.resources?.outside) || "-", local: lines(out.resources?.local) || "-" },
     focus: prev.focus ?? base.focus,
-    attachments: prev.attachments ?? [], videos: prev.videos ?? [], media_kit: prev.media_kit ?? [], rubric: prev.rubric ?? [],
+    attachments: prev.attachments ?? [], videos: prev.videos ?? [], media_kit: prev.media_kit ?? [], cards: prev.cards, rubric: prev.rubric ?? [],
     process: splitProcess(out.process),
     diagrams: Array.isArray(out.diagrams) ? Array.from({ length: 5 }, (_, i) => cleanSpec(out.diagrams[i])) : (prev.diagrams ?? []),
     content: lines(out.content), media: lines(out.media), traits: (out.traits ?? []).filter((t) => TRAITS.includes(t)),
