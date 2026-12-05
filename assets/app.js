@@ -953,14 +953,14 @@ async function render12() {
     <div data-pnpanel="b" ${PN.view === "b" ? "" : "hidden"}>
     <div class="card" style="padding:8px;margin:8px 0"><b>สถานะบันทึกหลังแผน</b>
       <div class="check"><div class="stat"><span class="muted small">เขียนบันทึกแล้ว</span><b>${PN.plans.filter(filled).length}/${PN.plans.length}</b></div><div class="stat warn"><span class="muted small">AI กำลังตรวจ</span><b id="pnRunN">${PN.running.size}</b></div><div class="stat bad"><span class="muted small">ยังไม่ได้บันทึก</span><b>${PN.plans.filter((p) => !filled(p)).length}</b></div><div class="stat ${PN.plans.some((p) => pnMissing(p).length) ? "warn" : ""}"><span class="muted small">แผนสร้างครบตามหัวข้อ</span><b>${PN.plans.filter((p) => !pnMissing(p).length).length}/${PN.plans.length}</b></div></div>
-      <div class="small muted">สถานะรายแผนดูด้านล่าง (ป้ายหลังชื่อแผน) · กด 👁 พรีวิว/แก้ เพื่อดูบันทึกของแผนนั้น</div></div>
+      <div class="small muted">สถานะรายแผนดูด้านล่าง (ป้ายหลังชื่อแผน) · กด 👁 พรีวิว/แก้ เพื่อดูบันทึกของแผนนั้น</div><div class="row" style="margin-top:6px"><button type="button" class="btn small danger" data-act="pl-clear-all">🧹 ล้างแผนทั้งวิชานี้</button></div></div>
     <h3 style="margin-top:12px">เลือกแผนที่แสดงบันทึกหลังแผน</h3>
     <div class="row"><button class="btn small" data-act="pn-all" data-v="1">เลือกทั้งหมด</button><button class="btn small" data-act="pn-all" data-v="0">ไม่เลือกเลย</button></div>
-    ${units.map((u) => { const ps = PN.plans.filter((p) => p.unit_id === u.id); return `<div class="card" style="padding:8px"><b>หน่วยที่ ${u.seq} ${esc(u.name)}</b> <span class="muted small">(${ps.length} แผน)</span>
+    ${units.map((u) => { const ps = PN.plans.filter((p) => p.unit_id === u.id); return `<div class="card" style="padding:8px"><b>หน่วยที่ ${u.seq} ${esc(u.name)}</b> <span class="muted small">(${ps.length} แผน)</span> <button type="button" class="btn small danger" data-act="pl-clear-unit" data-id="${u.id}" ${ps.length ? "" : "disabled"}>🧹 ล้างแผนหน่วยนี้</button>
       ${ps.map((p) => { const ms = pnMissing(p), fl = filled(p); return `<div style="margin-left:14px"><div class="row" style="gap:6px;align-items:center"><label style="flex-direction:row;gap:8px;align-items:center;color:var(--text);flex:1"><input type="checkbox" data-pnplan="${p.id}" ${p.sections?.hide?.[13] ? "" : "checked"}> แผนที่ ${p.seq} ${esc(p.title)}</label>
         <span id="pnst-${p.id}">${PN.running.has(p.id) ? '<span class="pill warn">⏳ AI กำลังตรวจ</span>' : fl ? `<span class="pill ok">✔ บันทึกแล้ว ${fl} ช่อง</span>` : '<span class="pill bad">ยังไม่ได้บันทึก</span>'}</span>
         ${ms.length ? `<span class="pill warn" title="${esc(ms.join(", "))}">แผนยังไม่ครบ ${ms.length} หัวข้อ</span>` : '<span class="pill ok">แผนครบ</span>'}${p.sections?.hide?.[13] ? '<span class="pill warn">ไม่แสดงใน Word</span>' : ""}
-        <button type="button" class="btn small" data-act="pn-pv" data-id="${p.id}">👁 พรีวิว/แก้</button></div>
+        <button type="button" class="btn small" data-act="pn-pv" data-id="${p.id}">👁 พรีวิว/แก้</button><button type="button" class="btn small danger" data-act="pl-clear-one" data-id="${p.id}">🧹 ล้าง</button></div>
         ${ms.length ? `<div class="small muted" style="margin-left:26px">ยังขาด: ${esc(ms.join(", "))}</div>` : ""}<div data-pnpv="${p.id}" hidden></div></div>`; }).join("")}</div>`; }).join("")}
     <div class="row" style="margin-top:10px"><button class="btn primary" data-act="pn-save">💾 บันทึกหัวข้อ + ใช้กับแผนที่เลือก</button><button class="btn accent" data-act="pn-ai">✨ AI ตรวจแผนที่เลือก แล้วเขียนบันทึก</button></div>
     <div class="muted small">AI เขียนทีละแผน (ประมาณ 20-60 วินาทีต่อแผน) แผนที่เคยเขียนแล้วจะถูกเขียนทับ</div>
@@ -1560,13 +1560,13 @@ async function render8() {
   T8.plans = plans;
   const body = S.units.map((u) => {
     const ps = plans.filter((p) => p.unit_id === u.id);
-    return `<div class="card"><div class="row"><label style="flex-direction:row;gap:8px;color:var(--text)"><input type="checkbox" data-t8u="${u.id}"> <b>หน่วยที่ ${u.seq} ${esc(u.name)}</b></label><span class="muted small">${ps.length} แผน</span><button class="btn small" data-act="t8-unit" data-id="${u.id}" ${ps.length ? "" : "disabled"}>โหลดทั้งหน่วย (1 ไฟล์)</button></div>
-      ${ps.map((p) => `<div class="row" style="margin-top:6px"><label style="flex:1;flex-direction:row;gap:8px;color:var(--text)"><input type="checkbox" data-t8p="${p.id}" data-u="${u.id}" ${T8.sel.has(p.id) ? "checked" : ""}> แผนที่ ${p.seq} ${esc(p.title)} ${planPill(p)}</label><button class="btn small" data-act="t8-prev" data-id="${p.id}">👁 พรีวิว</button><button class="btn small" data-act="t8-one" data-id="${p.id}">โหลด Word</button><button class="btn small accent" data-act="t8-pdf1" data-id="${p.id}">📕 PDF</button></div>
+    return `<div class="card"><div class="row"><label style="flex-direction:row;gap:8px;color:var(--text)"><input type="checkbox" data-t8u="${u.id}"> <b>หน่วยที่ ${u.seq} ${esc(u.name)}</b></label><span class="muted small">${ps.length} แผน</span><button class="btn small" data-act="t8-unit" data-id="${u.id}" ${ps.length ? "" : "disabled"}>โหลดทั้งหน่วย (1 ไฟล์)</button><button class="btn small danger" data-act="pl-clear-unit" data-id="${u.id}" ${ps.length ? "" : "disabled"}>🧹 ล้างแผนหน่วยนี้</button></div>
+      ${ps.map((p) => `<div class="row" style="margin-top:6px"><label style="flex:1;flex-direction:row;gap:8px;color:var(--text)"><input type="checkbox" data-t8p="${p.id}" data-u="${u.id}" ${T8.sel.has(p.id) ? "checked" : ""}> แผนที่ ${p.seq} ${esc(p.title)} ${planPill(p)}</label><button class="btn small" data-act="t8-prev" data-id="${p.id}">👁 พรีวิว</button><button class="btn small" data-act="t8-one" data-id="${p.id}">โหลด Word</button><button class="btn small accent" data-act="t8-pdf1" data-id="${p.id}">📕 PDF</button><button class="btn small danger" data-act="pl-clear-one" data-id="${p.id}">🧹 ล้าง</button></div>
       <div class="row small" style="margin:2px 0 4px 26px"><label style="flex:1;flex-direction:row;gap:6px;align-items:center">ชื่อไฟล์<input data-t8name="${p.id}" value="${esc(T8.names[p.id] ?? t8Name(p))}" style="flex:1;min-width:160px"></label></div>
       <div id="t8pv-${p.id}" class="hidden"></div>`).join("") || '<div class="muted small">ยังไม่มีแผน</div>'}</div>`;
   }).join("") || '<div class="muted">ยังไม่มีหน่วยการเรียนรู้</div>';
   el.innerHTML = `<div class="card accent"><h2>9 · ดาวน์โหลด <span class="muted small">— เลือกแล้วโหลดเป็นไฟล์ Word แยกรายแผน</span></h2>
-    <div class="row"><button class="btn small" data-act="t8-all">เลือกทั้งหมด</button><button class="btn small" data-act="t8-none">ล้างที่เลือก</button><button class="btn small primary" data-act="t8-zip">โหลดที่เลือก (ZIP แยกไฟล์)</button><button class="btn small accent" data-act="t8-each">โหลดที่เลือกทีละไฟล์</button><button class="btn small accent" data-act="t8-pdf">📕 PDF ที่เลือก (รวมไฟล์เดียว)</button></div>
+    <div class="row"><button class="btn small" data-act="t8-all">เลือกทั้งหมด</button><button class="btn small" data-act="t8-none">ล้างที่เลือก</button><button class="btn small primary" data-act="t8-zip">โหลดที่เลือก (ZIP แยกไฟล์)</button><button class="btn small accent" data-act="t8-each">โหลดที่เลือกทีละไฟล์</button><button class="btn small accent" data-act="t8-pdf">📕 PDF ที่เลือก (รวมไฟล์เดียว)</button><button class="btn small danger" data-act="pl-clear-all">🧹 ล้างแผนทั้งวิชานี้</button></div>
     <div class="muted small" id="t8n" style="margin-top:6px">เลือก 0 แผน</div><div class="small" style="margin-top:6px"><b>สร้างเสร็จแล้ว ${plans.filter((p) => planState(p).done).length} / ${plans.length} แผน</b>${plans.filter((p) => !planState(p).done).length ? ` · ยังไม่เสร็จ: ${plans.filter((p) => !planState(p).done).map((p) => "แผนที่ " + p.seq).join(", ")}` : ""}</div></div>
     ${body}
     <div class="card"><h3>ข้อมูลหลักสูตรของรายวิชานี้</h3><p class="muted small">มาตรฐานและตัวชี้วัดที่ใช้อยู่ในรายวิชา</p><div class="row"><button class="btn small" data-act="t8-csv">โหลดตัวชี้วัด (CSV)</button><button class="btn small" data-act="t8-json">โหลดข้อมูลทั้งหมด (JSON)</button></div></div>`;
@@ -2054,6 +2054,25 @@ const actions = {
     if (String(say ?? "").trim() !== "ล้าง") return toast("ยกเลิกแล้ว ไม่ได้ลบอะไร");
     const del = must(await sb.from("lesson_plans").delete().in("unit_id", ids).select("id"));
     S.plan = null; await loadPlans(); render4(); toast(`ล้างแผนทั้งวิชาแล้ว ${del.length} แผน`, del.length === have ? "ok" : "err");
+  }),
+  // ล้างแผนจากแถบ 9 และ 11 (ลบแถวใน lesson_plans จริง)
+  "pl-clear-one": (b) => busy(b, async () => {
+    const p = (T8.plans ?? []).find((x) => x.id === b.dataset.id) ?? PN.plans.find((x) => x.id === b.dataset.id) ?? S.plans.find((x) => x.id === b.dataset.id);
+    if (!confirm(`ล้างแผนที่ ${p?.seq ?? ""} ${p?.title ?? ""} และลบออกจากฐานข้อมูลด้วย?\nย้อนกลับไม่ได้`)) return;
+    await plClear(must(await sb.from("lesson_plans").delete().eq("id", b.dataset.id).select("id")).length, 1);
+  }),
+  "pl-clear-unit": (b) => busy(b, async () => {
+    const u = S.units.find((x) => x.id === b.dataset.id); if (!u) return;
+    const have = must(await sb.from("lesson_plans").select("id").eq("unit_id", u.id)).length; if (!have) return toast("หน่วยนี้ยังไม่มีแผน", "err");
+    if (!confirm(`ล้างแผนทั้งหมดของ "หน่วยที่ ${u.seq} ${u.name}" (${have} แผน) และลบออกจากฐานข้อมูลด้วย?\nย้อนกลับไม่ได้`)) return;
+    await plClear(must(await sb.from("lesson_plans").delete().eq("unit_id", u.id).select("id")).length, have);
+  }),
+  "pl-clear-all": (b) => busy(b, async () => {
+    const ids = S.units.map((u) => u.id); if (!ids.length) return;
+    const have = must(await sb.from("lesson_plans").select("id").in("unit_id", ids)).length; if (!have) return toast("วิชานี้ยังไม่มีแผน", "err");
+    const say = prompt(`จะล้างแผนทุกหน่วยของ "${subjName(S.course.subject_id)} ป.${S.course.grade}" รวม ${have} แผน และลบออกจากฐานข้อมูลด้วย ย้อนกลับไม่ได้\n(หน่วย โครงสร้างรายวิชา เกณฑ์กลาง และรายชื่อไม่ถูกลบ)\nพิมพ์คำว่า ล้าง เพื่อยืนยัน`);
+    if (String(say ?? "").trim() !== "ล้าง") return toast("ยกเลิกแล้ว ไม่ได้ลบอะไร");
+    await plClear(must(await sb.from("lesson_plans").delete().in("unit_id", ids).select("id")).length, have);
   }),
   "t4-del-id": async (b) => {
     if (!confirm("ลบแผนนี้?")) return;
@@ -2932,6 +2951,12 @@ document.addEventListener("change", async (e) => {
   collectPlan(); await savePlan(); renderPlanEditor();
 });
 
+// หลังลบแผนจากแถบ 9/11: เคลียร์ตัวเลือกที่ค้าง โหลดแผนใหม่ แล้ววาดหน้าปัจจุบันใหม่
+async function plClear(deleted, expected) {
+  S.plan = null; T8.sel.clear(); T8.plans = []; PN.plans = []; if (S.unit) await loadPlans();
+  if (S.tab === "t8") await render8(); else if (S.tab === "t12") await render12();
+  toast(`ล้างแล้ว ${deleted} แผน${deleted < expected ? ` (ลบไม่ครบ ${expected - deleted} แผน ตรวจสิทธิ์ฐานข้อมูล)` : ""}`, deleted < expected ? "err" : "ok");
+}
 async function tpickApply() {
   const sec = S.plan.sections, i = (sec.assessment ?? []).findIndex((_, k) => isTraitItem(sec, k)); if (i < 0) return;
   sec.rubric_traits = null; syncTraitRubric(sec); await savePlan(); renderPlanEditor();
