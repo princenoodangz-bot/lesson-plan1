@@ -105,7 +105,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
 
     // 6
     out.push(head(6, SECTIONS[5].title));
-    lines(sec.competencies?.key).forEach((l, i) => out.push(body(/^\s*\d+[.)]/.test(l) ? l : `${i + 1}. ${l}`, { left: cm(0.6) })));
+    compNames(sec).forEach((l, i) => out.push(body(`${i + 1}. ${l}`, { left: cm(0.6) }))); // แสดงเฉพาะชื่อสมรรถนะ ไม่แสดงคำอธิบายต่อท้าย
 
     // 7
     out.push(head(7, SECTIONS[6].title));
