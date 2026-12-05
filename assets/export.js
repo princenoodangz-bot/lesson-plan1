@@ -20,7 +20,7 @@ const stripNum = (s) => s.replace(/^\s*(\d+[.)]|[-•])\s*/, "");
 
 export async function buildDoc(ctx, plans) {
   const D = await getDocx();
-  const { ImageRun, TableLayoutType, TabStopType, LeaderType, LineRuleType, Document, Paragraph, TextRun, Table, TableRow, TableCell, HeightRule, WidthType, AlignmentType, BorderStyle, HeadingLevel, TableOfContents, Footer, PageNumber, PageBreak, VerticalAlign } = D;
+  const { ImageRun, TableLayoutType, TabStopType, LeaderType, LineRuleType, Document, Paragraph, TextRun, Table, TableRow, TableCell, VerticalMergeType, HeightRule, WidthType, AlignmentType, BorderStyle, HeadingLevel, TableOfContents, Footer, PageNumber, PageBreak, VerticalAlign } = D;
   const th = ctx.thNum;
   const qpng = new Map();
   for (const pl of plans ?? []) for (const v of pl.sections?.videos ?? []) if (v?.url && !qpng.has(v.url)) { try { qpng.set(v.url, await qrPng(v.url)); } catch { /* no canvas */ } }
@@ -246,19 +246,26 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
         const wsum = b.w.reduce((x, y) => x + y, 0), BW = b.w.map((x) => (x * 17.3) / wsum);
         let hdrs;
         if (b.sub) { // หัวตาราง 2 ชั้น: รายการ (รวม 3 คอลัมน์) / ระดับ 3-2-1
-          const n = b.head.length, hp = (t, w, o2 = {}) => { const c = cell([para(t, { bold: true, align: AlignmentType.CENTER, size: zs })], w, { fill: "F2F2F2", tight: true }); return o2.span || o2.rows ? new TableCell({ ...c.options, columnSpan: o2.span, rowSpan: o2.rows }) : c; };
+          const n = b.head.length, LV = b.span || 3, hp = (t, w, o2 = {}) => { const c = cell([para(t, { bold: true, align: AlignmentType.CENTER, size: zs })], w, { fill: "F2F2F2", tight: true }); return o2.span || o2.rows ? new TableCell({ ...c.options, columnSpan: o2.span, rowSpan: o2.rows }) : c; };
           const r1 = [], r2 = [];
           for (let i = 0; i < n; i++) {
-            if (i < 2 || i >= n - 3) { r1.push(new TableCell({ children: [para(b.head[i], { bold: true, align: AlignmentType.CENTER, size: 26 })], width: { size: cm(BW[i]), type: WidthType.DXA }, rowSpan: 2, verticalAlign: VerticalAlign.CENTER, margins: { top: 30, bottom: 30, left: 60, right: 60 }, borders: { top: line, bottom: line, left: line, right: line }, shading: { fill: "F2F2F2" } })); }
-            else if ((i - 2) % 3 === 0) { r1.push(new TableCell({ children: [para(b.head[i], { bold: true, align: AlignmentType.CENTER, size: 26 })], width: { size: cm(BW[i] + BW[i + 1] + BW[i + 2]), type: WidthType.DXA }, columnSpan: 3, margins: { top: 30, bottom: 30, left: 40, right: 40 }, borders: { top: line, bottom: line, left: line, right: line }, shading: { fill: "F2F2F2" } })); }
+            if (i < 2 || i >= n - 3) { r1.push(new TableCell({ children: [para(b.head[i], { bold: true, align: AlignmentType.CENTER, size: 26 })], width: { size: cm(BW[i]), type: WidthType.DXA }, verticalMerge: VerticalMergeType.RESTART, verticalAlign: VerticalAlign.CENTER, margins: { top: 30, bottom: 30, left: 60, right: 60 }, borders: { top: line, bottom: line, left: line, right: line }, shading: { fill: "F2F2F2" } })); }
+            else if ((i - 2) % LV === 0) { r1.push(new TableCell({ children: [para(b.head[i], { bold: true, align: AlignmentType.CENTER, size: 26 })], width: { size: cm(BW.slice(i, i + LV).reduce((x, y) => x + y, 0)), type: WidthType.DXA }, columnSpan: LV, margins: { top: 30, bottom: 30, left: 40, right: 40 }, borders: { top: line, bottom: line, left: line, right: line }, shading: { fill: "F2F2F2" } })); }
+            if (i < 2 || i >= n - 3) r2.push(new TableCell({ children: [para("", { size: 26 })], width: { size: cm(BW[i]), type: WidthType.DXA }, verticalMerge: VerticalMergeType.CONTINUE, borders: { top: line, bottom: line, left: line, right: line }, shading: { fill: "F2F2F2" } }));
             if (i >= 2 && i < n - 3) r2.push(new TableCell({ children: [para(b.sub[i], { bold: true, align: AlignmentType.CENTER, size: 26 })], width: { size: cm(BW[i]), type: WidthType.DXA }, margins: { top: 20, bottom: 20, left: 20, right: 20 }, borders: { top: line, bottom: line, left: line, right: line }, shading: { fill: "F2F2F2" } }));
           }
           hdrs = [new TableRow({ tableHeader: true, children: r1 }), new TableRow({ tableHeader: true, children: r2 })];
         } else hdrs = [new TableRow({ tableHeader: true, children: b.head.map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER, size: b.head[0] === "เลขที่" ? 26 : zs })], BW[i], { fill: "F2F2F2", ...(b.head[0] === "เลขที่" ? { narrow: true } : {}) })) })];
-        const ros = b.head[0] === "เลขที่", rn = b.rows.length, rh = Math.max(280, Math.min(380, Math.floor(10000 / Math.max(1, rn)))), rz = b.sub || ros ? (rn > 30 ? 24 : 26) : zs;
-        const rws = b.rows.map((r) => new TableRow({ cantSplit: true, ...(ros ? { height: { value: rh, rule: HeightRule.EXACT } } : {}), children: r.map((t0, i) => { const t = ros && !String(t0).trim() ? " " : t0; return cell([para(t, { ...((i === 0 && b.head.length === 3) || (b.sub && i >= 2) ? { align: AlignmentType.CENTER } : {}), size: rz, line: a.compact ? 230 : undefined })], BW[i], ros ? { narrow: true } : a.compact ? { tight: true } : {}); }) }));
-        out.push(new Table({ width: { size: cm(17.3), type: WidthType.DXA }, columnWidths: BW.map(cm), rows: [...hdrs, ...rws], layout: TableLayoutType.FIXED }));
-        out.push(ros ? para("", { line: 20, rule: LineRuleType.EXACT, size: 2 }) : para(""));
+        const ros = b.head[0] === "เลขที่";
+        // รายชื่อ: ≤30 คน = 1 หน้า, 31 คนขึ้นไป = หน้าแรก 20 คน หน้าถัดไปหน้าละไม่เกิน 30 คน
+        const pages = []; if (ros && b.rows.length > 30) { pages.push(b.rows.slice(0, 20)); for (let k = 20; k < b.rows.length; k += 30) pages.push(b.rows.slice(k, k + 30)); } else pages.push(b.rows);
+        pages.forEach((prow, pi) => {
+          const rn = prow.length, rh = ros ? Math.max(300, Math.min(380, Math.floor(10000 / Math.max(1, rn)))) : 0, rz = b.sub || ros ? (rn > 30 ? 24 : 26) : zs;
+          const rws = prow.map((r) => new TableRow({ cantSplit: true, ...(ros ? { height: { value: rh, rule: HeightRule.EXACT } } : {}), children: r.map((t0, i) => { const t = ros && !String(t0).trim() ? " " : t0; return cell([para(t, { ...((i === 0 && b.head.length === 3) || (b.sub && i >= 2) ? { align: AlignmentType.CENTER } : {}), size: b.sub && b.span > 3 ? Math.min(rz, 22) : rz, line: a.compact ? 230 : undefined })], BW[i], ros ? { narrow: true } : a.compact ? { tight: true } : {}); }) }));
+          if (pi > 0) out.push(para("", { pageBreakBefore: true, line: 20, rule: LineRuleType.EXACT, size: 2 }));
+          out.push(new Table({ width: { size: cm(17.3), type: WidthType.DXA }, columnWidths: BW.map(cm), rows: [...hdrs, ...rws], layout: TableLayoutType.FIXED }));
+          out.push(ros ? para("", { line: 20, rule: LineRuleType.EXACT, size: 2 }) : para(""));
+        });
       });
       (a.images ?? []).forEach((m) => {
         const bin = atob(String(m.data).split(",")[1] ?? ""), u8 = Uint8Array.from(bin, (c) => c.charCodeAt(0));

@@ -1045,8 +1045,9 @@ function parseRosterText(text) {
 }
 // รายการประเมินจากเกณฑ์ที่ใช้อยู่ของแผน (เกณฑ์กลางถ้าเปิดใช้, ไม่งั้นเกณฑ์ของแผน) -> ใช้เป็นคอลัมน์ในตารางรายชื่อ
 function rubItems(body) {
+  rubItems.lv = 3;
   const L = String(body ?? "").split(/\r?\n/), h = L.findIndex((l) => /^รายการประเมิน\s*\|/.test(l)), out = []; if (h < 0) return out;
-  for (let k = h + 1; k < L.length; k++) { const l = L[k]; if (!l.includes("|")) break; const c = l.split("|")[0].trim(); if (!c || /^(เกณฑ์|ประเด็น|ช่วงคะแนน)/.test(c)) break; if (/\|\s*☐/.test(l)) out.push(c.replace(/^\d+(\.\d+)*[.)]?\s*/, "")); }
+  for (let k = h + 1; k < L.length; k++) { const l = L[k]; if (!l.includes("|")) break; const c = l.split("|")[0].trim(); if (!c || /^(เกณฑ์|ประเด็น|ช่วงคะแนน)/.test(c)) break; if (/\|\s*☐/.test(l)) { const nb = (l.match(/☐/g) ?? []).length; if (nb >= 3 && nb <= 4) rubItems.lv = nb; } if (/\|\s*☐/.test(l)) out.push(c.replace(/^\d+(\.\d+)*[.)]?\s*/, "")); }
   return out;
 }
 const bandsText = (mx) => { const a = Math.ceil(mx * 8 / 9), b = Math.ceil(mx * 6 / 9), c = Math.ceil(mx * 4 / 9); return `เกณฑ์ตัดสินระดับคุณภาพ (คะแนนเต็ม ${mx}): ${a}-${mx} คะแนน ดีมาก, ${b}-${a - 1} ดี (ผ่านเกณฑ์), ${c}-${b - 1} พอใช้, ต่ำกว่า ${c} ปรับปรุง`; };
@@ -1056,12 +1057,12 @@ const rosterBody = (sec, i, roster, title = S.plan?.title ?? "") => {
   const head = `# บัญชีรายชื่อนักเรียนเพื่อประเมิน เรื่อง ${title} : ${name}${roster.data?.room ? ` (${roster.data.room})` : ""}${cen ? " — ใช้เกณฑ์กลาง รายชื่อตามเกณฑ์กลาง" : ""}`, st = roster.data?.students ?? [];
   let cols = [], mx, tail = [], grid = null;
   if (kws) { cols = (kws.questions ?? []).map((q, k) => `ข้อ ${k + 1} (${q.score} คะแนน)`); mx = 10; tail = ["รวม (10 คะแนน)", "ร้อยละ", "ผลการประเมิน (ผ่าน/ไม่ผ่าน)"]; }
-  else { const its = rubItems(own); if (its.length && its.length <= 5) { mx = its.length * 3; grid = its; } else { mx = its.length ? its.length * 3 : 9; } }
+  else { const its = rubItems(own), LV = rubItems.lv || 3; if (its.length && its.length <= 5) { mx = its.length * LV; grid = its; } else { mx = its.length ? its.length * LV : 9; } }
   const INS = "คำชี้แจง : ให้ผู้สอนสังเกตการปฏิบัติ/ผลงานของนักเรียนในระหว่างเรียนและนอกเวลาเรียน แล้วขีด ✓ ลงในช่องที่ตรงกับระดับคะแนน";
   if (kws) { tail = ["รวม (10 คะแนน)", "ร้อยละ", "ผลการประเมิน (ผ่าน/ไม่ผ่าน)"]; }
   const all = [...cols, ...tail], blank = all.map(() => "   ").join(" | ");
   if (!kws) {
-    const gh = grid ? grid.flatMap((_, k) => [`ข้อ ${k + 1}`, "", ""]) : [], gs = grid ? grid.flatMap(() => ["3", "2", "1"]) : [], gb = grid ? grid.flatMap(() => ["   ", "   ", "   "]) : [];
+    const LV = rubItems.lv || 3, lvs = Array.from({ length: LV }, (_, k) => String(LV - k)), gh = grid ? grid.flatMap((_, k) => [`ข้อ ${k + 1}`, ...Array(LV - 1).fill("")]) : [], gs = grid ? grid.flatMap(() => lvs) : [], gb = grid ? grid.flatMap(() => lvs.map(() => "   ")) : [];
     const th = ["เลขที่", "ชื่อ - สกุล", ...gh, grid ? "รวม" : `คะแนนรวม (เต็ม ${mx})`, "ผ่าน", "ไม่ผ่าน"].join(" | ");
     const sub = grid ? ["ระดับคะแนน", "", ...gs, "", "", ""].join(" | ") : null;
     return [head, INS, th, ...(sub ? [sub] : []), ...st.map((s) => [s.no, s.name, ...gb, "   ", "   ", "   "].join(" | "))].join("\n");
