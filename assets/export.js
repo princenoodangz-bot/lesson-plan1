@@ -69,10 +69,11 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     const stdOf = (sc) => ctx.standards.find((s) => s.standard_code === sc);
 
     out.push(para("แผนการจัดการเรียนรู้", { bold: true, underline: true, align: AlignmentType.CENTER, heading: ctx.multi ? HeadingLevel.HEADING_1 : undefined, pageBreakBefore: ctx.multi && idx > 0, line: 240 }));
-    const hline = (t) => para(t, { indent: { left: cm(0.4), hanging: cm(0.4) } });
-    out.push(hline(`รายวิชา${ctx.subject}    รหัสวิชา ${c.course_code ?? ""}    ชั้นประถมศึกษาปีที่ ${c.grade}`));
-    out.push(hline(`หน่วยการเรียนรู้ที่ ${u.seq}    เรื่อง ${u.name}    เวลา ${u.hours} ชั่วโมง`));
-    out.push(hline(`เรื่อง ${plan.title}    เวลา ${plan.hours} ชั่วโมง`));
+    // หัวแผน: ข้อความชิดซ้าย + เวลา/ชั้น ชิดขวาสุดด้วยแท็บขวา (ตามแบบของครู)
+    const hrow = (l, r) => new Paragraph({ children: [run(l), run("\t"), run(r)], indent: { left: cm(0.4), hanging: cm(0.4) }, tabStops: [{ type: TabStopType.RIGHT, position: cm(17.5) }], spacing: { line: 250, lineRule: LineRuleType.AUTO, before: 0, after: 0 } });
+    out.push(hrow(`รายวิชา${ctx.subject}    รหัสวิชา ${c.course_code ?? ""}`, `ชั้นประถมศึกษาปีที่ ${c.grade}`));
+    out.push(hrow(`หน่วยการเรียนรู้ที่ ${u.seq}    เรื่อง ${u.name}`, `เวลา ${u.hours} ชั่วโมง`));
+    out.push(hrow(`เรื่อง ${plan.title}`, `เวลา ${plan.hours} ชั่วโมง`));
     out.push(new Paragraph({ children: [run("\t")], tabStops: [{ type: TabStopType.RIGHT, position: cm(17.5), leader: LeaderType.DOT }], spacing: { line: 250, lineRule: LineRuleType.AUTO } }));
 
     // 1

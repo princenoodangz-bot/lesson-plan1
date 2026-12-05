@@ -1594,7 +1594,6 @@ const PDF_CSS = `body{background:#fff!important;color:#000;margin:0}@page{size:A
 .paper,.paper *{font-family:"TH SarabunIT๙","TH Sarabun New","Sarabun",sans-serif!important;font-size:16pt!important;line-height:1.36!important}.paper h3,.paper h4{margin-left:0!important}
 .paper{box-shadow:none!important;border:0!important;padding:0!important;max-width:none!important;border-radius:0!important}
 .paper hr{border:0!important;margin:0!important;height:0;page-break-after:always;break-after:page}
-.paper .hd3{display:block!important}.paper .hd3 span{display:inline!important;width:auto!important}.paper .hd3 .mid,.paper .hd3 .r{margin-left:.5em}
 .paper .dl{border-bottom:1px dotted #000!important;min-height:1.36em!important;padding-left:34px}.paper .dots{border-bottom:1px dotted #000!important;height:1.2em!important;margin-bottom:0!important}
 .pdfplan{page-break-after:always;break-after:page}.pdfplan:last-child{page-break-after:auto;break-after:auto}
 .paper img.att{width:auto!important;max-width:19cm;max-height:26.2cm;display:block;margin:-1.2cm 0 0 0!important;position:relative;left:50%;transform:translateX(-50%)}.paper table,.paper tr{page-break-inside:avoid}`;

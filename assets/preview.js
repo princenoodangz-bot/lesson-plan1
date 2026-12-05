@@ -22,7 +22,7 @@ export function planPreviewHtml(ctx, plan) {
   const out = [], hid = ctx.pnOnly ? new Set() : hiddenSecs(plan.sections);
   dn = (n) => n - [...hid].filter((h) => h < n).length;
   out.push(`<h3 class="c"><u>แผนการจัดการเรียนรู้</u></h3>`);
-  const row3 = (l, m, r, w) => `<div class="hd3"><span style="width:${w}">${esc(l)}</span><span class="mid">${esc(m)}</span><span class="r">${esc(r)}</span></div>`;
+  const row3 = (l, m, r) => `<div class="hd3"><span>${esc(l)}</span><span class="mid">${esc(m)}</span><span class="r">${esc(r)}</span></div>`;
   out.push(row3(`รายวิชา${ctx.subject}`, `รหัสวิชา ${c.course_code ?? ""}`, `ชั้นประถมศึกษาปีที่ ${c.grade}`, "40%"));
   out.push(row3(`หน่วยการเรียนรู้ที่ ${u.seq}`, `เรื่อง ${u.name}`, `เวลา ${u.hours} ชั่วโมง`, "22%"));
   out.push(row3("เรื่อง", plan.title, `เวลา ${plan.hours} ชั่วโมง`, "8%"));
