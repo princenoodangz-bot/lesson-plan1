@@ -616,7 +616,7 @@ export function orderAtts(sec) {
   const rubs = list.filter((a) => idx(a) >= 0).sort((x, y) => idx(x) - idx(y)), rest = list.filter((a) => idx(a) < 0);
   const rn = (sec?.assessment ?? []).map((a) => `${ROSTER_PREFIX}${a.item}`), ri = (a) => rn.indexOf(a.title);
   const ros = rest.filter((a) => ri(a) >= 0).sort((x, y) => ri(x) - ri(y)), rest2 = rest.filter((a) => ri(a) < 0);
-  const at = list.slice(0, first).filter((a) => idx(a) < 0 && ri(a) < 0).length; rest2.splice(at, 0, ...rubs, ...ros); return rest2;
+  const at = list.slice(0, first).filter((a) => idx(a) < 0 && ri(a) < 0).length; const inter = []; names.forEach((_, i) => { rubs.filter((x) => idx(x) === i).forEach((x) => inter.push(x)); ros.filter((x) => ri(x) === i).forEach((x) => inter.push(x)); }); rest2.splice(at, 0, ...inter); return rest2;
 }
 // names of the competencies chosen in section 6 (one per line), e.g. "ความสามารถในการคิด"
 export function compNames(sec) {

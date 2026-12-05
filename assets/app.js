@@ -1069,7 +1069,7 @@ function rosterAttach(sec, roster, title, which) {
   for (const i of which) { const t = rosterTitle(sec, i), body = rosterBody(sec, i, roster, title), ex = sec.attachments.find((a) => a.title === t); if (ex) { ex.body = body; ex.compact = true; } else sec.attachments.push({ title: t, body, compact: true }); }
 }
 function rosterSection(sec, i) {
-  const n = (sec.assessment ?? []).length, no = 15 + n + i, r = activeRoster(), title = rosterTitle(sec, i), att = (sec.attachments ?? []).some((a) => a.title === title);
+  const n = (sec.assessment ?? []).length, no = 15 + 2 * i, r = activeRoster(), title = rosterTitle(sec, i), att = (sec.attachments ?? []).some((a) => a.title === title);
   const pill = (att ? '<span class="pill ok">แนบ Word แล้ว</span>' : '<span class="pill bad">ยังไม่แนบ Word</span>') + (sec.use_central ? ' <span class="pill ok">ใช้เกณฑ์กลาง</span>' : "");
   const body = r ? `<div class="muted small">ใช้รายชื่อ: <b>${esc(r.title)}</b> · ${(r.data?.students ?? []).length} คน (เปลี่ยน/อัปโหลดรายชื่อที่หน้าตั้งค่า)</div>${sec.use_central ? '<div class="small" style="color:#1f9d63"><b>📋 ใช้เกณฑ์กลาง — รายชื่อนักเรียนตามเกณฑ์กลาง</b> (คอลัมน์ตามรายการในเกณฑ์กลาง)</div>' : ""}
     <div class="tablewrap" style="max-height:220px;overflow:auto"><table><tr><th>เลขที่</th><th>ชื่อ - สกุล</th></tr>${(r.data?.students ?? []).map((s) => `<tr><td>${esc(s.no)}</td><td>${esc(s.name)}</td></tr>`).join("")}</table></div>
@@ -1079,7 +1079,7 @@ function rosterSection(sec, i) {
 }
 function rosterCard() {
   const refs = S.refs, list = (refs ?? []).filter((x) => x.kind === "roster");
-  return `<div class="card"><h3>👩‍🎓 รายชื่อนักเรียน (สำหรับแบบประเมินข้อ 21–26 ในแผน)</h3>
+  return `<div class="card"><h3>👩‍🎓 รายชื่อนักเรียน (อยู่ต่อจากแบบประเมินแต่ละด้านในแผน)</h3>
     <p class="muted small">ทุกการประเมิน (พุทธิพิสัย ทักษะ จิตพิสัย คุณลักษณะ เศรษฐกิจพอเพียง สมรรถนะ) ต้องแนบรายชื่อนักเรียน อัปโหลดครั้งเดียว ระบบเอาไปใส่ท้ายแผนให้ทุกรายการ</p>
     <div class="row"><button class="btn" data-act="ros-template">⬇ ดาวน์โหลดไฟล์ตัวอย่าง (.csv เปิดด้วย Excel/Google Sheets)</button></div>
     <div class="grid" style="margin-top:8px"><label>ชื่อห้อง/ชั้น<input id="rosTitle" placeholder="เช่น ป.5/1"></label><label>ไฟล์รายชื่อ (.csv)<input id="rosFile" type="file" accept=".csv,.txt,text/csv,text/plain"></label></div>
@@ -1101,13 +1101,13 @@ function kRubricFromWs(sec, ws) {
 }
 
 // ---------- ข้อสอบก่อนเรียน/หลังเรียนของหน่วย (ข้อ 19): แผนแรก = ก่อนเรียน, แผนสุดท้าย = หลังเรียน ใช้ข้อสอบชุดเดียวกัน เก็บใน reference_docs kind="unit_test" ----------
-const rubNo = (i) => 14 + i + (i >= 5 ? 1 : 0);
+const rubNo = (i) => 14 + 2 * i;
 const UT_L = ["ก", "ข", "ค", "ง"], UT_LV = ["ความจำ", "เข้าใจ", "ประยุกต์ใช้", "วิเคราะห์", "ประเมินค่า", "สร้างสรรค์"];
 const utDoc = (unitId) => (S.refs ?? []).find((r) => r.kind === "unit_test" && r.data?.unit_id === unitId) ?? null;
 const utRoles = (p) => { const ps = S.plans ?? []; if (!ps.length) return []; const mn = Math.min(...ps.map((x) => x.seq)), mx = Math.max(...ps.map((x) => x.seq)), r = []; if (p.seq === mn) r.push("ก่อนเรียน"); if (p.seq === mx) r.push("หลังเรียน"); return r; };
 const utSnap = (p) => { const d = S.unit && utDoc(S.unit.id); return d ? { subjectLine: S.course ? `แบบทดสอบรายวิชา${subjName(S.course.subject_id)}${S.course.course_code ? ` รหัสวิชา ${S.course.course_code}` : ""} ชั้นประถมศึกษาปีที่ ${S.course.grade}` : "", unitSeq: S.unit.seq, unitName: S.unit.name, roles: utRoles(p), questions: d.data.questions ?? [] } : null; };
 function testSection(sec, p) {
-  const n = (sec.assessment ?? []).length, no = 14 + Math.min(5, n), roles = utRoles(p), d = S.unit && utDoc(S.unit.id), on = !!sec.use_unit_test;
+  const n = (sec.assessment ?? []).length, no = 14 + 2 * n, roles = utRoles(p), d = S.unit && utDoc(S.unit.id), on = !!sec.use_unit_test;
   const pill = on ? '<span class="pill ok">แนบ Word แล้ว</span>' : '<span class="pill bad">ไม่ได้แนบ</span>';
   if (!roles.length) return `<details class="sec"><summary>${no}. ข้อสอบก่อนเรียน/หลังเรียนของหน่วย <span class="pill">ไม่ใช้ในแผนนี้</span></summary><div class="body"><div class="muted small">ใช้เฉพาะแผนแรก (ก่อนเรียน) และแผนสุดท้าย (หลังเรียน) ของหน่วย แผนนี้อยู่ตรงกลาง</div></div></details>`;
   const qs = d?.data?.questions ?? [];
@@ -1311,8 +1311,7 @@ async function renderPlanEditor() {
         <div class="row"><select id="wkKind" style="width:auto">${Object.entries(WS_KINDS).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join("")}</select><button class="btn small primary" data-act="t4-wk-make">✨ สร้างใบงานรูปแบบนี้</button></div>
         <div class="muted small">ใบงานรูปแบบนี้ต่อท้ายไฟล์ Word เป็นตาราง ใช้ช่องข้อความเพิ่มเติมด้านบน (ถ้ามี) เป็นคำสั่งเพิ่ม</div></div>
       <div class="row"><button class="btn small" data-act="t4-att-add">+ เพิ่มเอกสารแนบ</button><button class="btn small accent" data-act="t4-att-ai">✨ AI ร่างใบงาน + รูบริก</button></div></div></details>
-    ${(sec.assessment ?? []).map((_, i) => (i === 5 ? testSection(sec, p) : "") + rubricSection(sec, i)).join("")}${(sec.assessment ?? []).length <= 5 ? testSection(sec, p) : ""}
-    ${(sec.assessment ?? []).map((_, i) => rosterSection(sec, i)).join("")}
+    ${(sec.assessment ?? []).map((_, i) => rubricSection(sec, i) + rosterSection(sec, i)).join("")}${testSection(sec, p)}
     <details class="sec" ${(sec.media_kit ?? []).length ? "open" : ""}><summary>${15 + 2 * (sec.assessment ?? []).length}. พร้อมสร้างสื่อการสอน <span class="muted small">— คำสั่งคัดลอกไปสร้างสื่อ + แนบรูปที่ได้ต่อท้าย Word</span></summary><div class="body">
       <p class="muted small">ระบบอ่านรายการสื่อในข้อ 10 แล้วเตรียมคำสั่งให้ทีละชิ้น คัดลอกไปสร้างใน ChatGPT/Gemini แล้วนำรูปที่ได้มาแนบกลับที่นี่</p>
       <div class="row"><button type="button" class="btn small accent" data-act="t4-media-kit">📋 เตรียมคำสั่งสร้างสื่อทุกชิ้น (คัดลอกไปสร้าง)</button></div><div id="mkPanel">${mediaKitPanel(sec)}</div>${cardsPanel(sec)}</div></details>
