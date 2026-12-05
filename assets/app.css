@@ -131,3 +131,12 @@ dialog::backdrop{background:rgba(43,42,39,.45)}
 #t11 table,#t12 table{font-size:.8rem;width:100%}#t11 th,#t11 td,#t12 th,#t12 td{padding:3px 6px}#t11 .tablewrap,#t12 .tablewrap{max-width:100%;overflow-x:auto}
 
 .pnbar{display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:56px;z-index:12;background:var(--panel);padding:6px 0;margin:6px 0;border-bottom:1px solid var(--line)}
+
+/* แท็บหัวข้อ 1–27 ของหน้าเขียนแผน */
+.ptabs{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0;margin:8px 0;border-bottom:1px solid var(--line);scroll-margin-top:60px}
+.ptab{border:2px solid transparent;border-radius:10px;padding:5px 8px;font:inherit;font-size:.8rem;line-height:1.15;cursor:pointer;color:#222;min-width:62px;max-width:104px;text-align:center;background:#eee}
+.ptab b{display:block;font-size:1rem}
+.ptab.s-done{background:#d4f4dc;border-color:#a8dcb4}.ptab.s-none{background:#ffd8d8;border-color:#f2aaaa}.ptab.s-part{background:#ffe6c4;border-color:#f2c786}.ptab.s-na{background:#eee;border-color:#ddd}
+.ptab.on{border-color:#222;box-shadow:0 0 0 2px #fff inset}
+.ptleg{flex-basis:100%;color:var(--muted)}.ptd{display:inline-block;width:12px;height:12px;border-radius:4px;margin:0 3px 0 8px;vertical-align:-1px}
+.ptd.s-done{background:#d4f4dc;border:1px solid #a8dcb4}.ptd.s-none{background:#ffd8d8;border:1px solid #f2aaaa}.ptd.s-part{background:#ffe6c4;border:1px solid #f2c786}

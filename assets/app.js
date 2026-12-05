@@ -1326,8 +1326,57 @@ async function renderPlanEditor() {
       <div class="muted small">PDF: จะเปิดหน้าต่างพิมพ์ เลือก "บันทึกเป็น PDF" (iPad: กดปุ่มแชร์ → บันทึกลงไฟล์)</div></div>
     <div class="row" style="margin-top:10px"><button class="btn primary" data-act="t4-save">บันทึกแผนนี้</button><button class="btn" data-act="t4-save-next">บันทึกและไปแผนถัดไป →</button></div>
   </div>`;
+  planTabsInit(box);
 }
 
+// ---------- แท็บเลือกหัวข้อ 1–27 ในหน้าเขียนแผน (แสดงทีละหัวข้อ ไม่ต้องเลื่อนยาว) สีพาสเทล: เขียว=สร้างแล้ว แดง=ยังไม่สร้าง ส้ม=สร้างไม่เสร็จ ----------
+const PT_SHORT = { 1: "ตัวชี้วัด", 2: "จุดประสงค์", 3: "สาระ", 4: "สาระสำคัญ", 5: "คุณลักษณะ", 6: "สมรรถนะ", 7: "พอเพียง", 8: "3Rs 8Cs", 9: "กระบวนการ", 10: "สื่อ", 11: "แหล่งเรียนรู้", 12: "วัดผล", 13: "เอกสารแนบ" };
+function ptState(n, sec, det) {
+  const T = (v) => !!String(v ?? "").trim(), cnt = (arr) => { const f = arr.filter(T).length; return f === 0 ? "none" : f === arr.length ? "done" : "part"; }, A = (sec.assessment ?? []).length;
+  if (n === 1) return (S.plan?.indicator_codes ?? []).length ? "done" : "none";
+  if (n === 2) return cnt([sec.objectives?.K, sec.objectives?.P, sec.objectives?.A]);
+  if (n === 3) return T(sec.content) ? "done" : "none";
+  if (n === 4) return T(sec.key_idea) ? "done" : "none";
+  if (n === 5) return (sec.traits ?? []).length ? "done" : "none";
+  if (n === 6) return T(sec.competencies?.key) ? "done" : "none";
+  if (n === 7) return cnt(SUFFICIENCY.map(([k]) => sec.sufficiency?.[k]));
+  if (n === 8) { const a = (sec.focus?.r3 ?? []).length > 0, b = (sec.focus?.c8 ?? []).length > 0; return a && b ? "done" : a || b ? "part" : "none"; }
+  if (n === 9) return cnt(PROCESS_STEPS.map((_, i) => sec.process?.[i]));
+  if (n === 10) return T(sec.media) ? "done" : "none";
+  if (n === 11) return cnt([sec.resources?.inside, sec.resources?.outside, sec.resources?.local]);
+  if (n === 12) { const r = sec.assessment ?? []; if (!r.length) return "none"; const f = r.filter((a) => T(a.method) && T(a.tool)).length; return f === r.length ? "done" : r.some((a) => T(a.method) || T(a.tool)) ? "part" : "none"; }
+  if (n === 13) return (sec.attachments ?? []).length ? "done" : "none";
+  if (n >= 14 && n < 14 + 2 * A) {
+    const i = (n - 14) >> 1, att = (t) => (sec.attachments ?? []).some((x) => x.title === t);
+    if ((n - 14) % 2 === 0) return sec.use_central || att(rubTitle(sec, i)) ? "done" : T(sec.rubric?.[i]) ? "part" : "none";
+    return att(rosterTitle(sec, i)) ? "done" : "none";
+  }
+  if (n === 14 + 2 * A) { const pl = det?.querySelector("summary")?.innerHTML ?? ""; return /ไม่ใช้ในแผนนี้/.test(pl) ? "na" : det?.querySelector("summary .pill.ok") ? "done" : "none"; }
+  if (n === 15 + 2 * A) return (sec.media_kit ?? []).length ? "done" : "none";
+  return "na";
+}
+function planTabsInit(box) {
+  const card = box.querySelector(":scope > .card"); if (!card || !S.plan) return;
+  const dets = [...card.querySelectorAll(":scope > details.sec")]; if (!dets.length) return;
+  const sec = S.plan.sections ?? {}, A = (sec.assessment ?? []).length;
+  const tabs = dets.map((d, idx) => {
+    const sm = d.querySelector(":scope > summary"), m = (sm?.textContent ?? "").trim().match(/^(\d+)\./), n = m ? Number(m[1]) : idx + 1;
+    let lb = PT_SHORT[n];
+    if (!lb && n >= 14 && n < 14 + 2 * A) { const i = (n - 14) >> 1, nm = String(rubName(sec, i)).replace(/\s*\(.*?\)\s*/g, " ").trim().slice(0, 9); lb = ((n - 14) % 2 === 0 ? "เกณฑ์ " : "รายชื่อ ") + nm; }
+    if (!lb && n === 14 + 2 * A) lb = "ข้อสอบ"; if (!lb && n === 15 + 2 * A) lb = "สื่อการสอน"; lb ??= "ส่วนที่ " + n;
+    return { n, lb, d };
+  });
+  const cur = S.ptab?.id === S.plan.id && tabs.some((t) => t.n === S.ptab.n) ? S.ptab.n : tabs[0].n;
+  const bar = document.createElement("div"); bar.className = "ptabs"; bar.innerHTML = tabs.map((t) => `<button type="button" class="ptab" data-ptn="${t.n}"><b>${t.n}</b>${esc(t.lb)}</button>`).join("")
+    + '<div class="ptleg small"><span class="ptd s-done"></span>สร้างแล้ว <span class="ptd s-part"></span>สร้างไม่เสร็จ <span class="ptd s-none"></span>ยังไม่สร้าง</div>';
+  card.insertBefore(bar, dets[0]);
+  const paint = () => { const sc = S.plan?.sections ?? sec; bar.querySelectorAll(".ptab").forEach((b) => { const t = tabs.find((x) => x.n === Number(b.dataset.ptn)); b.className = "ptab s-" + ptState(t.n, sc, t.d) + (Number(b.dataset.ptn) === S.ptab?.n ? " on" : ""); }); };
+  const show = (n) => { S.ptab = { id: S.plan.id, n }; tabs.forEach((t) => { const on = t.n === n; t.d.style.display = on ? "" : "none"; if (on) t.d.open = true; }); paint(); };
+  bar.addEventListener("click", (e) => { const b = e.target.closest(".ptab"); if (!b) return; try { collectPlan(); } catch {} show(Number(b.dataset.ptn)); if (bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: "start" }); });
+  let tm; box.addEventListener("focusout", () => { clearTimeout(tm); tm = setTimeout(() => { if (!bar.isConnected) return; try { collectPlan(); } catch {} paint(); }, 300); });
+  dets.forEach((d) => d.querySelector(":scope > summary")?.addEventListener("click", (e) => { if (!e.target.closest("button,a,input,label,select")) e.preventDefault(); })); // ไม่ให้พับหัวข้อที่กำลังดูโดยไม่ตั้งใจ
+  show(cur);
+}
 // =====================================================================
 // TAB 5 — settings & API keys
 // =====================================================================
