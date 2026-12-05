@@ -60,7 +60,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
   const blocks = (plan, idx) => {
     const sec = plan.sections ?? {};
     const out = [], starts = {}, hid = ctx.pnOnly ? new Set() : hiddenSecs(plan.sections);
-    const ord = ctx.pnOnly ? [] : secOrder(plan.sections).filter((x) => !(typeof x === "number" && hid.has(x))), nCus = ord.filter((x) => typeof x === "string").length;
+    const ord = ctx.pnOnly ? [] : secOrder(plan.sections).filter((x) => !(typeof x === "number" ? hid.has(x) : (plan.sections.custom ?? []).some((c) => "c" + c.id === x && c.off))), nCus = ord.filter((x) => typeof x === "string").length;
     dn = (n) => (n >= 13 || ctx.pnOnly) ? n - [...hid].filter((h) => h < n).length + nCus : ord.indexOf(n) + 1;
     const _push = out.push.bind(out); out.push = (...it) => { it.forEach((x) => { if (x && x._secN) starts[x._secN] = out.length; _push(x); }); return out.length; };
     const c = ctx.course, u = ctx.unit;
@@ -295,7 +295,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
         out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120 }, children: [new ImageRun({ type: "jpg", data: u8, transformation: { width: Math.round(wpx * k), height: Math.round(hpx * k) } })] }));
       });
     });
-    if (!ctx.pnOnly) secLayout(sec).tail.forEach((id) => { const c = (sec.custom ?? []).find((x) => "c" + x.id === id); if (!c) return; out.push(para(c.title ?? "", { bold: true, align: AlignmentType.CENTER, pageBreakBefore: true, after: 80 })); out.push(...cusOut(c)); });
+    if (!ctx.pnOnly) secLayout(sec).tail.forEach((id) => { const c = (sec.custom ?? []).find((x) => "c" + x.id === id); if (!c || c.off) return; out.push(para(c.title ?? "", { bold: true, align: AlignmentType.CENTER, pageBreakBefore: true, after: 80 })); out.push(...cusOut(c)); });
     return out;
   };
 

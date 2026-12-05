@@ -1313,6 +1313,7 @@ async function renderPlanEditor() {
     <details class="sec"><summary>12. ${SECTIONS[11].title}</summary><div class="body"><div class="tablewrap"><table><tr><th>รายการประเมิน</th><th>วิธีการวัด</th><th>เครื่องมือวัด</th><th>เกณฑ์การประเมินผล</th><th></th></tr>
       ${sec.assessment.map((a, i) => `<tr><td><input data-p="assessment.${i}.item" value="${esc(a.item)}"></td><td><textarea data-p="assessment.${i}.method" rows="2">${esc(a.method)}</textarea></td><td><textarea data-p="assessment.${i}.tool" rows="2">${esc(a.tool)}</textarea></td><td><textarea data-p="assessment.${i}.criteria" rows="2">${esc(a.criteria)}</textarea></td><td><button class="btn small danger" data-act="t4-as-del" data-i="${i}">✕</button></td></tr>`).join("")}</table></div><button class="btn small" data-act="t4-as-add">+ เพิ่มรายการประเมิน</button></div></details>
     ${(sec.custom ?? []).map((c, i) => `<details class="sec"><summary>${200 + c.id}. ${esc(c.title)}</summary><div class="body">
+      <div class="row" style="align-items:center"><button type="button" class="btn small ${c.off ? "" : "accent"}" data-act="t4-cs-toggle" data-i="${i}">${c.off ? "☐ ไม่แทรกลงแผน (เก็บไว้ดูเฉย ๆ)" : "☑ แทรกลงแผน (ออกใน Word/PDF)"}</button><span class="small muted">กดเพื่อ${c.off ? "แทรก" : "ไม่แทรก"}หัวข้อนี้ใน Word/PDF</span></div>
       <label>ชื่อหัวข้อ<input data-p="custom.${i}.title" value="${esc(c.title)}"></label>
       ${customBlocks(c).map((b, j) => cusBlockHtml(b, i, j, customBlocks(c).length)).join("") || '<div class="muted small">หน้าเปล่า — กดเลือกสิ่งที่ต้องการใส่ในหัวข้อนี้ด้านล่าง</div>'}
       <div class="card" style="padding:8px;border-style:dashed"><b class="small">＋ เพิ่มลงในหัวข้อนี้ (เลือกได้หลายอย่าง เรียงลำดับได้)</b>
@@ -1947,6 +1948,7 @@ const actions = {
     openModal(`<h3>👁 พรีวิว: ${esc(c.title)}</h3><div class="small muted">${tail ? "หัวข้อนี้อยู่ท้ายเอกสาร (ขึ้นหน้าใหม่ หลังเอกสารแนบ)" : "หัวข้อนี้อยู่ในตัวแผน ตามลำดับแท็บ"} · หน้าตาใน Word/PDF ใกล้เคียงนี้</div>
       <div class="pg" style="max-height:65vh;overflow:auto;background:#fff;border:1px solid var(--line);padding:12px;margin:8px 0">${html}</div><div class="row"><button class="btn" data-act="close-modal">ปิด</button></div>`);
   }),
+  "t4-cs-toggle": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; c.off = !c.off; S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); toast(c.off ? "ไม่แทรกหัวข้อนี้ใน Word/PDF แล้ว" : "แทรกหัวข้อนี้ใน Word/PDF แล้ว", "ok"); },
   "t4-cs-bdel": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; if (!confirm("ลบส่วนนี้?")) return; customBlocks(c).splice(Number(b.dataset.j), 1); S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); },
   "t4-cs-bmv": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)], a = customBlocks(c), j = Number(b.dataset.j), t = j + Number(b.dataset.d); if (t < 0 || t >= a.length) return; [a[j], a[t]] = [a[t], a[j]]; S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); },
   "t4-cs-tbl": async (b) => {
