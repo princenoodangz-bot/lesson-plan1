@@ -759,6 +759,8 @@ async function renderT3Body() {
 // TAB 4 — lesson plans
 // =====================================================================
 const planDone = (p) => !!String(p.sections?.key_idea ?? "").trim();
+const growTa = (t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; };
+document.addEventListener("input", (e) => { if (e.target.matches?.("textarea[data-pf=title]")) growTa(e.target); });
 async function render4() {
   const el = $("#t4");
   if (!S.units.length) { el.innerHTML = `<div class="card accent"><h2>5 · หัวข้อแผนรายคาบ (ร่างเรื่องคร่าวๆ ก่อน)</h2><p>ต้องมีหน่วยการเรียนรู้ในแถบ 4 ก่อน</p><button class="btn" data-act="goto" data-tab="t3">ไปแถบ 4</button></div>`; return; }
@@ -766,10 +768,10 @@ async function render4() {
   const unitOpts = S.units.map((u) => `<option value="${u.id}">หน่วยที่ ${u.seq} ${esc(u.name)} (${u.hours} ชม.)</option>`).join("");
   const ph = sum(S.plans.map((p) => num(p.hours)));
   const stCls = (p) => (p.status === "reviewed" ? "ตรวจแล้ว" : planDone(p) ? "ร่างแล้ว" : "ว่าง");
-  const tableHtml = `<div class="tablewrap"><table><tr><th>#</th><th>เรื่อง</th><th>ชม.</th><th>ตัวชี้วัด</th><th>วันที่สอน</th><th>สถานะ</th><th></th></tr>
+  const tableHtml = `<div class="tablewrap"><table class="plantbl"><tr><th>#</th><th>เรื่อง</th><th>ชม.</th><th>ตัวชี้วัด</th><th>วันที่สอน</th><th>สถานะ</th><th></th></tr>
     ${S.plans.map((p, i) => `<tr class="${S.plan?.id === p.id ? "sel" : ""}">
       <td>${p.seq}</td>
-      <td><input data-pid="${p.id}" data-pf="title" value="${esc(p.title)}" style="min-width:180px"></td>
+      <td><textarea data-pid="${p.id}" data-pf="title" rows="1">${esc(p.title)}</textarea></td>
       <td><input data-pid="${p.id}" data-pf="hours" type="number" min="1" value="${p.hours}" style="width:64px"></td>
       <td><div class="chips">${p.indicator_codes.map((c) => `<span class="chip" title="${esc(c)}">${esc(c.replace(/^\S+\s/, ""))} <a href="#" data-act="t4-ind-rm" data-id="${p.id}" data-code="${esc(c)}" style="text-decoration:none;color:var(--red)">×</a></span>`).join("")}<button class="btn small" data-act="t4-ind-edit" data-id="${p.id}" title="เพิ่ม/ลดตัวชี้วัด">＋/－</button></div>${p.indicator_codes.length ? "" : '<div class="small" style="color:var(--red)">ยังไม่มีตัวชี้วัด</div>'}</td>
       <td><input data-pid="${p.id}" data-pf="planned_date" type="date" value="${p.planned_date ?? ""}"></td>
@@ -787,6 +789,7 @@ async function render4() {
     <div class="card"><div class="row spread"><h3>แผนในหน่วยนี้</h3><div class="row"><button class="btn small danger" data-act="t4-clear-unit" ${S.plans.length ? "" : "disabled"}>🧹 ล้างแผนหน่วยนี้ (${S.plans.length})</button><button class="btn small danger" data-act="t4-clear-all">🧹 ล้างแผนทั้งวิชานี้</button><button class="btn small ${view === "table" ? "primary" : ""}" data-act="t4-view" data-v="table">ตาราง</button><button class="btn small ${view === "list" ? "primary" : ""}" data-act="t4-view" data-v="list">รายการ</button></div></div>
       <div style="margin-top:8px">${view === "table" ? tableHtml : listHtml}</div></div>
 `;
+  $$("#t4 textarea[data-pf=title]").forEach(growTa);
   $("#t4u").value = S.unit.id;
   $("#t4u").addEventListener("change", async (e) => { S.unit = S.units.find((u) => u.id === e.target.value); S.plan = null; await loadPlans(); saveSel(); render4(); });
 }
