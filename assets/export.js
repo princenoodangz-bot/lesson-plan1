@@ -109,7 +109,7 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
 
     // 7
     out.push(head(7, SECTIONS[6].title));
-    SUFFICIENCY.forEach(([k, label]) => { if (sec.sufficiency?.[k]) out.push(body(`${label}  ${sec.sufficiency[k]}`, { left: cm(0.6) })); });
+    SUFFICIENCY.forEach(([k, label]) => { if (sec.sufficiency?.[k]) out.push(para([run(`${label}  `, { bold: true }), run(sec.sufficiency[k])], { indent: { left: cm(0.6) } })); }); // 3 ห่วง 2 เงื่อนไข: หัวข้อตัวหนา
 
     // 8
     out.push(head(8, SECTIONS[7].title));

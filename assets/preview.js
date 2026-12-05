@@ -50,7 +50,7 @@ export function planPreviewHtml(ctx, plan) {
   out.push(compNames(sec).map((l, i) => P(`${i + 1}. ${l}`, "ind1")).join("") || `<p class="ph ind1">(ว่าง)</p>`);
 
   out.push(H(7, SECTIONS[6].title));
-  const suf = SUFFICIENCY.filter(([k]) => sec.sufficiency?.[k]).map(([k, label]) => P(`${label}  ${sec.sufficiency[k]}`, "ind0")).join("");
+  const suf = SUFFICIENCY.filter(([k]) => sec.sufficiency?.[k]).map(([k, label]) => `<p class="ind0"><b>${esc(label)}</b> ${nl(sec.sufficiency[k])}</p>`).join("");
   out.push(suf || `<p class="ph ind0">(ว่าง)</p>`);
 
   out.push(H(8, SECTIONS[7].title));
