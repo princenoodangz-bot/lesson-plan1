@@ -255,8 +255,8 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
           }
           hdrs = [new TableRow({ tableHeader: true, children: r1 }), new TableRow({ tableHeader: true, children: r2 })];
         } else hdrs = [new TableRow({ tableHeader: true, children: b.head.map((t, i) => cell([para(t, { bold: true, align: AlignmentType.CENTER, size: b.head[0] === "เลขที่" ? 26 : zs })], BW[i], { fill: "F2F2F2", ...(b.head[0] === "เลขที่" ? { narrow: true } : {}) })) })];
-        const ros = b.head[0] === "เลขที่", rz = b.sub || ros ? 26 : zs;
-        const rws = b.rows.map((r) => new TableRow({ cantSplit: true, ...(ros ? { height: { value: 380, rule: HeightRule.EXACT } } : {}), children: r.map((t0, i) => { const t = ros && !String(t0).trim() ? " " : t0; return cell([para(t, { ...((i === 0 && b.head.length === 3) || (b.sub && i >= 2) ? { align: AlignmentType.CENTER } : {}), size: rz, line: a.compact ? 230 : undefined })], BW[i], ros ? { narrow: true } : a.compact ? { tight: true } : {}); }) }));
+        const ros = b.head[0] === "เลขที่", rn = b.rows.length, rh = Math.max(280, Math.min(380, Math.floor(10000 / Math.max(1, rn)))), rz = b.sub || ros ? (rn > 30 ? 24 : 26) : zs;
+        const rws = b.rows.map((r) => new TableRow({ cantSplit: true, ...(ros ? { height: { value: rh, rule: HeightRule.EXACT } } : {}), children: r.map((t0, i) => { const t = ros && !String(t0).trim() ? " " : t0; return cell([para(t, { ...((i === 0 && b.head.length === 3) || (b.sub && i >= 2) ? { align: AlignmentType.CENTER } : {}), size: rz, line: a.compact ? 230 : undefined })], BW[i], ros ? { narrow: true } : a.compact ? { tight: true } : {}); }) }));
         out.push(new Table({ width: { size: cm(17.3), type: WidthType.DXA }, columnWidths: BW.map(cm), rows: [...hdrs, ...rws], layout: TableLayoutType.FIXED }));
         out.push(ros ? para("", { line: 20, rule: LineRuleType.EXACT, size: 2 }) : para(""));
       });
