@@ -1057,7 +1057,7 @@ const rosterBody = (sec, i, roster, title = S.plan?.title ?? "") => {
   const head = `# บัญชีรายชื่อนักเรียนเพื่อประเมิน เรื่อง ${title} : ${name}${roster.data?.room ? ` (${roster.data.room})` : ""}${cen ? " — ใช้เกณฑ์กลาง รายชื่อตามเกณฑ์กลาง" : ""}`, st = roster.data?.students ?? [];
   let cols = [], mx, tail = [], grid = null;
   if (kws) { cols = (kws.questions ?? []).map((q, k) => `ข้อ ${k + 1} (${q.score} คะแนน)`); mx = 10; tail = ["รวม (10 คะแนน)", "ร้อยละ", "ผลการประเมิน (ผ่าน/ไม่ผ่าน)"]; }
-  else { const its = rubItems(own), LV = rubItems.lv || 3; mx = its.length ? its.length * LV : 9; if (its.length && its.length * LV <= 20) grid = its; /* ช่องติ๊ก (หัวข้อ×ระดับ) ไม่เกิน 20 ใช้ตารางติ๊ก ถ้าเกินใช้แบบสรุปคะแนนรวม ผ่าน/ไม่ผ่าน */ }
+  else { const its = rubItems(own), LV = rubItems.lv || 3; if (its.length && its.length <= 5) { mx = its.length * LV; grid = its; } else { mx = its.length ? its.length * LV : 9; } }
   const INS = "คำชี้แจง : ให้ผู้สอนสังเกตการปฏิบัติ/ผลงานของนักเรียนในระหว่างเรียนและนอกเวลาเรียน แล้วขีด ✓ ลงในช่องที่ตรงกับระดับคะแนน";
   if (kws) { tail = ["รวม (10 คะแนน)", "ร้อยละ", "ผลการประเมิน (ผ่าน/ไม่ผ่าน)"]; }
   const all = [...cols, ...tail], blank = all.map(() => "   ").join(" | ");
