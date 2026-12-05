@@ -306,12 +306,12 @@ function tolerantJson(t) {
   try { return JSON.parse(x); } catch {}
   return undefined;
 }
-async function callAI(prompt, { json = true, system = SYSTEM_PROMPT, files, grounding, _retry } = {}) {
+async function callAI(prompt, { json = true, system = SYSTEM_PROMPT, files, grounding, _retry, keyOffset } = {}) {
   const { data: { session } } = await sb.auth.getSession();
   const res = await fetch(`${SUPABASE_URL}/functions/v1/ai-generate`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY },
-    body: JSON.stringify({ prompt, system: system === SYSTEM_PROMPT && !grounding ? system + knowledgeFor(prompt) : system, json: grounding ? false : json, files, grounding: grounding || undefined }),
+    body: JSON.stringify({ prompt, system: system === SYSTEM_PROMPT && !grounding ? system + knowledgeFor(prompt) : system, json: grounding ? false : json, files, grounding: grounding || undefined, key_offset: keyOffset || undefined }),
   });
   const out = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -325,7 +325,7 @@ async function callAI(prompt, { json = true, system = SYSTEM_PROMPT, files, grou
   const clean = out.text.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
   const got = tolerantJson(clean);
   if (got !== undefined) return got;
-  if (!_retry) return callAI(prompt + "\n\nสำคัญ: ตอบเป็น JSON ที่ถูกต้องสมบูรณ์เท่านั้น ห้ามมีข้อความอื่น ห้ามขึ้นบรรทัดใหม่ดิบในค่าสตริง (ใช้ \\n) และให้สั้นกระชับพอที่จะจบครบ", { json, system, files, grounding, _retry: true });
+  if (!_retry) return callAI(prompt + "\n\nสำคัญ: ตอบเป็น JSON ที่ถูกต้องสมบูรณ์เท่านั้น ห้ามมีข้อความอื่น ห้ามขึ้นบรรทัดใหม่ดิบในค่าสตริง (ใช้ \\n) และให้สั้นกระชับพอที่จะจบครบ", { json, system, files, grounding, _retry: true, keyOffset });
   throw new Error("AI ตอบไม่เป็น JSON ลองกดอีกครั้ง (คำตอบยาวเกินหรือถูกตัด)");
 }
 
@@ -2550,7 +2550,7 @@ const actions = {
     if (!vs.some((x) => x.id === id)) vs.push({ id, url: ytUrl(id), title: c.title || "คลิปวิดีโอ", channel: c.channel || "" });
     await savePlan(); renderPlanEditor(); toast("เพิ่มคลิปแล้ว", "ok");
   }),
-  "t4-ai": (b) => busy(b, async () => { collectPlan(); await aiDraftPlan(S.plan); await savePlan(); toast("AI ร่างแผนแล้ว (ตรวจก่อนใช้จริง)", "ok"); renderPlanEditor(); }),
+  "t4-ai": async () => { collectPlan(); await savePlan(); startDraftJob(S.plan.id); },
   "t4-export": (b) => busy(b, async () => { collectPlan(); await savePlan(); const m = await import("./export.js"); await m.exportPlans(await exportCtx(), [S.plan]); }),
   "t4-pdf": (b) => busy(b, async () => {
     collectPlan(); await savePlan(); const { planPreviewHtml } = await import("./preview.js"), ctx = await exportCtx();
@@ -2863,23 +2863,58 @@ function planFromOut0(out, prev, base, lines) {
     assessment: base.assessment.map((a, i) => ({ ...a, ...(out.assessment?.[i] ?? {}), item: a.item })),
   };
 }
-async function aiDraftPlan(plan) {
+async function aiDraftCompute(plan, keyOffset) {
   const all = await courseIndicators(), c = S.course;
   const out = await callAI(promptPlan({
     school: S.settings?.school_name, subject: subjName(c.subject_id), grade: c.grade, courseCode: c.course_code, unit: S.unit,
     plan, indicators: all.filter((i) => plan.indicator_codes.includes(i.code)),
     siblings: S.plans.filter((x) => x.unit_id === plan.unit_id).map((x) => ({ id: x.id, title: x.title })), brief: plan.sections?.brief ?? "",
-  }));
-  plan.sections = planFromOut(out, plan.sections ?? {});
+  }), { keyOffset });
+  const draft = { out, focus: null }, f = plan.sections?.focus;
   // ข้อ 8: ให้ AI เลือก 3Rs 8Cs ให้เอง (เฉพาะเมื่อครูยังไม่ได้ติ๊ก; ถ้าพลาดก็ข้าม)
-  const f = plan.sections.focus;
   if (!(f?.r3?.length || f?.c8?.length)) {
     try {
-      const o = await callAI(promptCheckSel(plan, "focus")), sel = (Array.isArray(o.selected) ? o.selected : []).map(String);
+      const tmp = { ...plan, sections: planFromOut(out, plan.sections ?? {}) };
+      const o = await callAI(promptCheckSel(tmp, "focus"), { keyOffset }), sel = (Array.isArray(o.selected) ? o.selected : []).map(String);
       const r3 = sel.filter((t) => R3.includes(t)), c8 = sel.filter((t) => C8.includes(t));
-      if (r3.length || c8.length) plan.sections.focus = { ...(f ?? {}), r3, c8 };
+      if (r3.length || c8.length) draft.focus = { r3, c8 };
     } catch (e) { console.warn("focus auto-fill skipped", e); }
   }
+  return draft;
+}
+function aiDraftApply(plan, d) {
+  plan.sections = planFromOut(d.out, plan.sections ?? {});
+  const f = plan.sections.focus;
+  if (d.focus && !(f?.r3?.length || f?.c8?.length)) plan.sections.focus = { ...(f ?? {}), ...d.focus };
+}
+async function aiDraftPlan(plan) { aiDraftApply(plan, await aiDraftCompute(plan)); }
+
+// ---------- ร่างแผนเบื้องหลังหลายแผนพร้อมกัน (แต่ละงานเริ่มที่ API key คนละตัว) ----------
+S.jobs = new Map(); let jobSeq = 0;
+function jobMarks() {
+  const ids = new Set(S.jobs.keys());
+  document.querySelectorAll("select option").forEach((o) => { const run = ids.has(o.value); if (run && !o.textContent.startsWith("⏳ ")) o.textContent = "⏳ " + o.textContent; else if (!run && o.textContent.startsWith("⏳ ")) o.textContent = o.textContent.slice(2); });
+  document.querySelectorAll('[data-act="t4-ai"]').forEach((b) => { const run = S.jobs.has(S.plan?.id), t = run ? "⏳ AI กำลังร่างแผนนี้..." : "ให้ AI ร่างแผนนี้"; if (b.disabled !== run) b.disabled = run; if (b.textContent !== t) b.textContent = t; });
+  let bar = $("#jobbar"); if (!bar) { bar = document.createElement("div"); bar.id = "jobbar"; bar.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:50;background:#1f2937;color:#fff;padding:8px 12px;border-radius:10px;font-size:14px;box-shadow:0 2px 8px #0004;max-width:80vw"; document.body.appendChild(bar); }
+  const h = S.jobs.size ? `<span class="spin"></span> AI กำลังร่าง ${S.jobs.size} แผน (เบื้องหลัง): ${[...S.jobs.values()].map((j) => "แผนที่ " + j.seq).join(", ")} — ไปทำอย่างอื่นหรือกดร่างแผนอื่นต่อได้` : "";
+  bar.hidden = !S.jobs.size; if (bar.innerHTML !== h) bar.innerHTML = h;
+}
+let jmT = 0; new MutationObserver(() => { if (!jmT) jmT = requestAnimationFrame(() => { jmT = 0; if (S.jobs?.size || document.querySelector("select option")) jobMarks(); }); }).observe(document.body, { childList: true, subtree: true });
+async function startDraftJob(planId) {
+  if (S.jobs.has(planId)) return;
+  const snap = JSON.parse(JSON.stringify(S.plans.find((x) => x.id === planId) ?? S.plan)), off = jobSeq++;
+  S.jobs.set(planId, { seq: snap.seq, title: snap.title }); jobMarks();
+  toast(`เริ่มให้ AI ร่างแผนที่ ${snap.seq} แล้ว (ทำงานเบื้องหลัง · สลับใช้คีย์คนละตัวกับแผนอื่น) เลือกแผนอื่นแล้วกดร่างต่อได้เลย`, "ok");
+  try {
+    const d = await aiDraftCompute(snap, off);
+    const fresh = must(await sb.from("lesson_plans").select("*").eq("id", planId).single()), tmp = { ...fresh, sections: fresh.sections ?? {} };
+    aiDraftApply(tmp, d);
+    await updatePlanRow(planId, { sections: tmp.sections });
+    const cur = S.plan?.id === planId; await loadPlans();
+    if (cur && S.plan) { S.plan = S.plans.find((x) => x.id === planId) ?? S.plan; if ($("#t4edit")) renderPlanEditor(); }
+    toast(`✔ AI ร่างแผนที่ ${snap.seq} เสร็จแล้ว (ตรวจก่อนใช้จริง)`, "ok");
+  } catch (e) { console.error(e); toast(`แผนที่ ${snap.seq}: ${e.message ?? e}`, "err"); }
+  finally { S.jobs.delete(planId); jobMarks(); }
 }
 const PLAN_FIELDS = ["objectives.K", "objectives.P", "objectives.A", "objectives.S", "content", "key_idea", "media", "competencies.key", "sufficiency.moderation", "sufficiency.reason", "sufficiency.immunity", "sufficiency.knowledge", "sufficiency.morality", "resources.inside", "process.0", "process.1", "process.2", "process.3", "process.4", "traits", ...[0, 1, 2, 3].flatMap((i) => ["method", "tool", "criteria"].map((k) => `assessment.${i}.${k}`))];
 const pGet = (o, path) => path.split(".").reduce((x, k) => x?.[k], o);
