@@ -1317,7 +1317,7 @@ async function renderPlanEditor() {
       ${customBlocks(c).map((b, j) => cusBlockHtml(b, i, j, customBlocks(c).length)).join("") || '<div class="muted small">หน้าเปล่า — กดเลือกสิ่งที่ต้องการใส่ในหัวข้อนี้ด้านล่าง</div>'}
       <div class="card" style="padding:8px;border-style:dashed"><b class="small">＋ เพิ่มลงในหัวข้อนี้ (เลือกได้หลายอย่าง เรียงลำดับได้)</b>
         <div class="row" style="margin-top:6px">${Object.entries(CUS_KINDS).map(([k, l]) => `<button type="button" class="btn small" data-act="t4-cs-blk" data-i="${i}" data-k="${k}">${l}</button>`).join("")}</div></div>
-      <div class="row"><button type="button" class="btn small danger" data-act="t4-cs-del" data-i="${i}">🗑 ลบหัวข้อนี้</button></div></div></details>`).join("")}
+      <div class="row"><button type="button" class="btn small accent" data-act="t4-cs-prev" data-i="${i}">👁 พรีวิวหัวข้อนี้</button><button type="button" class="btn small danger" data-act="t4-cs-del" data-i="${i}">🗑 ลบหัวข้อนี้</button></div></div></details>`).join("")}
     <details class="sec" ${(sec.attachments ?? []).some((x) => (x.images ?? []).length) ? "open" : ""}><summary>13. เอกสารแนบ (ใบงาน / เกณฑ์รูบริก) <span class="muted small">— ต่อท้ายไฟล์ Word</span></summary><div class="body">
       ${(sec.attachments ?? []).map((a, i) => `<div class="card" style="padding:10px"><div class="small"><b>${i + 1}. ${esc(a.title)}</b> ${(a.images ?? []).length ? `<span class="pill ok">🖼 มีรูป ${a.images.length} รูป</span>` : '<span class="pill">ไม่มีรูป</span>'}</div>${a.hidden ? '<div><span class="pill warn">ไม่ใส่ใน Word</span> ' : "<div>"}<button type="button" class="btn small ${a.hidden ? "" : "ghost"}" data-act="t4-att-hide" data-i="${i}">${a.hidden ? "👁 เอากลับมาใส่ใน Word" : "🚫 ไม่ใส่เอกสารนี้ใน Word"}</button></div><label>ชื่อเอกสาร<input data-p="attachments.${i}.title" value="${esc(a.title)}"></label><label>เนื้อหา<textarea data-p="attachments.${i}.body" rows="8">${esc(a.body)}</textarea></label>
         ${a.ws ? wsPanel(a, i) : quickPanel(a, i) + `<button type="button" class="btn small accent" data-act="t4-ws-prep" data-i="${i}">📋 เตรียมคำสั่งสร้างรูป + เฉลย จากใบงานนี้</button>`}
@@ -1938,6 +1938,12 @@ const actions = {
     const img = await callOpenAIImage(String(bl.prompt).trim() + suffix);
     (bl.images ??= []).push(await imgToData(new File([b64Blob(img)], "cs.png", { type: "image/png" }), 1800));
     S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); toast("✔ สร้างรูปแล้ว ใส่ในหัวข้อนี้ ตรวจคำสะกดก่อนใช้", "ok");
+  }),
+  "t4-cs-prev": (b) => busy(b, async () => {
+    collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; if (!c) return;
+    const { planPreviewHtml } = await import("./preview.js"), ctx = await exportCtx(), html = await planPreviewHtml({ ...ctx, onlyCustom: c.id }, S.plan), tail = secLayout(S.plan.sections).tail.includes("c" + c.id);
+    openModal(`<h3>👁 พรีวิว: ${esc(c.title)}</h3><div class="small muted">${tail ? "หัวข้อนี้อยู่ท้ายเอกสาร (ขึ้นหน้าใหม่ หลังเอกสารแนบ)" : "หัวข้อนี้อยู่ในตัวแผน ตามลำดับแท็บ"} · หน้าตาใน Word/PDF ใกล้เคียงนี้</div>
+      <div class="pg" style="max-height:65vh;overflow:auto;background:#fff;border:1px solid var(--line);padding:12px;margin:8px 0">${html}</div><div class="row"><button class="btn" data-act="close-modal">ปิด</button></div>`);
   }),
   "t4-cs-bdel": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)]; if (!confirm("ลบส่วนนี้?")) return; customBlocks(c).splice(Number(b.dataset.j), 1); S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); },
   "t4-cs-bmv": async (b) => { collectPlan(); const c = S.plan.sections.custom[Number(b.dataset.i)], a = customBlocks(c), j = Number(b.dataset.j), t = j + Number(b.dataset.d); if (t < 0 || t >= a.length) return; [a[j], a[t]] = [a[t], a[j]]; S.ptab = { id: S.plan.id, n: 200 + c.id }; await savePlan(); renderPlanEditor(); },
