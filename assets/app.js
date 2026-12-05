@@ -1398,7 +1398,7 @@ function planTabsInit(box) {
   const baseN = Math.max(...tabs.filter((t) => t.n < 200).map((t) => t.n), 0); tabs.forEach((t) => { t.disp = t.n >= 200 ? baseN + (sec.custom ?? []).findIndex((c) => 200 + c.id === t.n) + 1 : t.n; const t0 = t.sm?.firstChild; if (t0?.nodeType === 3) t0.nodeValue = t0.nodeValue.replace(/^\s*\d+\./, t.disp + "."); });
   const cur = S.ptab?.id === S.plan.id && tabs.some((t) => t.n === S.ptab.n) ? S.ptab.n : tabs[0].n;
   const bar = document.createElement("div"); bar.className = "ptabs"; bar.innerHTML = tabs.map((t) => `<button type="button" class="ptab${isZ(t.n) ? " z" : ""}" data-ptn="${t.n}"><b>${t.disp}</b>${esc(t.lb)}</button>`).join("")
-    + '<button type="button" class="ptab ptadd" data-act="t4-cs-add"><b>＋</b>เพิ่มหัวข้อ</button><div class="ptleg small"><span class="ptd s-done"></span>สร้างแล้ว <span class="ptd s-part"></span>สร้างไม่เสร็จ <span class="ptd s-none"></span>ยังไม่สร้าง · ลากแท็บเพื่อเรียงลำดับ (Word/PDF ตามนี้) <button type="button" class="btn small ghost" data-act="t4-ord-all">ใช้ลำดับนี้กับทุกแผนในหน่วย</button></div>';
+    + '<button type="button" class="ptab ptadd" data-act="t4-cs-add"><b>＋</b>เพิ่มหัวข้อ</button><div class="ptleg small"><span class="ptd s-done"></span>สร้างแล้ว <span class="ptd s-part"></span>สร้างไม่เสร็จ <span class="ptd s-none"></span>ยังไม่สร้าง · ลากแท็บเพื่อเรียงลำดับ (Word/PDF ตามนี้) <br>ย้ายแท็บที่เลือก (ข้อ 1–12 และหัวข้อเพิ่ม): <button type="button" class="btn small" data-act="t4-tab-mv" data-d="-1">◀ ซ้าย</button> <button type="button" class="btn small" data-act="t4-tab-mv" data-d="1">ขวา ▶</button> <button type="button" class="btn small ghost" data-act="t4-ord-all">ใช้ลำดับนี้กับทุกแผนในหน่วย</button></div>';
   card.insertBefore(bar, dets[0]);
   const paint = () => { const sc = S.plan?.sections ?? sec; bar.querySelectorAll(".ptab[data-ptn]").forEach((b) => { const t = tabs.find((x) => x.n === Number(b.dataset.ptn)); b.className = "ptab" + (b.classList.contains("z") ? " z" : "") + " s-" + ptState(t.n, sc, t.d) + (Number(b.dataset.ptn) === S.ptab?.n ? " on" : ""); }); };
   const show = (n) => { S.ptab = { id: S.plan.id, n }; tabs.forEach((t) => { const on = t.n === n; t.d.style.display = on ? "" : "none"; if (on) t.d.open = true; }); paint(); };
@@ -1412,7 +1412,8 @@ function planTabsInit(box) {
     const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".ptab.z"); bar.querySelectorAll(".over").forEach((x) => x.classList.remove("over"));
     dg.over = t && t !== dg.b ? t : null; if (dg.over) dg.over.classList.add("over");
   });
-  const endDrag = async () => {
+  const endDrag = async () => { try { await endDrag0(); } catch (e) { toast("ลากไม่สำเร็จ: " + (e.message ?? e), "err"); } };
+  const endDrag0 = async () => {
     if (!dg) return; const d = dg; dg = null; d.b.classList.remove("drag"); bar.querySelectorAll(".over").forEach((x) => x.classList.remove("over"));
     setTimeout(() => { bar._drag = false; }, 50); if (!d.on || !d.over) return;
     try { collectPlan(); } catch {}
@@ -1420,6 +1421,7 @@ function planTabsInit(box) {
     cur.splice(from, 1); cur.splice(cur.indexOf(z) + (from < to ? 1 : 0), 0, a); sc.order = cur; await savePlan(); renderPlanEditor(); toast("เรียงลำดับแท็บแล้ว (Word/PDF ตามนี้)", "ok");
   };
   const idN2 = (el) => { const n = Number(el.dataset.ptn); return n >= 200 ? "c" + (n - 200) : n; };
+  bar.addEventListener("dragstart", (e) => e.preventDefault()); bar.addEventListener("selectstart", (e) => e.preventDefault());
   bar.addEventListener("pointerup", endDrag); bar.addEventListener("pointercancel", () => { dg = null; bar.querySelectorAll(".drag,.over").forEach((x) => x.classList.remove("drag", "over")); });
   let tm; box.addEventListener("focusout", () => { clearTimeout(tm); tm = setTimeout(() => { if (!bar.isConnected) return; try { collectPlan(); } catch {} paint(); }, 300); });
   dets.forEach((d) => d.querySelector(":scope > summary")?.addEventListener("click", (e) => { if (!e.target.closest("button,a,input,label,select")) e.preventDefault(); })); // ไม่ให้พับหัวข้อที่กำลังดูโดยไม่ตั้งใจ
@@ -1879,6 +1881,12 @@ const actions = {
   "t4-cs-del": async (b) => {
     collectPlan(); const sec = S.plan.sections, i = Number(b.dataset.i), c = sec.custom?.[i]; if (!c || !confirm(`ลบหัวข้อ "${c.title}" ?`)) return;
     sec.custom.splice(i, 1); sec.order = (sec.order ?? []).filter((x) => x !== "c" + c.id); S.ptab = { id: S.plan.id, n: 1 }; await savePlan(); renderPlanEditor(); toast("ลบหัวข้อแล้ว", "ok");
+  },
+  "t4-tab-mv": async (b) => {
+    collectPlan(); const sec = S.plan.sections, n = S.ptab?.id === S.plan.id ? S.ptab.n : 0;
+    if (!(n >= 1 && n <= 12) && n < 201) { toast("เลือกแท็บข้อ 1–12 หรือหัวข้อที่เพิ่มก่อน แล้วกดย้าย", "err"); return; }
+    const id = n >= 200 ? "c" + (n - 200) : n, cur = secOrder(sec), f = cur.indexOf(id), t = f + Number(b.dataset.d); if (f < 0 || t < 0 || t >= cur.length) return;
+    [cur[f], cur[t]] = [cur[t], cur[f]]; sec.order = cur; await savePlan(); renderPlanEditor();
   },
   "t4-cs-add": () => {
     collectPlan(); openModal(`<h3>＋ เพิ่มหัวข้อใหม่</h3><label>ชื่อหัวข้อ<input id="csT" placeholder="เช่น ใบความรู้กติกาตะกร้อ"></label>
