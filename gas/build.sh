@@ -11,8 +11,9 @@ sed -i 's#url(assets/fonts/THSarabunNew-webfont.woff)#url(${window.__F.r})#; s#u
 sed -i 's#"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"#"gemini-3.6-flash", "gemini-3.8-flash"#' assets/app.js
 sed -i 's#st.ai_model ?? "gemini-2.5-flash"#(/^gemini-2\\.5/.test(st.ai_model || "") ? "gemini-3.7-flash" : (st.ai_model || "gemini-3.7-flash"))#' assets/app.js
 sed -i 's#\$("\#sModel").value.trim() || "gemini-2.5-flash"#$("\#sModel").value.trim() || "gemini-3.7-flash"#' assets/app.js
+sed -i 's#ยังไม่ได้ตั้งคีย์ OPENAI_API_KEY ใน Supabase#ยังไม่ได้ใส่คีย์ OpenAI ที่หน้าตั้งค่า (การ์ดคีย์ OpenAI)#g' assets/app.js
 sed -i 's#navigator.serviceWorker.register("sw.js")#Promise.resolve()#' assets/app.js
-sed -i 's#^  \${refCard()}$#  ${refCard()}\n  ${window.__driveCard?.() ?? ""}#' assets/app.js
+sed -i 's#^  \${refCard()}$#  ${refCard()}\n  ${window.__driveCard?.() ?? ""}\n  ${window.__oaCard?.() ?? ""}#' assets/app.js
 sed -i 's#\$("\#t7").innerHTML = `$#$("\#t7").innerHTML = `${window.__needCard?.() ?? ""}#' assets/app.js
 sed -i 's#^async function fetchOfficial(subject, grade, curriculum) {$#async function fetchOfficial(subject, grade, curriculum) {\n  if (window.__extractCurr) { const x = await window.__extractCurr(subject, grade, curriculum); if (x) return { standards: x.standards, indicators: x.indicators, expect: null }; }#' assets/app.js
 echo 'window.__S = S;' >> assets/app.js

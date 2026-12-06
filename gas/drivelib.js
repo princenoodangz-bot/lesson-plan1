@@ -120,3 +120,19 @@ document.addEventListener("change", async (e) => {
   if (b.checked && (state.refs || []).filter((r) => r.active).length >= 3) { b.checked = false; return toast("ให้ AI ใช้ได้ไม่เกิน 3 รายการ"); }
   await sb.from("drive_refs").update({ active: b.checked }).eq("id", b.dataset.id); await load(); drawNow();
 });
+
+// ---- คีย์ OpenAI (สร้างรูปใบงาน) เก็บฝั่งเซิร์ฟเวอร์ ไม่ส่งกลับมาที่หน้าเว็บ ----
+const oa = { has: null, tail: "" };
+const oaInner = () => oa.has === null ? '<h3>คีย์ OpenAI (สร้างรูปใบงาน)</h3><p class="muted small">กำลังตรวจ...</p>'
+  : `<h3>คีย์ OpenAI (สร้างรูปใบงาน)</h3><p class="muted small">ใช้เมื่อกดให้ ChatGPT สร้างรูปในแผน ไม่ใส่ก็ใช้ระบบอื่นได้ (คัดลอกคำสั่งไปวางเอง) · เก็บไว้ในโปรเจกต์ของคุณเท่านั้น</p>
+  ${oa.has ? `<p>✅ ตั้งคีย์แล้ว (ลงท้าย ${esc(oa.tail)})</p><div class="row"><button type="button" class="btn small danger" data-act="oa-clear">ลบคีย์</button></div>`
+  : '<div class="row"><input id="oaKey" type="password" placeholder="sk-..." autocomplete="off" style="flex:1"><button type="button" class="btn small primary" data-act="oa-save">บันทึกคีย์</button></div>'}`;
+const oaDraw = () => { const el = document.getElementById("oaCard"); if (el) el.innerHTML = oaInner(); };
+window.__oaCard = () => { if (oa.has === null) gsr("oaStatus").then((r) => { oa.has = r.has; oa.tail = r.tail; oaDraw(); }).catch(() => { oa.has = false; oaDraw(); }); return `<div class="card" id="oaCard">${oaInner()}</div>`; };
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest?.("[data-act='oa-save'],[data-act='oa-clear']"); if (!b) return;
+  try { b.disabled = true;
+    const r = b.dataset.act === "oa-save" ? await gsr("oaSave", document.getElementById("oaKey").value) : await gsr("oaClear");
+    oa.has = r.has; oa.tail = r.tail; oaDraw(); toast(r.has ? "บันทึกคีย์ OpenAI แล้ว" : "ลบคีย์แล้ว");
+  } catch (err) { b.disabled = false; toast(err.message); }
+});

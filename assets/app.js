@@ -57,7 +57,7 @@ const S = {
 };
 const subjName = (id) => S.subjects.find((s) => s.id === id)?.name ?? "";
 const curName = (id) => S.curricula.find((c) => c.id === id)?.id ?? id;
-const saveSel = () => localStorage.setItem("lp_sel", JSON.stringify({ cs: S.cs?.id, course: S.course?.id, unit: S.unit?.id, tab: S.tab }));
+const saveSel = () => { try { localStorage.setItem("lp_sel", JSON.stringify({ cs: S.cs?.id, course: S.course?.id, unit: S.unit?.id, tab: S.tab })); } catch {} };
 
 // ---------- auth ----------
 function demoBanner() {

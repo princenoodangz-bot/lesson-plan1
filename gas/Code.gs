@@ -344,7 +344,15 @@ function keyCheck_(b) {
   if (g.status === 503) return { status: 200, body: { state: 'net', message: 'คีย์ใช้ได้ แต่ Google กำลังคนใช้เยอะ (503) ลองใหม่ภายหลัง' } };
   return { status: 200, body: { state: 'error', message: 'Google ตอบ ' + g.status, detail: err.substr(0, 200) } };
 }
-// OpenAI key: ใส่ที่ Project Settings > Script properties ชื่อ OPENAI_API_KEY
+// OpenAI key: เก็บใน Script properties (ครูใส่ที่หน้าตั้งค่า ไม่ส่งกลับไปที่หน้าเว็บ)
+function oaStatus() { var k = PropertiesService.getScriptProperties().getProperty('OPENAI_API_KEY'); return { has: !!k, tail: k ? k.slice(-4) : '' }; }
+function oaSave(key) {
+  key = String(key || '').trim(); if (!/^sk-[\w-]{20,}$/.test(key)) throw new Error('รูปแบบคีย์ไม่ถูกต้อง (ขึ้นต้นด้วย sk-)');
+  var m = oaModels_(key); if (!m.ok) throw new Error('OpenAI ไม่รับคีย์นี้ (' + m.status + ') ' + (m.error || ''));
+  if (!m.models.length) throw new Error('คีย์นี้ยังใช้โมเดลสร้างรูปไม่ได้ (ต้องเติมเงินหรือยืนยันองค์กรที่ OpenAI ก่อน)');
+  PropertiesService.getScriptProperties().setProperty('OPENAI_API_KEY', key); return oaStatus();
+}
+function oaClear() { PropertiesService.getScriptProperties().deleteProperty('OPENAI_API_KEY'); return oaStatus(); }
 function oaModels_(key) {
   var r = UrlFetchApp.fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true });
   var t = {}; try { t = JSON.parse(r.getContentText()); } catch (e) {}
@@ -354,7 +362,7 @@ function oaModels_(key) {
 function oaPick_(ids) { var P = ['gpt-image-2.6-sunburst', 'gpt-image-2.5-sunburst', 'gpt-image-2', 'gpt-image-1.5', 'gpt-image-1', 'gpt-image-2.6-flare', 'gpt-image-2.5-flare', 'gpt-image-1-mini']; for (var i = 0; i < P.length; i++) if (ids.indexOf(P[i]) >= 0) return P[i]; return ids.slice().sort().reverse()[0]; }
 function openaiImage_(b) {
   var key = PropertiesService.getScriptProperties().getProperty('OPENAI_API_KEY');
-  if (!key) return { status: 400, body: { error: 'NO_KEY: ยังไม่ได้ใส่ OPENAI_API_KEY ใน Project Settings > Script properties' } };
+  if (!key) return { status: 400, body: { error: 'NO_KEY: ยังไม่ได้ใส่คีย์ OpenAI ที่หน้าตั้งค่า (การ์ด "คีย์ OpenAI")' } };
   var m = oaModels_(key);
   if (b.ping) return { status: 200, body: { ok: m.ok && m.models.length > 0, status: m.status, models: m.models, model: m.models.length ? oaPick_(m.models) : null, error: m.ok ? (m.models.length ? undefined : 'คีย์นี้ไม่มีสิทธิ์ใช้โมเดลสร้างรูป (gpt-image) ต้องยืนยันองค์กร (Organization Verification) ที่ OpenAI') : m.error } };
   var quality = ['low', 'medium', 'high'].indexOf(b.quality) >= 0 ? b.quality : 'medium', prompt = String(b.prompt || '').substr(0, 12000);
