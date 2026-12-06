@@ -214,6 +214,7 @@ function aiGenerate_(b) {
   var nowIso = new Date().toISOString();
   var ready = isImg ? keys : keys.filter(function (k) { return !k.exhausted_until || k.exhausted_until < nowIso; });
   var cooling = isImg ? [] : keys.filter(function (k) { return k.exhausted_until && k.exhausted_until >= nowIso; });
+  var ko = Number(b.key_offset) || 0; if (ko > 0 && ready.length > 1) ready = ready.slice(ko % ready.length).concat(ready.slice(0, ko % ready.length)); // งานร่างแผนพร้อมกัน เริ่มคนละคีย์
   var order = ready.concat(cooling), attempts = [], today = ptDate_();
   if (b.action === 'list_models') {
     for (var i = 0; i < order.length; i++) {
