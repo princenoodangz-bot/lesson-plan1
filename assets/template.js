@@ -49,6 +49,9 @@ export const SECTIONS = [
   { n: 11, title: "แหล่งการเรียนรู้" },
   { n: 12, title: "การวัดและประเมินผลการเรียนรู้" },
 ];
+export const SEC_DEFAULT = SECTIONS.map((x) => x.title);
+// แม่แบบแผนของโรงเรียน: เปลี่ยนชื่อหัวข้อ 1–12 ทั้งระบบ (หน้าเขียนแผน พรีวิว Word) ส่ง {} เพื่อกลับเป็นชื่อมาตรฐาน
+export const setSecTitles = (labels = {}) => SECTIONS.forEach((x, i) => { x.title = labels[x.n] || SEC_DEFAULT[i]; });
 
 // ลำดับหัวข้อ 1–12 + หัวข้อที่ครูเพิ่มเอง ("c<id>") ที่ลากเรียงไว้ (sec.order) — หัวข้อที่ขาดจะต่อท้ายตามลำดับเดิม
 export const secLayout = (sec) => { // zone = หัวข้อ 1–12 + หัวข้อเพิ่มที่อยู่ก่อนเอกสารแนบ · tail = หัวข้อเพิ่มที่ลากไปไว้ท้ายเอกสาร (หลังเอกสารแนบ, c.end)
@@ -227,7 +230,7 @@ ${lines(indicators)}${withMaterial(material)}
 ตอบเป็น JSON: {"key_idea":"..."}`;
 }
 
-export function promptPlan({ school, subject, grade, courseCode, unit, plan, indicators, siblings = [], brief = "" }) {
+export function promptPlan({ school, subject, grade, courseCode, unit, plan, indicators, siblings = [], brief = "", extra = [], renamed = [] }) {
   const at = siblings.findIndex((t) => t.id === plan.id);
   const ctxLine = `${brief ? `\nจุดมุ่งหมายของแผนนี้ในลำดับการสอน: ${brief}` : ""}${siblings.length > 1 && at >= 0 ? `\nลำดับแผนทั้งหน่วย (แผนนี้คือแผนที่ ${at + 1} จาก ${siblings.length}):\n${siblings.map((t, i) => `${i + 1}) ${t.title}`).join("\n")}\nให้เนื้อหาแผนนี้ต่อเนื่องจากแผนก่อนหน้า (ไม่สอนซ้ำสิ่งที่แผนก่อนสอนไปแล้ว ให้ต่อยอด) และเตรียมผู้เรียนสู่แผนถัดไป` : ""}`;
   return `ร่างแผนการจัดการเรียนรู้รายคาบ
@@ -248,7 +251,7 @@ ${lines(indicators)}${skillGuide(indicators)}
 การวัดและประเมินผลต้องมี 4 รายการ: พุทธิพิสัย (K), ทักษะ/กระบวนการ (P), จิตพิสัย (A), คุณลักษณะอันพึงประสงค์
 คุณลักษณะอันพึงประสงค์ เลือกจากรายการนี้เท่านั้น: ${TRAITS.join(", ")}
 
-ตอบเป็น JSON รูปแบบนี้เท่านั้น (ค่าเป็นข้อความภาษาไทย ใช้ \\n แยกบรรทัด):
+${renamed.length ? `โรงเรียนนี้เรียกหัวข้อมาตรฐานว่า: ${renamed.map((r) => `"${r.std}" = "${r.label}"`).join(", ")} (ยังเขียนลงช่อง JSON เดิม แต่เนื้อหาให้เหมาะกับชื่อหัวข้อของโรงเรียน)\n` : ""}${extra.length ? `โรงเรียนนี้มีหัวข้อเพิ่มในแผน: ${extra.map((x) => `"${x}"`).join(", ")} ให้เขียนเนื้อหาแต่ละหัวข้อนี้ลงใน "extra" เป็นอ็อบเจ็กต์ ชื่อหัวข้อ → ข้อความ (ชื่อหัวข้อต้องตรงตามนี้ทุกตัวอักษร)\n` : ""}ตอบเป็น JSON รูปแบบนี้เท่านั้น (ค่าเป็นข้อความภาษาไทย ใช้ \\n แยกบรรทัด):
 {"objectives":{"K":"...","P":"...","A":"..."},
 "content":"สาระการเรียนรู้ ขึ้นต้นด้วย - ทีละบรรทัด",
 "key_idea":"...",

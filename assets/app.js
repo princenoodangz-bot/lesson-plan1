@@ -6,7 +6,7 @@ import { fixRubricNumbers, parseAttachment as parseAtt, ROSTER_PREFIX, promptCen
 import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHERS, EQUIP, EPOS_LABEL } from "./diagram.js";
 import { qrSvg } from "./qr.js";
 import {
-  withMaterial, stripQA, secOrder, secLayout, customBlocks, CUS_KINDS, newBlock, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
+  withMaterial, stripQA, SEC_DEFAULT, setSecTitles, secOrder, secLayout, customBlocks, CUS_KINDS, newBlock, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
   emptySections, promptCards, CARD_STYLE, WS_KINDS, promptWorksheetKinds, promptWorksheetKind, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptPlanRequest, promptField, promptAttachments,
 } from "./template.js";
 
@@ -145,6 +145,7 @@ async function loadAll() {
   ]);
   S.subjects = must(sj); S.curricula = must(cu); S.settings = must(st);
   S.curStructs = must(cs); S.courses = must(co); S.keys = must(ks);
+  await loadTpl();
   let sel = {}; try { sel = JSON.parse(localStorage.getItem(wsk("lp_sel")) || "{}"); } catch {}
   S.cs = S.curStructs.find((x) => x.id === sel.cs) ?? null;
   try { const sf = Number(localStorage.getItem(wsk("lp_subj"))); S.subjF = S.subjects.some((x) => x.id === sf) ? sf : null; } catch { S.subjF = null; }
@@ -347,7 +348,7 @@ function go(tab) {
   $$(".step").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   const c = S.course ? `${subjName(S.course.subject_id)} ป.${S.course.grade} · ${S.course.curriculum_id}` : S.cs ? `${subjName(S.cs.subject_id)} ป.${S.cs.grade} · ${S.cs.curriculum_id}` : "";
   $("#crumb").textContent = c; drawWsBar(); drawSubjBar();
-  ({ t12: render12, t11: render11, t10: render10, t1: render1, t2: render2, t3: render3, t4: render4, t5: render5, t6: render6, t7: render7, t8: render8, t9: render9, t0: render0 })[tab]();
+  ({ t13: render13, t12: render12, t11: render11, t10: render10, t1: render1, t2: render2, t3: render3, t4: render4, t5: render5, t6: render6, t7: render7, t8: render8, t9: render9, t0: render0 })[tab]();
 }
 $("#steps").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); });
 
@@ -891,7 +892,7 @@ async function splitPlans(ids) {
   const set = new Set(ids), out = [];
   for (const p of S.plans) {
     const n = Math.round(num(p.hours));
-    if (set.has(p.id) && n > 1) for (let i = 1; i <= n; i++) out.push({ src: p, row: { unit_id: p.unit_id, title: `${p.title} (คาบที่ ${i}/${n})`, hours: 1, indicator_codes: p.indicator_codes ?? [], sections: { ...emptySections(), brief: `${p.title} — ${periodRole(i, n)}.${PERIOD_RULE}` } } });
+    if (set.has(p.id) && n > 1) for (let i = 1; i <= n; i++) out.push({ src: p, row: { unit_id: p.unit_id, title: `${p.title} (คาบที่ ${i}/${n})`, hours: 1, indicator_codes: p.indicator_codes ?? [], sections: { ...newSections(), brief: `${p.title} — ${periodRole(i, n)}.${PERIOD_RULE}` } } });
     else out.push({ src: p, keep: true });
   }
   // เลขลำดับมี unique (unit_id, seq): ย้ายของเดิมออกไปช่วงสูงก่อน แล้วค่อยใส่เลขใหม่
@@ -1912,7 +1913,7 @@ async function readCompetencyDoc(file, name, progress) {
   return { competencies: out };
 }
 function refCard() {
-  const refs = S.refs && S.refs.filter((x) => x.kind !== "roster");
+  const refs = S.refs && S.refs.filter((x) => x.kind !== "roster" && x.kind !== "plan_template");
   return `<div class="card"><h3>📚 คลังเอกสารอ้างอิง (ส่วนตัว)</h3>
     <p class="muted small">อัปโหลดคู่มือประเมินสมรรถนะ (PDF) ให้ AI อ่านครั้งเดียว ระบบเก็บไว้ในบัญชีของคุณเท่านั้น แล้วใช้เป็นฐานเมื่อกด "AI เขียนเกณฑ์" ของแบบประเมินสมรรถนะผู้เรียน (ใช้เวลาประมาณ 1-3 นาที)</p>
     <div class="grid"><label>ชื่อเอกสาร<input id="refTitle" placeholder="เช่น คู่มือประเมินสมรรถนะ ป.6 (สทศ.)"></label><label>ไฟล์ PDF (ไม่เกิน 15MB)<input id="refFile" type="file" accept="application/pdf"></label></div>
@@ -2452,7 +2453,7 @@ const actions = {
     let seq = S.plans.at(-1)?.seq ?? 0;
     for (const it of list) {
       const codes = (it.indicator_codes ?? []).filter((x) => valid.has(x));
-      must(await sb.from("lesson_plans").insert({ unit_id: S.unit.id, seq: ++seq, title: String(it.title ?? `แผนที่ ${seq}`), hours: 1, indicator_codes: codes.length ? codes : S.unit.indicator_codes, sections: emptySections() }));
+      must(await sb.from("lesson_plans").insert({ unit_id: S.unit.id, seq: ++seq, title: String(it.title ?? `แผนที่ ${seq}`), hours: 1, indicator_codes: codes.length ? codes : S.unit.indicator_codes, sections: newSections() }));
     }
     await loadPlans(); render4(); toast(`วางหัวข้อ ${list.length} แผนแล้ว ตรวจและแก้ชื่อได้ในตาราง แล้วกด “เขียนแผน →”`, "ok");
   }),
@@ -2471,7 +2472,7 @@ const actions = {
     const valid = new Set(S.unit.indicator_codes); let seq = replace ? 0 : S.plans.at(-1)?.seq ?? 0;
     for (const it of list) {
       const codes = (it.indicator_codes ?? []).filter((x) => valid.has(x));
-      must(await sb.from("lesson_plans").insert({ unit_id: S.unit.id, seq: ++seq, title: String(it.title ?? `แผนที่ ${seq}`), hours: 1, indicator_codes: codes.length ? codes : S.unit.indicator_codes, sections: { ...emptySections(), brief: String(it.note ?? "").trim() } }));
+      must(await sb.from("lesson_plans").insert({ unit_id: S.unit.id, seq: ++seq, title: String(it.title ?? `แผนที่ ${seq}`), hours: 1, indicator_codes: codes.length ? codes : S.unit.indicator_codes, sections: { ...newSections(), brief: String(it.note ?? "").trim() } }));
     }
     S.plan = null; await loadPlans(); render4(); toast(`สร้าง ${list.length} แผนแล้ว ตรวจชื่อ/ตัวชี้วัดในตาราง แล้วกด “เขียนแผน →” ทีละแผน`, "ok");
   }),
@@ -2487,7 +2488,7 @@ const actions = {
       const valid = new Set(S.unit.indicator_codes);
       for (let i = 0; i < list.length; i++) {
         const codes = (list[i].indicator_codes ?? []).filter((x) => valid.has(x));
-        must(await sb.from("lesson_plans").insert({ unit_id: S.unit.id, seq: i + 1, title: String(list[i].title ?? `แผนที่ ${i + 1}`), hours: 1, indicator_codes: codes.length ? codes : S.unit.indicator_codes, sections: emptySections() }));
+        must(await sb.from("lesson_plans").insert({ unit_id: S.unit.id, seq: i + 1, title: String(list[i].title ?? `แผนที่ ${i + 1}`), hours: 1, indicator_codes: codes.length ? codes : S.unit.indicator_codes, sections: newSections() }));
       }
       await loadPlans();
     }
@@ -2641,7 +2642,7 @@ const actions = {
   "t4-pick": (b) => { S.plan = S.plans.find((p) => p.id === b.dataset.id); go("t5"); },
   "t4-add": (b) => busy(b, async () => {
     const seq = (S.plans.at(-1)?.seq ?? 0) + 1;
-    const row = must(await sb.from("lesson_plans").insert({ unit_id: S.unit.id, seq, title: "แผนใหม่", hours: 1, indicator_codes: S.unit.indicator_codes, sections: emptySections() }).select().single());
+    const row = must(await sb.from("lesson_plans").insert({ unit_id: S.unit.id, seq, title: "แผนใหม่", hours: 1, indicator_codes: S.unit.indicator_codes, sections: newSections() }).select().single());
     await loadPlans(); S.plan = S.plans.find((p) => p.id === row.id); render4();
   }),
   "t5-qa": (b) => { const t = document.querySelector(`[data-p="${b.dataset.path}"]`); if (!t) return; t.value = (t.value.replace(/\s+$/, "") + '\n- คำถาม: ""\n- ตัวอย่างคำตอบของนักเรียน: ""').replace(/^\n/, ""); t.focus(); },
@@ -2995,7 +2996,9 @@ function splitProcess(v) {
 }
 function planFromOut(out, prev) {
   const base = emptySections(), lines = (v) => Array.isArray(v) ? v.join("\n") : String(v ?? "");
-  const r = planFromOut0(out, prev, base, lines); cleanQA(r); return r;
+  const r = planFromOut0(out, prev, base, lines); cleanQA(r);
+  if (out.extra && typeof out.extra === "object") for (const c of r.custom ?? []) { const t = out.extra[c.title]; if (!t) continue; const bl = customBlocks(c), tb = bl.find((x) => x.k === "text"); if (tb && !String(tb.v ?? "").trim()) tb.v = Array.isArray(t) ? t.join("\n") : String(t); else if (!tb) bl.unshift({ k: "text", v: String(t) }); }
+  delete r.extra; return r;
 }
 function planFromOut0(out, prev, base, lines) {
   return {
@@ -3018,6 +3021,7 @@ async function aiDraftCompute(plan, keyOffset) {
     school: S.settings?.school_name, subject: subjName(c.subject_id), grade: c.grade, courseCode: c.course_code, unit: S.unit,
     plan, indicators: all.filter((i) => plan.indicator_codes.includes(i.code)),
     siblings: S.plans.filter((x) => x.unit_id === plan.unit_id).map((x) => ({ id: x.id, title: x.title })), brief: plan.sections?.brief ?? "",
+    extra: tplExtra(), renamed: tplRenamed(),
   }), { keyOffset });
   const draft = { out, focus: null }, f = plan.sections?.focus;
   // ข้อ 8: ให้ AI เลือก 3Rs 8Cs ให้เอง (เฉพาะเมื่อครูยังไม่ได้ติ๊ก; ถ้าพลาดก็ข้าม)
@@ -3314,7 +3318,7 @@ Object.assign(actions, {
         for (let i = 0; i < urows.length; i++) {
           const r = urows[i], src = READ.rows[READ.rows.indexOf(READ.rows.filter((x) => x.kind === "unit")[i])];
           const u = must(await sb.from("units").insert({ course_structure_id: c.id, source_row_id: r.id, seq: (sem ? 200000 : 0) + i + 1, semester: r.semester, name: r.name, indicator_codes: r.indicator_codes, hours: Math.max(1, r.hours), score_weight: r.score_weight }).select().single());
-          const ps = (src?.plans ?? []).map((p, k) => ({ unit_id: u.id, seq: k + 1, title: p.title, hours: p.hours, indicator_codes: (p.indicator_codes ?? []).length ? p.indicator_codes : r.indicator_codes, sections: emptySections() }));
+          const ps = (src?.plans ?? []).map((p, k) => ({ unit_id: u.id, seq: k + 1, title: p.title, hours: p.hours, indicator_codes: (p.indicator_codes ?? []).length ? p.indicator_codes : r.indicator_codes, sections: newSections() }));
           if (ps.length) { must(await sb.from("lesson_plans").insert(ps)); np += ps.length; }
         }
         if (sem) await renumber("units", c.id);
@@ -3331,6 +3335,106 @@ Object.assign(actions, {
   "bk-ai-extra": (b) => busy(b, async () => { const x = BK.book.data.extra[Number(b.dataset.i)]; if (!x.name) throw new Error("ใส่ชื่อรายวิชาก่อน"); await bkRun([[`รายวิชาเพิ่มเติม ${x.name}`, async () => { const o = await bkRetry(() => callAI(promptExtraDesc({ subject: bkSub(), grade: x.grade, name: x.name, hours: x.hours, note: x.note }))); x.desc = String(o.text ?? ""); }]]); }),
   "bk-next": () => go("t2"),
 });
+// =====================================================================
+// แท็บ 13 — แผนตัวอย่าง / แม่แบบหัวข้อแผนของโรงเรียน (เก็บใน reference_docs kind="plan_template" ต่อชุด)
+// =====================================================================
+const TPL = { row: null, items: null, v: "" };
+const TPL_HID = [3, 4, 5, 6, 7, 8, 9, 10, 11];
+const T13 = { items: null, src: "" };
+const tplDefault = () => SEC_DEFAULT.map((label, i) => ({ n: i + 1, label }));
+async function loadTpl() {
+  try {
+    const rows = must(await sb.from("reference_docs").select("id,title,kind,source_name,data,created_at").eq("kind", "plan_template")).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    TPL.row = rows[0] ?? null; TPL.items = TPL.row?.data?.items ?? null; TPL.v = TPL.row?.data?.ver ?? "";
+  } catch { TPL.row = null; TPL.items = null; TPL.v = ""; }
+  setSecTitles(Object.fromEntries((TPL.items ?? []).filter((x) => !x.x).map((x) => [x.n, x.label])));
+}
+const tplExtra = () => (TPL.items ?? []).filter((x) => x.x).map((x) => x.label);
+const tplRenamed = () => (TPL.items ?? []).filter((x) => !x.x && x.label && x.label !== SEC_DEFAULT[x.n - 1]).map((x) => ({ std: SEC_DEFAULT[x.n - 1], label: x.label }));
+// ใช้แม่แบบกับ sections ของแผน (ลำดับ/ซ่อน/หัวข้อเพิ่ม) ไม่แตะเนื้อหาที่เขียนไว้
+function tplApplySec(sec, items = TPL.items, ver = TPL.v) {
+  if (!items) return sec;
+  const s = { ...sec }; s.custom = [...(s.custom ?? [])]; let id = Math.max(0, ...s.custom.map((c) => c.id ?? 0)); const idOf = {};
+  for (const it of items) if (it.x) { let c = s.custom.find((x) => x.title === it.label); if (!c) { c = { id: ++id, title: it.label, blocks: [{ k: "text", v: "" }] }; s.custom.push(c); } idOf[it.label] = c.id; }
+  s.order = items.map((it) => (it.x ? "c" + idOf[it.label] : it.n));
+  s.hide = { ...(s.hide ?? {}) }; for (const it of items) if (!it.x && TPL_HID.includes(it.n)) s.hide[it.n] = !!it.hide;
+  s._tpl = ver; return s;
+}
+const newSections = () => tplApplySec(emptySections());
+async function tplBulk(items, ver) {
+  const cids = S.courses.map((c) => c.id); if (!cids.length) return 0;
+  const uids = must(await sb.from("units").select("id").in("course_structure_id", cids)).map((u) => u.id); if (!uids.length) return 0;
+  let n = 0;
+  if (!DEMO) {
+    try {
+      const rows = must(await sb.from("lesson_plans").select("id,lo:sections->order,lh:sections->hide,lc:sections->custom").in("unit_id", uids));
+      for (const r of rows) { const o = tplApplySec({ order: r.lo ?? undefined, hide: r.lh ?? {}, custom: r.lc ?? [] }, items, ver); must(await sb.rpc("plan_set_layout", { p_id: r.id, p_order: o.order, p_hide: o.hide, p_custom: o.custom, p_ver: ver })); n++; }
+      return n;
+    } catch (e) { console.warn("light apply failed, falling back", e); n = 0; }
+  }
+  for (const r of must(await sb.from("lesson_plans").select("id").in("unit_id", uids))) {
+    const full = must(await sb.from("lesson_plans").select("id,sections").eq("id", r.id).single());
+    must(await sb.from("lesson_plans").update({ sections: tplApplySec(full.sections ?? {}, items, ver) }).eq("id", r.id)); n++;
+  }
+  return n;
+}
+function t13Collect() {
+  if (!T13.items) return;
+  $$("[data-ti]").forEach((el) => { const it = T13.items[Number(el.dataset.ti)]; if (it) it.label = el.value.trim() || (it.n ? SEC_DEFAULT[it.n - 1] : it.label); });
+  $$("[data-th]").forEach((el) => { const it = T13.items[Number(el.dataset.th)]; if (it) it.hide = el.checked; });
+}
+function render13() {
+  const el = $("#t13"); T13.items ??= JSON.parse(JSON.stringify(TPL.items ?? tplDefault()));
+  const rows = T13.items.map((it, i) => `<tr><td>${i + 1}</td><td class="small">${it.x ? "หัวข้อเพิ่ม (ไม่มีในมาตรฐาน)" : `${it.n}. ${esc(SEC_DEFAULT[it.n - 1])}`}</td>
+    <td><input data-ti="${i}" value="${esc(it.label)}" style="min-width:260px"></td>
+    <td style="text-align:center"><input type="checkbox" data-th="${i}" ${it.hide ? "checked" : ""} ${it.x || !TPL_HID.includes(it.n) ? "disabled" : ""}></td>
+    <td style="white-space:nowrap"><button class="btn small" data-act="t13-up" data-i="${i}" ${i === 0 ? "disabled" : ""}>↑</button> <button class="btn small" data-act="t13-down" data-i="${i}" ${i === T13.items.length - 1 ? "disabled" : ""}>↓</button> ${it.x ? `<button class="btn small danger" data-act="t13-del" data-i="${i}">ลบ</button>` : ""}</td></tr>`).join("");
+  el.innerHTML = `<div class="card accent"><h2>แผนตัวอย่าง <span class="muted small">— แต่ละโรงเรียนมีหัวข้อแผนไม่เหมือนกัน แนบตัวอย่างแล้วระบบจะจัดหัวข้อตาม</span></h2>
+    <p class="muted small">ใช้เฉพาะชุดนี้ (${esc(WSP.list.find((w) => w.id === WSP.id)?.name ?? "ชุดหลัก")}) ชุดอื่นไม่เปลี่ยน · ${TPL.items ? `ตอนนี้ใช้แม่แบบ: ${esc(TPL.row?.source_name || "ที่บันทึกไว้")}` : "ตอนนี้ใช้รูปแบบมาตรฐาน 12 หัวข้อ"}</p>
+    <label>ไฟล์แผนตัวอย่าง (PDF / รูป / Word / ข้อความ)<input type="file" id="tplF" accept="image/*,application/pdf,.docx,.txt"></label>
+    <div class="row" style="margin-top:8px"><button class="btn accent" data-act="t13-read">✨ ให้ AI ถอดหัวข้อจากตัวอย่าง</button></div></div>
+  <div class="card"><h3>หัวข้อแผนของโรงเรียนนี้ <span class="muted small">(ตรวจและแก้ได้ก่อนกดใช้)</span></h3>
+    <div class="tablewrap"><table><tr><th>#</th><th>จับคู่กับหัวข้อมาตรฐาน</th><th>ชื่อที่โรงเรียนใช้</th><th>ซ่อน</th><th></th></tr>${rows}</table></div>
+    <p class="muted small">หัวข้อ 1, 2 และ 12 (ตัวชี้วัด จุดประสงค์ การวัดผล) ซ่อนไม่ได้ · หัวข้อเพิ่มเป็นช่องข้อความ ไม่มีระบบให้คะแนนเหมือนหัวข้อหลัก AI จะเขียนเนื้อหาให้เมื่อร่างแผน</p>
+    <div class="row"><button class="btn small" data-act="t13-add">+ เพิ่มหัวข้อ</button><button class="btn primary" data-act="t13-save">💾 บันทึกแม่แบบ และใช้กับทุกแผนในชุดนี้</button><button class="btn danger" data-act="t13-reset">กลับเป็นแบบมาตรฐาน</button></div>
+    <p class="muted small">การใช้กับทุกแผนจะเปลี่ยนลำดับ การซ่อน และเพิ่มหัวข้อ ไม่ลบเนื้อหาที่เขียนไว้ หัวข้อที่ซ่อนเองรายแผนไว้จะถูกตั้งตามแม่แบบ</p></div>`;
+}
+Object.assign(actions, {
+  "t13-up": (b) => { t13Collect(); const i = Number(b.dataset.i), a = T13.items; if (i > 0) [a[i - 1], a[i]] = [a[i], a[i - 1]]; render13(); },
+  "t13-down": (b) => { t13Collect(); const i = Number(b.dataset.i), a = T13.items; if (i < a.length - 1) [a[i + 1], a[i]] = [a[i], a[i + 1]]; render13(); },
+  "t13-del": (b) => { t13Collect(); T13.items.splice(Number(b.dataset.i), 1); render13(); },
+  "t13-add": () => { t13Collect(); const t = prompt("ชื่อหัวข้อที่เพิ่ม"); if (t?.trim()) { T13.items.push({ x: true, label: t.trim() }); render13(); } },
+  "t13-read": (b) => busy(b, async () => {
+    const f = $("#tplF")?.files?.[0]; if (!f) throw new Error("เลือกไฟล์แผนตัวอย่างก่อน");
+    let text = "", files;
+    if (/\.docx$/i.test(f.name)) text = bodyText(await docxBody(f)); else if (/\.txt$/i.test(f.name)) text = await f.text(); else files = [await fileToPart(f)];
+    toast("กำลังให้ AI อ่านแผนตัวอย่าง อาจใช้เวลา 20–60 วินาที");
+    const out = await callAI(`เอกสารที่แนบคือ "แผนการจัดการเรียนรู้ตัวอย่าง" ของโรงเรียน ให้ถอดรายการหัวข้อใหญ่ของแผน ตามลำดับที่ปรากฏในเอกสารจริง (ไม่รวมหัวข้อย่อยภายใน เช่น ขั้นนำ ขั้นสอน ไม่รวมชื่อโรงเรียนหรือหัวกระดาษ)\nระบบมีหัวข้อมาตรฐาน 12 หัวข้อ:\n${SEC_DEFAULT.map((t, i) => `${i + 1}. ${t}`).join("\n")}\nจับคู่หัวข้อของโรงเรียนแต่ละข้อกับหัวข้อมาตรฐานที่ความหมายตรงกัน (match = เลข 1-12) ถ้าไม่มีข้อไหนตรงจริงให้ match = null ห้ามเดา หัวข้อมาตรฐานแต่ละข้อจับคู่ได้ครั้งเดียว\n${text ? `ข้อความจากไฟล์:\n${text.slice(0, 30000)}\n` : ""}ตอบ JSON: {"items":[{"label":"ชื่อหัวข้อตามเอกสาร","match":3}]}`, { files });
+    const used = new Set(), items = [];
+    for (const x of out.items ?? []) { const label = String(x.label ?? "").trim(); if (!label) continue; const m = Number(x.match); if (m >= 1 && m <= 12 && !used.has(m)) { used.add(m); items.push({ n: m, label }); } else items.push({ x: true, label }); }
+    if (!items.length) throw new Error("AI อ่านไม่พบหัวข้อของแผน ลองไฟล์ที่ชัดขึ้น");
+    SEC_DEFAULT.forEach((label, i) => { const n = i + 1; if (!used.has(n)) items.push({ n, label, hide: TPL_HID.includes(n) }); });
+    T13.items = items; T13.src = f.name; toast(`พบ ${items.filter((x) => !x.hide).length} หัวข้อ ตรวจตารางจับคู่แล้วกดบันทึก (หัวข้อมาตรฐานที่ไม่พบในตัวอย่างถูกตั้งเป็นซ่อน)`, "ok"); render13();
+  }),
+  "t13-save": (b) => busy(b, async () => {
+    t13Collect(); const items = T13.items; if (!items.length) throw new Error("ไม่มีหัวข้อ");
+    const labels = items.filter((x) => !x.x).map((x) => x.label.trim()).concat(items.filter((x) => x.x).map((x) => x.label.trim()));
+    if (new Set(labels).size !== labels.length) throw new Error("มีชื่อหัวข้อซ้ำกัน แก้ให้ต่างกันก่อน");
+    if (!confirm("บันทึกแม่แบบและใช้กับทุกแผนในชุดนี้? (เปลี่ยนลำดับ/การซ่อน/หัวข้อเพิ่ม ไม่ลบเนื้อหาที่เขียนไว้)")) return;
+    const ver = String(Date.now()), data = { items, ver }, user = S.user ?? (await sb.auth.getUser()).data.user;
+    if (TPL.row) must(await sb.from("reference_docs").update({ data, source_name: T13.src || TPL.row.source_name }).eq("id", TPL.row.id));
+    else must(await sb.from("reference_docs").insert({ owner_id: user.id, title: "แม่แบบแผนของโรงเรียน", kind: "plan_template", source_name: T13.src || "แม่แบบที่ปรับเอง", data }));
+    await loadTpl(); const n = await tplBulk(items, ver); S.plans = []; if (S.unit) await loadPlans(); S.plan = S.plans.find((p) => p.id === S.plan?.id) ?? S.plans[0] ?? null;
+    toast(`บันทึกแล้ว ใช้กับ ${n} แผน`, "ok"); render13();
+  }),
+  "t13-reset": (b) => busy(b, async () => {
+    if (!TPL.row) { T13.items = tplDefault(); return render13(); }
+    if (!confirm("กลับเป็นรูปแบบมาตรฐาน 12 หัวข้อ? (ลำดับและการซ่อนทุกแผนในชุดนี้กลับเป็นมาตรฐาน หัวข้อเพิ่มที่เขียนไว้ยังอยู่)")) return;
+    const ver = String(Date.now()), def = tplDefault(); const n = await tplBulk(def, ver);
+    must(await sb.from("reference_docs").delete().eq("id", TPL.row.id)); await loadTpl(); T13.items = null; S.plans = []; if (S.unit) await loadPlans(); S.plan = S.plans[0] ?? null; toast(`กลับเป็นแบบมาตรฐานแล้ว (${n} แผน)`, "ok"); render13();
+  }),
+});
+
 // global listeners
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-act]"); if (!b) return;
