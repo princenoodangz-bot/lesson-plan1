@@ -505,7 +505,7 @@ async function docxBody(file) {
 }
 const bodyText = (b) => b.map((x) => x.p ?? x.t.map((r) => r.join(" | ")).join("\n")).join("\n");
 function parseSchedule(blocks, course) {
-  const warn = []; const sums = [], hours = []; let head = { grade: null, sem: null };
+  const warn = []; let sums = [], hours = []; let head = { grade: null, sem: null };
   for (const b of blocks) {
     if (b.p) { const g = thToAr(b.p).match(/ชั้นประถมศึกษาปีที่\s*(\d)/), m = thToAr(b.p).match(/ภาคเรียนที่\s*(\d)/); if (g) head.grade = Number(g[1]); if (m) head.sem = Number(m[1]); continue; }
     const h = b.t[0]?.join(" ") ?? "";
@@ -513,6 +513,11 @@ function parseSchedule(blocks, course) {
     else if (/ชั่วโมงที่/.test(h) && /มาตรฐาน|ตัวชี้วัด/.test(h)) hours.push({ rows: b.t.slice(1), head: { ...head } });
   }
   if (!sums.length) return null;
+  const gOf = (x) => x.head.grade;
+  if ([...sums, ...hours].some(gOf) && course) {
+    if (!sums.some((x) => gOf(x) === course.grade)) return { rows: [], warn: [], notFound: true };
+    const mine = (x) => !gOf(x) || gOf(x) === course.grade; sums = sums.filter(mine); hours = hours.filter(mine);
+  }
   const rows = [], numOf = (x) => num(thToAr(x).replace(/[^\d.]/g, ""));
   sums.forEach((sm, si) => {
     const sem = si + 1, hr = hours[si];
@@ -551,10 +556,10 @@ function resolveSchedule(parsed, inds) {
 function scheduleChecks(READ, course, inds) {
   const rows = READ.rows, items = [], units = rows.filter((r) => r.kind === "unit");
   const H = rows.reduce((a, r) => a + num(r.hours), 0), SC = rows.reduce((a, r) => a + num(r.score_weight), 0);
-  items.push({ ok: H === course.total_hours, t: `ชั่วโมงรวม ${H} / ${course.total_hours} ตามรายวิชา`, fix: H !== course.total_hours ? "set-hours" : null });
+  items.push({ ok: H === course.total_hours, t: `ชั่วโมงรวม ${H} / ${course.total_hours} ตามรายวิชา`, fix: H !== course.total_hours ? "set-hours" : null, fix2: H < course.total_hours ? "fill-hours" : null });
   [1, 2].forEach((m) => { const h = rows.filter((r) => r.semester === m).reduce((a, r) => a + num(r.hours), 0); if (h) items.push({ ok: Math.abs(h - course.total_hours / 2) < 1, t: `ภาคเรียนที่ ${m}: ${h} ชั่วโมง (ควร ${course.total_hours / 2})` }); });
-  items.push({ ok: SC === 100, t: `คะแนนรวม ${SC} / 100` });
-  items.push({ ok: rows.filter((r) => r.kind === "exam").length >= (course.semester_count ?? 2), t: `แถวสอบปลายภาค ${rows.filter((r) => r.kind === "exam").length} / ${course.semester_count ?? 2} ภาคเรียน` });
+  items.push({ ok: SC === 100, t: `คะแนนรวม ${SC} / 100`, fix: SC !== 100 ? "balance" : null });
+  items.push({ ok: rows.filter((r) => r.kind === "exam").length >= (course.semester_count ?? 2), t: `แถวสอบปลายภาค ${rows.filter((r) => r.kind === "exam").length} / ${course.semester_count ?? 2} ภาคเรียน`, fix: rows.filter((r) => r.kind === "exam").length < (course.semester_count ?? 2) ? "add-exam" : null });
   const used = new Set(units.flatMap((r) => r.indicator_codes)), miss = inds.filter((i) => !used.has(i.code));
   items.push({ ok: !miss.length, t: `ตัวชี้วัดของหลักสูตรที่กำหนดการครอบคลุม ${inds.length - miss.length} / ${inds.length}`, miss });
   const bad = units.flatMap((r) => r.bad ?? []); if (bad.length) items.push({ ok: false, t: `รหัสตัวชี้วัดที่ไม่มีในหลักสูตร (ไม่ถูกนำไปใช้): ${[...new Set(bad)].join(", ")}` });
@@ -582,9 +587,13 @@ let READ = null;
 const T1 = { subject: 5, curriculum: "2551r60", grade: 5, ind: null, std: null, total: 80, week: 2 };
 const optList = (arr, val, label) => arr.map((o) => `<option value="${esc(o[val])}">${esc(o[label])}</option>`).join("");
 
+function restartCard() {
+  const sj = T1.subject, gr = T1.grade, nc = S.courses.filter((c) => c.subject_id === sj && c.grade === gr).length, ns = S.curStructs.filter((c) => c.subject_id === sj && c.grade === gr).length;
+  return `<div class="card" style="border-color:#e8b4b4;background:#fff7f7"><div class="row spread"><div><b>🔄 ล้างแล้วเริ่มใหม่</b> <span class="muted small">— ${esc(subjName(sj))} ป.${gr}: ${ns} โครงสร้างหลักสูตร · ${nc} รายวิชา (รวมหน่วยและแผน)</span><div class="muted small">ล้างงานของวิชา/ชั้นนี้ตั้งแต่ขั้นแรก ชั้นอื่น หลักสูตรแกนกลาง ข้อมูลโรงเรียนและเอกสารอ้างอิงไม่ถูกลบ (เปลี่ยนวิชา/ชั้นที่ช่องด้านล่างก่อนกด)</div></div><button class="btn small danger" data-act="t1-restart" ${ns + nc ? "" : "disabled"}>ล้างแล้วเริ่มใหม่</button></div></div>`;
+}
 function render1() {
   const el = $("#t1");
-  el.innerHTML = `${hubCard()}<div id="schBox"></div>
+  el.innerHTML = `${hubCard()}<div id="rstBox">${restartCard()}</div><div id="schBox"></div>
   <div class="card accent">
     <h2>0 · โครงสร้างหลักสูตรวิชา (ตัวชี้วัดและเวลาเรียนของวิชา)</h2>
     <p class="muted">เลือกวิชา ชั้น และหลักสูตร ระบบจะดึงมาตรฐานและตัวชี้วัดจริงจากฐานข้อมูลหลักสูตร (ไม่ให้ AI เดา)</p>
@@ -616,6 +625,7 @@ function render1() {
   $("#t1s").value = T1.subject; $("#t1c").value = T1.curriculum; $("#t1g").value = T1.grade;
   ["t1s", "t1c", "t1g"].forEach((id) => $("#" + id).addEventListener("change", () => {
     T1.subject = Number($("#t1s").value); if (S.subjF && S.subjF !== T1.subject) { S.subjF = T1.subject; try { localStorage.setItem(wsk("lp_subj"), S.subjF); } catch {} drawSubjBar(); } T1.curriculum = $("#t1c").value; T1.grade = Number($("#t1g").value); T1.ind = null; T1.fetched = null; T1.fetchErr = null; $("#t1prev").innerHTML = "";
+    $("#rstBox").innerHTML = restartCard();
     actions["t1-load"]($("#t1load") ?? document.createElement("button"));
   }));
   renderT1Prev(); renderT1List();
@@ -750,7 +760,7 @@ function render2() {
 function readPreview() {
   const r = READ, checks = r.checks ?? [], np = r.rows.reduce((a, x) => a + (x.plans?.length ?? 0), 0);
   const miss = checks.find((c) => c.miss)?.miss ?? [];
-  return `<div class="card" style="padding:10px"><b>ผลตรวจกับหลักสูตร</b>${checks.map((c) => `<div class="small" style="margin:3px 0;color:${c.ok ? "var(--text)" : c.warn ? "#8a6100" : "#c62828"}">${c.ok ? "✅" : c.warn ? "⚠️" : "❌"} ${esc(c.t)}${c.fix === "set-hours" ? ` <button class="btn small" data-act="read-sethours">ปรับชั่วโมงรายวิชาเป็นตามกำหนดการ</button>` : ""}</div>`).join("")}
+  return `<div class="card" style="padding:10px"><b>ผลตรวจกับหลักสูตร</b>${checks.map((c) => `<div class="small" style="margin:3px 0;color:${c.ok ? "var(--text)" : c.warn ? "#8a6100" : "#c62828"}">${c.ok ? "✅" : c.warn ? "⚠️" : "❌"} ${esc(c.t)}${c.fix === "set-hours" ? ` <button class="btn small" data-act="read-sethours">ปรับชั่วโมงรายวิชาเป็นตามกำหนดการ</button>` : ""}${c.fix2 === "fill-hours" ? ` <button class="btn small accent" data-act="read-fillhours">เติมชั่วโมงที่ขาด</button>` : ""}${c.fix === "balance" ? ` <button class="btn small accent" data-act="read-balance">เกลี่ยคะแนนให้รวม 100</button>` : ""}${c.fix === "add-exam" ? ` <button class="btn small accent" data-act="read-addexam">เพิ่มแถวสอบที่ขาด</button>` : ""}</div>`).join("")}
   ${miss.length ? `<details open style="margin-top:6px"><summary class="small"><b>ตัวชี้วัดที่ยังไม่มีในกำหนดการ (${miss.length})</b></summary>${miss.map((i) => `<div class="small">• ${esc(i.code)} ${esc(i.description)} <span class="muted">(${esc(i.kind ?? "")})</span></div>`).join("")}<div class="row" style="margin-top:6px"><button class="btn small accent" data-act="read-fill">ให้ AI เสนอแผนเสริมให้ตัวชี้วัดที่ขาด</button></div></details>` : ""}</div>
   ${r.notes ? `<p class="small">📝 ${esc(r.notes)}</p>` : ""}
   <div class="tablewrap"><table><tr><th>#</th><th>ภาค</th><th>หน่วย/สอบ</th><th>ตัวชี้วัด</th><th>ชม.</th><th>คะแนน</th>${r.withPlans ? "<th>หัวข้อแผน</th>" : ""}</tr>${r.rows.map((x, i) => `<tr><td>${i + 1}</td><td>${x.semester ?? ""}</td><td>${esc(x.name)}${x.kind === "exam" ? " (สอบ)" : ""}</td><td class="small">${x.indicator_codes.map(esc).join("<br>")}${x.bad?.length ? `<br><span style="color:#c62828">ไม่พบ: ${x.bad.map(esc).join(", ")}</span>` : ""}</td><td>${x.hours}</td><td>${x.score_weight}</td>${r.withPlans ? `<td class="small">${(x.plans ?? []).map((p, k) => `${k + 1}. ${esc(p.title)} (${p.hours} ชม.)${p.extra ? " ✚เสริม" : ""}${(p.indicator_codes ?? []).length ? `<br><span class="muted">${p.indicator_codes.map(esc).join(", ")}</span>` : ""}`).join("<br>")}</td>` : ""}</tr>`).join("")}</table></div>
@@ -769,6 +779,7 @@ async function renderT2Edit() {
   box.innerHTML = `${inBox("st", "ข้อมูลที่ครูให้มา เช่น ชื่อหน่วยที่ต้องการ ลำดับ ชั่วโมงบางหน่วย (ใส่บางส่วนก็ได้ ปุ่ม 'ให้ AI ร่างหน่วย' จะใช้ข้อมูลนี้)")}<details class="card" data-dk2="read" ${READ ? "open" : ""}><summary><b>📷 อ่านโครงสร้างจากภาพ/ไฟล์</b> <span class="muted small">— มีโครงสร้างรายวิชา กำหนดการสอน หรือตารางสอนอยู่แล้ว ถ่ายรูปหรือแนบ PDF ให้ AI ถอดให้</span></summary>
     <p class="muted small">แนบได้หลายไฟล์ (สูงสุด 10): รูปภาพ PDF หรือไฟล์ Word (.docx) ของกำหนดการสอน ไฟล์ Word ที่เป็นตารางอ่านแบบตรงตัวไม่ต้องใช้ AI และไม่กินโควตา ระบบจับคู่ตัวชี้วัดกับรหัสจริงในฐานข้อมูลเท่านั้น</p>
     <input type="file" id="readFiles" accept="image/*,application/pdf,.docx" multiple>
+    <label class="small" style="margin-top:6px;max-width:320px">นำเข้าเป็นภาคเรียน<select id="readSem"><option value="auto">อัตโนมัติ (ตามที่ไฟล์ระบุ)</option><option value="all">ทั้งปี (แทนที่ทั้งหมด)</option><option value="1">ภาคเรียนที่ 1 (แทนที่เฉพาะเทอม 1)</option><option value="2">ภาคเรียนที่ 2 (แทนที่เฉพาะเทอม 2)</option></select></label>
     <label style="flex-direction:row;gap:6px;color:var(--text);margin-top:6px"><input type="checkbox" id="readPlans" checked> สร้างหน่วยการเรียนรู้และหัวข้อแผนรายคาบให้ด้วย (ไปเขียนแผนต่อได้เลย)</label>
     <div class="row" style="margin-top:8px"><button class="btn primary" data-act="read-run">ให้ AI อ่าน</button></div><div id="readOut" style="margin-top:8px">${READ ? readPreview() : ""}</div></details>
   <div class="card accent">
@@ -849,12 +860,12 @@ async function render4() {
       <td><div class="chips">${p.indicator_codes.map((c) => `<span class="chip" title="${esc(c)}">${esc(c.replace(/^\S+\s/, ""))} <a href="#" data-act="t4-ind-rm" data-id="${p.id}" data-code="${esc(c)}" style="text-decoration:none;color:var(--red)">×</a></span>`).join("")}<button class="btn small" data-act="t4-ind-edit" data-id="${p.id}" title="เพิ่ม/ลดตัวชี้วัด">＋/－</button></div>${p.indicator_codes.length ? "" : '<div class="small" style="color:var(--red)">ยังไม่มีตัวชี้วัด</div>'}</td>
       <td><input data-pid="${p.id}" data-pf="planned_date" type="date" value="${p.planned_date ?? ""}"></td>
       <td><select data-pid="${p.id}" data-pf="status"><option value="draft" ${p.status !== "reviewed" ? "selected" : ""}>${planDone(p) ? "ร่างแล้ว" : "ว่าง/ร่าง"}</option><option value="reviewed" ${p.status === "reviewed" ? "selected" : ""}>ตรวจแล้ว</option></select></td>
-      <td style="white-space:nowrap"><button class="btn small" data-act="t4-up" data-id="${p.id}" ${i === 0 ? "disabled" : ""}>↑</button> <button class="btn small" data-act="t4-down" data-id="${p.id}" ${i === S.plans.length - 1 ? "disabled" : ""}>↓</button> <button class="btn small primary" data-act="t4-pick" data-id="${p.id}">เขียนแผน →</button> <button class="btn small" data-act="t4-copy" data-id="${p.id}">คัดลอก</button> <button class="btn small danger" data-act="t4-del-id" data-id="${p.id}">ลบ</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted">ยังไม่มีแผน</td></tr>'}
+      <td style="white-space:nowrap"><button class="btn small" data-act="t4-up" data-id="${p.id}" ${i === 0 ? "disabled" : ""}>↑</button> <button class="btn small" data-act="t4-down" data-id="${p.id}" ${i === S.plans.length - 1 ? "disabled" : ""}>↓</button> <button class="btn small primary" data-act="t4-pick" data-id="${p.id}">เขียนแผน →</button> <button class="btn small" data-act="t4-copy" data-id="${p.id}">คัดลอก</button> ${num(p.hours) > 1 ? `<button class="btn small" data-act="t4-split" data-id="${p.id}">แยกรายชั่วโมง</button> ` : ""}<button class="btn small danger" data-act="t4-del-id" data-id="${p.id}">ลบ</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted">ยังไม่มีแผน</td></tr>'}
     <tr><td></td><td><b>รวม</b></td><td><b>${ph}/${S.unit.hours}</b></td><td colspan="4"></td></tr></table></div>`;
   const listHtml = `<div class="list">${S.plans.map((p) => `<details class="item" style="display:block"><summary style="cursor:pointer"><b>แผนที่ ${p.seq}</b> ${esc(p.title)} ${p.sections?.use_central ? '<span class="pill ok">📋 เกณฑ์กลาง</span>' : ""} <span class="muted small">· ${p.hours} ชม. · ${stCls(p)}${p.planned_date ? " · " + p.planned_date : ""}</span></summary>
       <div class="small" style="margin-top:8px"><div class="chips">${p.indicator_codes.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}<button class="btn small" data-act="t4-ind-edit" data-id="${p.id}">＋/－ ตัวชี้วัด</button></div>
       <p><b>สาระสำคัญ:</b> ${esc(p.sections?.key_idea || "-")}</p><p><b>จุดประสงค์:</b> ${esc([p.sections?.objectives?.K, p.sections?.objectives?.P, p.sections?.objectives?.A].filter(Boolean).join(" | ") || "-")}</p>
-      <div class="row"><button class="btn small primary" data-act="t4-pick" data-id="${p.id}">เขียนแผน →</button> <button class="btn small" data-act="t4-copy" data-id="${p.id}">คัดลอก</button> <button class="btn small danger" data-act="t4-del-id" data-id="${p.id}">ลบ</button></div></div></details>`).join("") || '<div class="muted">ยังไม่มีแผน</div>'}</div>`;
+      <div class="row"><button class="btn small primary" data-act="t4-pick" data-id="${p.id}">เขียนแผน →</button> <button class="btn small" data-act="t4-copy" data-id="${p.id}">คัดลอก</button> ${num(p.hours) > 1 ? `<button class="btn small" data-act="t4-split" data-id="${p.id}">แยกรายชั่วโมง</button> ` : ""}<button class="btn small danger" data-act="t4-del-id" data-id="${p.id}">ลบ</button></div></div></details>`).join("") || '<div class="muted">ยังไม่มีแผน</div>'}</div>`;
   el.innerHTML = `<div class="card accent"><h2>5 · หัวข้อแผนรายคาบ (ร่างเรื่องคร่าวๆ ก่อน)</h2>
     <div class="row"><label style="flex:1">หน่วยการเรียนรู้<select id="t4u">${unitOpts}</select></label></div>
     <div class="check"><div class="stat ${ph === S.unit.hours ? "ok" : "bad"}"><span class="muted small">ชั่วโมงแผนรวม</span><b>${ph}/${S.unit.hours}</b></div><div class="stat"><span class="muted small">จำนวนแผน</span><b>${S.plans.length}</b></div><div class="stat"><span class="muted small">ร่างแล้ว</span><b>${S.plans.filter(planDone).length}/${S.plans.length}</b></div></div>
@@ -865,13 +876,45 @@ async function render4() {
       <div class="row" style="margin-top:6px;align-items:flex-end"><label class="small" style="max-width:130px">จำนวนแผน (ว่าง = ตามชั่วโมงหน่วย)<input id="tqN" type="number" min="1" max="40" placeholder="${Math.max(1, num(S.unit.hours) - ph) || num(S.unit.hours)}"></label>
         <label class="small" style="flex:1;min-width:200px">ถ้าหน่วยนี้มีแผนอยู่แล้ว<select id="tqM"><option value="append">เพิ่มต่อท้ายแผนเดิม</option><option value="replace">แทนที่แผนเดิมทั้งหน่วย (ลบแผนเดิม)</option></select></label>
         <button class="btn accent" data-act="t4-ai-req">✨ สร้างแผนตามที่เขียน</button></div></div>
-    <div class="card"><div class="row spread"><h3>แผนในหน่วยนี้</h3><div class="row"><button class="btn small danger" data-act="t4-clear-unit" ${S.plans.length ? "" : "disabled"}>🧹 ล้างแผนหน่วยนี้ (${S.plans.length})</button><button class="btn small danger" data-act="t4-clear-all">🧹 ล้างแผนทั้งวิชานี้</button><button class="btn small ${view === "table" ? "primary" : ""}" data-act="t4-view" data-v="table">ตาราง</button><button class="btn small ${view === "list" ? "primary" : ""}" data-act="t4-view" data-v="list">รายการ</button></div></div>
+    <div class="card"><div class="row spread"><h3>แผนในหน่วยนี้</h3><div class="row"><button class="btn small" data-act="t4-split-all" ${S.plans.some((p) => num(p.hours) > 1) ? "" : "disabled"}>✂️ แยกทุกแผนเป็นรายชั่วโมง</button><button class="btn small danger" data-act="t4-clear-unit" ${S.plans.length ? "" : "disabled"}>🧹 ล้างแผนหน่วยนี้ (${S.plans.length})</button><button class="btn small danger" data-act="t4-clear-all">🧹 ล้างแผนทั้งวิชานี้</button><button class="btn small ${view === "table" ? "primary" : ""}" data-act="t4-view" data-v="table">ตาราง</button><button class="btn small ${view === "list" ? "primary" : ""}" data-act="t4-view" data-v="list">รายการ</button></div></div>
       <div style="margin-top:8px">${view === "table" ? tableHtml : listHtml}</div></div>
 `;
   $$("#t4 textarea[data-pf=title]").forEach(growTa);
   $("#t4u").value = S.unit.id;
   $("#t4u").addEventListener("change", async (e) => { S.unit = S.units.find((u) => u.id === e.target.value); S.plan = null; await loadPlans(); saveSel(); render4(); });
 }
+// ---------- แยกแผนเป็นรายชั่วโมง ----------
+const planDrafted = (p) => { const s = p.sections ?? {}; return !!(s.content || s.key_idea || Object.values(s.objectives ?? {}).some((v) => String(v).trim()) || (s.process ?? []).some((v) => String(v).trim()) || (s.attachments ?? []).length); };
+const periodRole = (i, n) => n === 2 ? (i === 1 ? "คาบแรก: นำเข้าสู่บทเรียนและฝึกพื้นฐาน" : "คาบหลัง: ทบทวนและประเมินผล") : i === 1 ? "คาบแรก: นำเข้าและปูพื้นฐาน" : i === n ? "คาบสุดท้าย: ประยุกต์ นำเสนอชิ้นงาน และประเมินผล" : "คาบกลาง: ฝึกปฏิบัติ เพิ่มความยากทีละขั้น";
+const PERIOD_RULE = " แต่ละคาบสอนเรื่องเดียวกันแต่บทบาทต่างกัน ต้องมีจุดประสงค์เฉพาะคาบ ขั้นนำที่เชื่อมคาบก่อน กิจกรรมหลัก ตัวอย่างและสื่อ/ใบงาน การวัดผลย่อย และสิ่งที่ให้ฝึกหรือเตรียมมาคาบหน้า ห้ามซ้ำกิจกรรมกับคาบอื่น";
+async function splitPlans(ids) {
+  const set = new Set(ids), out = [];
+  for (const p of S.plans) {
+    const n = Math.round(num(p.hours));
+    if (set.has(p.id) && n > 1) for (let i = 1; i <= n; i++) out.push({ src: p, row: { unit_id: p.unit_id, title: `${p.title} (คาบที่ ${i}/${n})`, hours: 1, indicator_codes: p.indicator_codes ?? [], sections: { ...emptySections(), brief: `${p.title} — ${periodRole(i, n)}.${PERIOD_RULE}` } } });
+    else out.push({ src: p, keep: true });
+  }
+  // เลขลำดับมี unique (unit_id, seq): ย้ายของเดิมออกไปช่วงสูงก่อน แล้วค่อยใส่เลขใหม่
+  for (const p of S.plans) must(await sb.from("lesson_plans").update({ seq: 100000 + p.seq }).eq("id", p.id));
+  const fresh = out.filter((x) => !x.keep).map((x, k) => x.row);
+  let seq = 0; const keepSeq = new Map();
+  const finalList = out.map((x) => ({ ...x, seq: ++seq }));
+  for (const x of finalList) if (x.keep) { must(await sb.from("lesson_plans").update({ seq: x.seq }).eq("id", x.src.id)); }
+  const rows = finalList.filter((x) => !x.keep).map((x) => ({ ...x.row, seq: x.seq }));
+  if (rows.length) must(await sb.from("lesson_plans").insert(rows));
+  const del = [...set].filter((id) => S.plans.find((p) => p.id === id && num(p.hours) > 1));
+  if (del.length) must(await sb.from("lesson_plans").delete().in("id", del));
+  S.plan = null; await loadPlans(); render4(); return rows.length;
+}
+
+// จัดเลขลำดับใหม่ (unique ต่อรายวิชา): เรียงตามภาคเรียนแล้วตาม seq เดิม ย้ายไปช่วงสูงก่อนเพื่อไม่ชนกัน
+async function renumber(tbl, courseId) {
+  const rows = must(await sb.from(tbl).select("id,seq,semester").eq("course_structure_id", courseId));
+  rows.sort((a, b) => (num(a.semester) || 1) - (num(b.semester) || 1) || a.seq - b.seq);
+  for (const r of rows) must(await sb.from(tbl).update({ seq: 300000 + r.seq }).eq("id", r.id));
+  for (let i = 0; i < rows.length; i++) must(await sb.from(tbl).update({ seq: i + 1 }).eq("id", rows[i].id));
+}
+
 async function render5() {
   const el = $("#t5");
   if (!S.units.length) { el.innerHTML = `<div class="card accent"><h2>6 · เขียนแผนรายคาบ</h2><p>ต้องมีหน่วยการเรียนรู้ในแถบ 4 ก่อน</p><button class="btn" data-act="goto" data-tab="t3">ไปแถบ 4</button></div>`; return; }
@@ -2223,6 +2266,18 @@ const actions = {
     must(await sbRaw.from("workspaces").delete().eq("id", w.id)); WSP.list = WSP.list.filter((x) => x.id !== w.id); WSP.id = null; await switchWs(WSP.list[0].id); toast("ลบชุดแล้ว", "ok"); },
   "subj-pick": (b) => pickSubject(b.dataset.id ? Number(b.dataset.id) : null),
   "t1-use": (b) => { S.cs = S.curStructs.find((c) => c.id === b.dataset.id); saveSel(); go("t2"); },
+  "t1-restart": (b) => busy(b, async () => {
+    const sj = T1.subject, gr = T1.grade, label = `${subjName(sj)} ป.${gr}`, cs = S.curStructs.filter((c) => c.subject_id === sj && c.grade === gr), co = S.courses.filter((c) => c.subject_id === sj && c.grade === gr);
+    if (!cs.length && !co.length) return;
+    const say = prompt(`จะลบงานของ "${label}" ทั้งหมด: ${cs.length} โครงสร้างหลักสูตร ${co.length} รายวิชา พร้อมหน่วยและแผนทุกแผน ย้อนกลับไม่ได้\n(ชั้นอื่นและหลักสูตรแกนกลางไม่ถูกลบ)\nพิมพ์คำว่า ล้าง เพื่อยืนยัน`);
+    if (String(say ?? "").trim() !== "ล้าง") return toast("ยกเลิกแล้ว ไม่ได้ลบอะไร");
+    if (co.length) must(await sb.from("course_structures").delete().in("id", co.map((c) => c.id)));
+    if (cs.length) must(await sb.from("curriculum_structures").delete().in("id", cs.map((c) => c.id)));
+    S.courses = S.courses.filter((c) => !co.includes(c)); S.curStructs = S.curStructs.filter((c) => !cs.includes(c));
+    if (S.course && co.some((c) => c.id === S.course.id)) { S.course = null; S.rows = []; S.units = []; S.unit = null; S.plans = []; S.plan = null; }
+    if (S.cs && cs.some((c) => c.id === S.cs.id)) S.cs = null;
+    saveSel(); render1(); toast(`ล้าง ${label} แล้ว เริ่มใหม่ได้ที่ขั้นแรก`, "ok");
+  }),
   "t1-del": async (b) => {
     if (!confirm("ลบโครงสร้างหลักสูตรนี้? (รายวิชาที่สร้างจากมันจะยังอยู่)")) return;
     must(await sb.from("curriculum_structures").delete().eq("id", b.dataset.id));
@@ -2311,6 +2366,17 @@ const actions = {
   "t4-view": (b) => { try { localStorage.setItem("lp_view", b.dataset.v); } catch {} render4(); },
   "t4-up": (b) => busy(b, async () => { const i = S.plans.findIndex((p) => p.id === b.dataset.id); if (i > 0) { await swapSeq(S.plans[i], S.plans[i - 1]); await loadPlans(); render4(); } }),
   "t4-down": (b) => busy(b, async () => { const i = S.plans.findIndex((p) => p.id === b.dataset.id); if (i >= 0 && i < S.plans.length - 1) { await swapSeq(S.plans[i], S.plans[i + 1]); await loadPlans(); render4(); } }),
+  "t4-split": (b) => busy(b, async () => {
+    const p = S.plans.find((x) => x.id === b.dataset.id); if (!p || num(p.hours) < 2) return;
+    if (planDrafted(p) && !confirm("แผนนี้ร่างเนื้อหาไว้แล้ว การแยกจะลบเนื้อที่ร่างเดิม (ต้องร่างใหม่ทีละคาบ) ต้องการทำต่อ?")) return;
+    const n = await splitPlans([p.id]); toast(`แยกเป็น ${n} แผน แผนละ 1 ชั่วโมง`, "ok");
+  }),
+  "t4-split-all": (b) => busy(b, async () => {
+    const todo = S.plans.filter((p) => num(p.hours) > 1 && !planDrafted(p)), skip = S.plans.filter((p) => num(p.hours) > 1 && planDrafted(p)).length;
+    if (!todo.length) return toast(skip ? "แผนที่เหลือร่างเนื้อหาไว้แล้ว ใช้ปุ่มแยกรายแผนแทน" : "ทุกแผนเป็น 1 ชั่วโมงอยู่แล้ว", "err");
+    if (!confirm(`แยก ${todo.length} แผนเป็นรายชั่วโมง${skip ? ` (ข้าม ${skip} แผนที่ร่างเนื้อหาแล้ว)` : ""}? เวลารวมไม่เปลี่ยน`)) return;
+    const n = await splitPlans(todo.map((p) => p.id)); toast(`แยกแล้ว รวม ${n} แผน`, "ok");
+  }),
   "t4-copy": (b) => busy(b, async () => {
     const src = S.plans.find((p) => p.id === b.dataset.id), seq = (S.plans.at(-1)?.seq ?? 0) + 1;
     const row = must(await sb.from("lesson_plans").insert({ unit_id: S.unit.id, seq, title: src.title + " (สำเนา)", hours: src.hours, indicator_codes: src.indicator_codes, sections: JSON.parse(JSON.stringify(src.sections ?? {})) }).select().single());
@@ -3168,8 +3234,9 @@ Object.assign(actions, {
     const withPlans = $("#readPlans")?.checked ?? true, c = S.course, inds = await courseIndicators();
     if (!inds.length) throw new Error("ยังไม่มีตัวชี้วัดของวิชา/ชั้นนี้ในระบบ นำเข้าที่แถบ 0 ก่อน");
     const docs = fs.filter((f) => /\.docx$/i.test(f.name)), media = fs.filter((f) => !/\.docx$/i.test(f.name));
-    let parsed = null, docText = "";
-    for (const f of docs) { const blocks = await docxBody(f); const r = parseSchedule(blocks, c); if (r) { if (parsed) { parsed.rows.push(...r.rows); parsed.warn.push(...r.warn); } else parsed = r; } else docText += `\n--- ไฟล์ ${f.name} ---\n` + bodyText(blocks); }
+    let parsed = null, docText = "", notFound = false;
+    for (const f of docs) { const blocks = await docxBody(f); const r = parseSchedule(blocks, c); if (r?.notFound) { notFound = true; continue; } if (r) { if (parsed) { parsed.rows.push(...r.rows); parsed.warn.push(...r.warn); } else parsed = r; } else docText += `\n--- ไฟล์ ${f.name} ---\n` + bodyText(blocks); }
+    if (notFound && !parsed && !media.length && !docText) throw new Error(`ไม่พบโครงสร้าง ป.${c.grade} ในไฟล์ (ไฟล์นี้มีชั้นอื่น) ระบบไม่ได้แตะข้อมูลใด ๆ`);
     if (parsed && !media.length && !docText) { READ = { ...resolveSchedule(parsed, inds), withPlans: true, notes: "อ่านจากตารางในไฟล์ Word โดยตรง (ไม่ใช้ AI)", course: {} }; }
     else {
       toast("กำลังให้ AI อ่าน อาจใช้เวลา 30–90 วินาที");
@@ -3178,12 +3245,16 @@ Object.assign(actions, {
       const rows = (out.rows ?? []).map((x) => { const kind = x.kind === "exam" ? "exam" : "unit";
         const plans = withPlans && kind === "unit" ? (x.plans ?? []).map((p) => ({ title: String(p.title ?? ""), hours: Math.max(1, Math.round(num(p.hours)) || 1), codes: p.indicator_codes ?? x.indicator_codes ?? [] })).filter((p) => p.title) : [];
         return { kind, semester: num(x.semester) || 1, name: String(x.name ?? ""), indicator_codes: [], codes_raw: x.indicator_codes ?? [], hours: Math.round(num(x.hours)), score_weight: num(x.score_weight), plans }; });
-      if (!rows.length) throw new Error("AI อ่านไม่พบหน่วยการเรียนรู้ ลองไฟล์ที่ชัดขึ้น");
+      if (!rows.length) throw new Error(`ไม่พบโครงสร้าง ป.${c.grade} ในไฟล์ ลองไฟล์ที่ชัดขึ้น หรือตรวจว่าเลือกชั้นถูกต้อง`);
       rows.forEach((r) => { if (r.kind === "unit" && !r.plans.length) r.plans = []; });
       const res = resolveSchedule({ rows, warn: parsed?.warn ?? [] }, inds);
       res.rows.forEach((r) => { if (r.kind === "unit") { const m = matchCodes(r.codes_raw, inds); r.indicator_codes = [...new Set([...r.indicator_codes, ...m.ok])]; r.bad = [...new Set([...(r.bad ?? []), ...m.bad])]; } });
       READ = { ...res, withPlans, notes: String(out.notes ?? ""), course: out.course ?? {} };
     }
+    { const pick = $("#readSem")?.value ?? "auto", sems = [...new Set(READ.rows.map((r) => num(r.semester) || 1))];
+      READ.sem = pick === "1" || pick === "2" ? Number(pick) : pick === "all" ? 0 : sems.length === 1 && (c.semester_count ?? 2) > 1 && sems[0] === 2 ? 2 : 0;
+      if (pick === "1" || pick === "2") READ.rows.forEach((r) => { r.semester = Number(pick); });
+      else if (pick === "auto" && sems.length === 1 && (c.semester_count ?? 2) > 1 && !docs.length && sems[0] === 1) READ.sem = 0; }
     READ.checks = scheduleChecks(READ, c, inds); renderT2Edit();
   }),
   "read-sethours": (b) => busy(b, async () => {
@@ -3199,25 +3270,54 @@ Object.assign(actions, {
       u.plans.push({ title: String(p.title), hours: 1, codes: m.ok, indicator_codes: m.ok, extra: true }); u.hours += 1; u.indicator_codes = [...new Set([...u.indicator_codes, ...m.ok])]; n++; });
     READ.checks = scheduleChecks(READ, S.course, inds); toast(n ? `เพิ่มแผนเสริม ${n} แผน (เพิ่มชั่วโมงหน่วยละ 1 ปรับได้ภายหลัง)` : "AI ไม่ได้เสนอแผนเสริม", n ? "ok" : "err"); renderT2Edit();
   }),
+  "read-balance": (b) => busy(b, async () => {
+    const rs = READ.rows.filter((r) => num(r.hours) > 0), H = rs.reduce((a, r) => a + num(r.hours), 0); if (!H) throw new Error("ไม่มีชั่วโมงให้คำนวณ");
+    let left = 100; rs.forEach((r) => { r.score_weight = Math.floor((100 * num(r.hours)) / H); left -= r.score_weight; });
+    [...rs].sort((a, c) => num(c.hours) - num(a.hours)).forEach((r, i) => { if (i < left) r.score_weight += 1; });
+    READ.checks = scheduleChecks(READ, S.course, await courseIndicators()); toast("เกลี่ยคะแนนตามสัดส่วนชั่วโมงแล้ว รวม 100 (ปรับได้ภายหลัง)", "ok"); renderT2Edit();
+  }),
+  "read-addexam": (b) => busy(b, async () => {
+    const n = S.course.semester_count ?? 2; let add = 0;
+    for (let m = 1; m <= n; m++) if (!READ.rows.some((r) => r.kind === "exam" && num(r.semester) === m)) { READ.rows.push({ kind: "exam", semester: m, name: `สอบปลายภาคเรียนที่ ${m}`, indicator_codes: [], hours: 1, score_weight: 0, plans: [] }); add++; }
+    READ.rows.sort((a, c) => num(a.semester) - num(c.semester) || (a.kind === "exam") - (c.kind === "exam"));
+    READ.checks = scheduleChecks(READ, S.course, await courseIndicators()); toast(add ? `เพิ่มแถวสอบ ${add} แถว (1 ชั่วโมง คะแนน 0 กดเกลี่ยคะแนนหรือแก้เอง)` : "มีแถวสอบครบแล้ว", "ok"); renderT2Edit();
+  }),
+  "read-fillhours": (b) => busy(b, async () => {
+    const need = num(S.course.total_hours) - READ.rows.reduce((a, r) => a + num(r.hours), 0), units = READ.rows.filter((r) => r.kind === "unit"); if (need <= 0 || !units.length) return;
+    let added = 0; const put = (ui, title) => { const u = units[Math.min(Math.max(0, ui), units.length - 1)]; u.plans = u.plans ?? []; u.plans.push({ title, hours: 1, codes: u.indicator_codes, indicator_codes: u.indicator_codes, extra: true }); u.hours = num(u.hours) + 1; added++; };
+    try {
+      const out = await callAI(`วิชา ${subjName(S.course.subject_id)} ชั้นประถมศึกษาปีที่ ${S.course.grade} ยังขาดอีก ${need} ชั่วโมง ให้เสนอหัวข้อแผนการสอนเพิ่มอย่างละ 1 ชั่วโมง ไม่เกิน ${need} หัวข้อ เป็นเรื่องที่ต่อยอดหรือฝึกเพิ่มในหน่วยเดิม ห้ามปนเรื่องอื่นนอกวิชานี้\nหน่วย:\n${units.map((u, i) => `${i + 1}. ${u.name} (ภาค ${u.semester ?? "-"})`).join("\n")}\nตอบ JSON: {"plans":[{"unit_index":1,"title":"..."}]}`);
+      (out.plans ?? []).slice(0, need).forEach((x) => { if (x.title) put(num(x.unit_index) - 1, String(x.title)); });
+    } catch (e) { console.warn("AI fill-hours failed", e); }
+    for (let i = 0; added < need; i++) { const ui = i % units.length; put(ui, `ทบทวนและฝึกเพิ่ม: ${units[ui].name}`); }
+    READ.checks = scheduleChecks(READ, S.course, await courseIndicators()); toast(`เติม ${added} ชั่วโมงเป็นแผนเสริม (AI เสนอหัวข้อ ถ้าไม่ได้ใช้ทบทวนแทน)`, "ok"); renderT2Edit();
+  }),
   "read-clear": () => { READ = null; renderT2Edit(); },
   "read-apply": (b) => busy(b, async () => {
-    if (!READ) return; if (S.rows.length && !confirm("แทนที่แถวโครงสร้างเดิมทั้งหมดด้วยที่อ่านจากภาพ?")) return;
-    const c = S.course, rows = READ.rows.map((x, i) => ({ id: uid(), course_structure_id: c.id, seq: i + 1, kind: x.kind, semester: x.semester, name: x.name, indicator_codes: x.indicator_codes, hours: Math.round(x.kind === 'unit' && x.plans?.length ? x.plans.reduce((a, p) => a + num(p.hours), 0) : x.hours), score_weight: x.score_weight }));
-    must(await sb.from("course_structure_rows").delete().eq("course_structure_id", c.id));
+    if (!READ) return; const sem = READ.sem || 0;
+    if (sem ? !confirm(`แทนที่โครงสร้าง หน่วย และแผนของ "ภาคเรียนที่ ${sem}" ด้วยที่อ่านมา? (ภาคเรียนอื่นคงเดิม ย้อนกลับไม่ได้)`) : S.rows.length && !confirm("แทนที่แถวโครงสร้างเดิมทั้งหมดด้วยที่อ่านจากภาพ?")) return;
+    const c = S.course, rows = READ.rows.map((x, i) => ({ id: uid(), course_structure_id: c.id, seq: (sem ? 200000 : 0) + i + 1, kind: x.kind, semester: x.semester, name: x.name, indicator_codes: x.indicator_codes, hours: Math.round(x.kind === 'unit' && x.plans?.length ? x.plans.reduce((a, p) => a + num(p.hours), 0) : x.hours), score_weight: x.score_weight }));
+    { let dq = sb.from("course_structure_rows").delete().eq("course_structure_id", c.id); if (sem) dq = dq.eq("semester", sem); must(await dq); }
     if (rows.length) must(await sb.from("course_structure_rows").insert(rows));
+    if (sem) await renumber("course_structure_rows", c.id);
     if (READ.course?.code && !c.course_code) { must(await sb.from("course_structures").update({ course_code: READ.course.code }).eq("id", c.id)); c.course_code = READ.course.code; }
     await loadRows(); let msg = "บันทึกโครงสร้างแล้ว";
     if (READ.withPlans) {
       await loadUnits();
-      if (S.units.length) msg += " (รายวิชานี้มีหน่วยอยู่แล้ว จึงไม่สร้างหน่วย/แผนซ้ำ ถ้าต้องการให้ลบหน่วยเดิมที่แถบ 4 ก่อน)";
+      if (sem) {
+        const old = S.units.filter((u) => num(u.semester) === sem);
+        if (old.length) { must(await sb.from("lesson_plans").delete().in("unit_id", old.map((u) => u.id))); must(await sb.from("units").delete().in("id", old.map((u) => u.id))); }
+      }
+      if (!sem && S.units.length) msg += " (รายวิชานี้มีหน่วยอยู่แล้ว จึงไม่สร้างหน่วย/แผนซ้ำ ถ้าต้องการให้ลบหน่วยเดิมที่แถบ 4 ก่อน)";
       else {
         const urows = rows.filter((r) => r.kind === "unit"); let np = 0;
         for (let i = 0; i < urows.length; i++) {
           const r = urows[i], src = READ.rows[READ.rows.indexOf(READ.rows.filter((x) => x.kind === "unit")[i])];
-          const u = must(await sb.from("units").insert({ course_structure_id: c.id, source_row_id: r.id, seq: i + 1, semester: r.semester, name: r.name, indicator_codes: r.indicator_codes, hours: Math.max(1, r.hours), score_weight: r.score_weight }).select().single());
+          const u = must(await sb.from("units").insert({ course_structure_id: c.id, source_row_id: r.id, seq: (sem ? 200000 : 0) + i + 1, semester: r.semester, name: r.name, indicator_codes: r.indicator_codes, hours: Math.max(1, r.hours), score_weight: r.score_weight }).select().single());
           const ps = (src?.plans ?? []).map((p, k) => ({ unit_id: u.id, seq: k + 1, title: p.title, hours: p.hours, indicator_codes: (p.indicator_codes ?? []).length ? p.indicator_codes : r.indicator_codes, sections: emptySections() }));
           if (ps.length) { must(await sb.from("lesson_plans").insert(ps)); np += ps.length; }
         }
+        if (sem) await renumber("units", c.id);
         await loadUnits(); msg += ` · สร้าง ${urows.length} หน่วย ${np} หัวข้อแผน ไปเขียนแผนที่แถบ 6 ได้เลย`;
       }
     }
