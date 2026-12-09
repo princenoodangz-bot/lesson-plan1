@@ -6,6 +6,7 @@ import fI from "../assets/fonts/THSarabunNew_italic-webfont.woff";
 import fBI from "../assets/fonts/THSarabunNew_bolditalic-webfont.woff";
 
 window.APP_CONFIG = { SUPABASE_URL: "https://gas.local", SUPABASE_KEY: "gas", AUTO_EMAIL: "", AUTO_PASS: "" };
+window.__noWS = true; // ชุด (workspace) ใช้เฉพาะเว็บส่วนตัว
 window.__F = { r: fR, b: fB, i: fI, bi: fBI };
 
 export const gsr = (fn, ...a) => new Promise((ok, no) => {

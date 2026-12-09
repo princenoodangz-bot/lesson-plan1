@@ -11,7 +11,24 @@ import {
 } from "./template.js";
 
 const { SUPABASE_URL, SUPABASE_KEY } = window.APP_CONFIG;
-const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+const sbRaw = createClient(SUPABASE_URL, SUPABASE_KEY);
+// ---- ชุด (workspace): แต่ละโรงเรียน/งานแยกข้อมูลกัน ตารางเหล่านี้ถูกกรอง/เติม workspace_id อัตโนมัติ ----
+const WSP = { id: null, list: [] };
+const WSP_TABLES = new Set(["curriculum_structures", "course_structures", "curriculum_books", "reference_docs", "school_structures", "app_settings", "user_standards", "user_indicators"]);
+const wsAdd = (v) => (Array.isArray(v) ? v.map(wsAdd) : v && typeof v === "object" && !("workspace_id" in v) ? { ...v, workspace_id: WSP.id } : v);
+function wsFrom(tbl) {
+  const q = sbRaw.from(tbl);
+  if (!WSP.id || !WSP_TABLES.has(tbl)) return q;
+  return {
+    select: (...a) => q.select(...a).eq("workspace_id", WSP.id),
+    insert: (v, o) => q.insert(wsAdd(v), o),
+    upsert: (v, o = {}) => q.upsert(wsAdd(v), o.onConflict ? { ...o, onConflict: o.onConflict.replace("owner_id", "owner_id,workspace_id") } : o),
+    update: (v, o) => q.update(v, o).eq("workspace_id", WSP.id),
+    delete: (o) => q.delete(o).eq("workspace_id", WSP.id),
+  };
+}
+const sb = DEMO || window.__noWS ? sbRaw : new Proxy(sbRaw, { get: (t, k) => (k === "from" ? wsFrom : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
+const wsk = (k) => (WSP.id ? `${k}_${WSP.id}` : k);
 
 const KEYCOLS = "id,label,priority,enabled,exhausted_until,last_error,last_used_at,created_at,used_today,used_day,daily_limit";
 // ---------- helpers ----------
@@ -57,7 +74,7 @@ const S = {
 };
 const subjName = (id) => S.subjects.find((s) => s.id === id)?.name ?? "";
 const curName = (id) => S.curricula.find((c) => c.id === id)?.id ?? id;
-const saveSel = () => { try { localStorage.setItem("lp_sel", JSON.stringify({ cs: S.cs?.id, course: S.course?.id, unit: S.unit?.id, tab: S.tab })); } catch {} };
+const saveSel = () => { try { localStorage.setItem(wsk("lp_sel"), JSON.stringify({ cs: S.cs?.id, course: S.course?.id, unit: S.unit?.id, tab: S.tab })); } catch {} };
 
 // ---------- auth ----------
 function demoBanner() {
@@ -107,7 +124,17 @@ $("#signupBtn").addEventListener("click", async () => {
 $("#logoutBtn").addEventListener("click", () => sb.auth.signOut());
 
 // ---------- load ----------
+async function wsInit() {
+  if (DEMO || window.__noWS) return;
+  let { data, error } = await sbRaw.from("workspaces").select("*").order("created_at");
+  if (error) { WSP.id = null; WSP.list = []; return; } // ตารางยังไม่มี: ทำงานแบบเดิม
+  if (!data.length) { const r = await sbRaw.from("workspaces").insert({ name: "ชุดหลัก" }).select().single(); if (r.error) throw new Error(r.error.message); data = [r.data]; }
+  WSP.list = data;
+  let pick = ""; try { pick = localStorage.getItem("lp_ws") || ""; } catch {}
+  WSP.id = (data.find((w) => w.id === pick) ?? data[0]).id;
+}
 async function loadAll() {
+  await wsInit();
   const [sj, cu, st, cs, co, ks] = await Promise.all([
     sb.from("subjects").select("*").order("id"),
     sb.from("curricula").select("*"),
@@ -118,9 +145,9 @@ async function loadAll() {
   ]);
   S.subjects = must(sj); S.curricula = must(cu); S.settings = must(st);
   S.curStructs = must(cs); S.courses = must(co); S.keys = must(ks);
-  let sel = {}; try { sel = JSON.parse(localStorage.getItem("lp_sel") || "{}"); } catch {}
+  let sel = {}; try { sel = JSON.parse(localStorage.getItem(wsk("lp_sel")) || "{}"); } catch {}
   S.cs = S.curStructs.find((x) => x.id === sel.cs) ?? null;
-  try { const sf = Number(localStorage.getItem("lp_subj")); S.subjF = S.subjects.some((x) => x.id === sf) ? sf : null; } catch { S.subjF = null; }
+  try { const sf = Number(localStorage.getItem(wsk("lp_subj"))); S.subjF = S.subjects.some((x) => x.id === sf) ? sf : null; } catch { S.subjF = null; }
   if (S.subjF) { T1.subject = S.subjF; BK.subject = S.subjF; }
   S.course = S.courses.find((x) => x.id === sel.course) ?? null;
   if (S.course) { await loadRows(); await loadUnits(sel.unit); }
@@ -262,6 +289,21 @@ async function indicatorsFor(cs) {
   const r = await loadInds(cs.curriculum_id, cs.subject_id, cs.grade);
   return (S.indCache[cs.id] = r);
 }
+function drawWsBar() {
+  const box = $("#wsBox"); if (!box) return;
+  if (!WSP.id || WSP.list.length === 0) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  box.innerHTML = `<span class="muted small">ชุด</span><select id="wsSel">${WSP.list.map((w) => `<option value="${w.id}" ${w.id === WSP.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select>
+    <button type="button" class="btn small" data-act="ws-new" title="สร้างชุดใหม่">＋</button><button type="button" class="btn small ghost" data-act="ws-ren" title="เปลี่ยนชื่อชุด">✎</button><button type="button" class="btn small ghost" data-act="ws-del" title="ลบชุดนี้">🗑</button>`;
+  $("#wsSel").addEventListener("change", (e) => switchWs(e.target.value));
+}
+async function switchWs(id) {
+  if (id === WSP.id) return;
+  WSP.id = id; try { localStorage.setItem("lp_ws", id); } catch {}
+  Object.assign(S, { cs: null, course: null, rows: [], units: [], unit: null, plans: [], plan: null, refs: null, indCache: {}, subjF: null });
+  BK.books = null; BK.book = null; SCH.cur = null; SCH.data = null;
+  toast("เปลี่ยนชุดแล้ว กำลังโหลด...", "ok"); await loadAll();
+}
 // ---- subject hub: filter lists by chosen subject (หมวดวิชา) ----
 S.subjF = null;
 const vis = (arr) => (S.subjF ? arr.filter((x) => x.subject_id === S.subjF) : arr);
@@ -273,7 +315,7 @@ function drawSubjBar() {
   bar.innerHTML = `<button type="button" class="schip ${S.subjF ? "" : "on"}" data-act="subj-pick" data-id="">📚 ทุกวิชา</button>` + (S.subjects || []).map((x) => `<button type="button" class="schip ${S.subjF === x.id ? "on" : ""}" data-act="subj-pick" data-id="${x.id}">${esc(subjShort(x.name))}${cnt(x.id) ? ` <b>${cnt(x.id)}</b>` : ""}</button>`).join("");
 }
 async function pickSubject(id) {
-  S.subjF = id; try { localStorage.setItem("lp_subj", id ?? ""); } catch {}
+  S.subjF = id; try { localStorage.setItem(wsk("lp_subj"), id ?? ""); } catch {}
   if (id) {
     T1.subject = id; BK.subject = id;
     if (S.course && S.course.subject_id !== id) {
@@ -304,7 +346,7 @@ function go(tab) {
   $$(".tab").forEach((t) => t.classList.toggle("active", t.id === tab));
   $$(".step").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   const c = S.course ? `${subjName(S.course.subject_id)} ป.${S.course.grade} · ${S.course.curriculum_id}` : S.cs ? `${subjName(S.cs.subject_id)} ป.${S.cs.grade} · ${S.cs.curriculum_id}` : "";
-  $("#crumb").textContent = c; drawSubjBar();
+  $("#crumb").textContent = c; drawWsBar(); drawSubjBar();
   ({ t12: render12, t11: render11, t10: render10, t1: render1, t2: render2, t3: render3, t4: render4, t5: render5, t6: render6, t7: render7, t8: render8, t9: render9, t0: render0 })[tab]();
 }
 $("#steps").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); });
@@ -342,7 +384,7 @@ async function callAI(prompt, { json = true, system = SYSTEM_PROMPT, files, grou
   const res = await fetch(`${SUPABASE_URL}/functions/v1/ai-generate`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY },
-    body: JSON.stringify({ prompt, system: system === SYSTEM_PROMPT && !grounding ? system + knowledgeFor(prompt) : system, json: grounding ? false : json, files, grounding: grounding || undefined, key_offset: keyOffset || undefined }),
+    body: JSON.stringify({ prompt, system: system === SYSTEM_PROMPT && !grounding ? system + knowledgeFor(prompt) : system, json: grounding ? false : json, files, grounding: grounding || undefined, key_offset: keyOffset || undefined, model: S.settings?.ai_model && S.settings.ai_model !== "gemini-2.5-flash" ? S.settings.ai_model : undefined }),
   });
   const out = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -573,7 +615,7 @@ function render1() {
   <div class="card"><h3>โครงสร้างหลักสูตรที่บันทึกไว้</h3><div id="t1list" class="list"></div></div>`;
   $("#t1s").value = T1.subject; $("#t1c").value = T1.curriculum; $("#t1g").value = T1.grade;
   ["t1s", "t1c", "t1g"].forEach((id) => $("#" + id).addEventListener("change", () => {
-    T1.subject = Number($("#t1s").value); if (S.subjF && S.subjF !== T1.subject) { S.subjF = T1.subject; try { localStorage.setItem("lp_subj", S.subjF); } catch {} drawSubjBar(); } T1.curriculum = $("#t1c").value; T1.grade = Number($("#t1g").value); T1.ind = null; T1.fetched = null; T1.fetchErr = null; $("#t1prev").innerHTML = "";
+    T1.subject = Number($("#t1s").value); if (S.subjF && S.subjF !== T1.subject) { S.subjF = T1.subject; try { localStorage.setItem(wsk("lp_subj"), S.subjF); } catch {} drawSubjBar(); } T1.curriculum = $("#t1c").value; T1.grade = Number($("#t1g").value); T1.ind = null; T1.fetched = null; T1.fetchErr = null; $("#t1prev").innerHTML = "";
     actions["t1-load"]($("#t1load") ?? document.createElement("button"));
   }));
   renderT1Prev(); renderT1List();
@@ -2172,6 +2214,13 @@ const actions = {
     }).select().single());
     S.curStructs.unshift(row); S.cs = row; saveSel(); toast("บันทึกแล้ว", "ok"); renderT1List(); $("#crumb").textContent = `${subjName(row.subject_id)} ป.${row.grade} · ${row.curriculum_id}`;
   }),
+  "ws-new": async () => { const name = (prompt("ชื่อชุดใหม่ (เช่น ชื่อโรงเรียน)") ?? "").trim(); if (!name) return;
+    const r = must(await sbRaw.from("workspaces").insert({ name }).select().single()); WSP.list.push(r); WSP.id = null; await switchWs(r.id); },
+  "ws-ren": async () => { const w = WSP.list.find((x) => x.id === WSP.id), name = (prompt("ชื่อใหม่ของชุด", w?.name ?? "") ?? "").trim(); if (!name || !w) return;
+    must(await sbRaw.from("workspaces").update({ name }).eq("id", w.id)); w.name = name; drawWsBar(); toast("เปลี่ยนชื่อแล้ว", "ok"); },
+  "ws-del": async () => { const w = WSP.list.find((x) => x.id === WSP.id); if (!w) return; if (WSP.list.length < 2) return toast("ต้องมีอย่างน้อย 1 ชุด", "err");
+    const t = (prompt(`ลบชุด "${w.name}" จะลบหลักสูตร หน่วย แผน เอกสารที่แนบ และข้อมูลโรงเรียนของชุดนี้ทั้งหมด กู้คืนไม่ได้\nพิมพ์ชื่อชุดเพื่อยืนยัน`) ?? "").trim(); if (t !== w.name) return toast("ยกเลิก (ชื่อไม่ตรง)");
+    must(await sbRaw.from("workspaces").delete().eq("id", w.id)); WSP.list = WSP.list.filter((x) => x.id !== w.id); WSP.id = null; await switchWs(WSP.list[0].id); toast("ลบชุดแล้ว", "ok"); },
   "subj-pick": (b) => pickSubject(b.dataset.id ? Number(b.dataset.id) : null),
   "t1-use": (b) => { S.cs = S.curStructs.find((c) => c.id === b.dataset.id); saveSel(); go("t2"); },
   "t1-del": async (b) => {
