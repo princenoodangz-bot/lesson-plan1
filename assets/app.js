@@ -12,9 +12,9 @@ import {
 
 const { SUPABASE_URL, SUPABASE_KEY } = window.APP_CONFIG;
 const sbRaw = createClient(SUPABASE_URL, SUPABASE_KEY);
-// ---- ชุด (workspace): แต่ละโรงเรียน/งานแยกข้อมูลกัน ตารางเหล่านี้ถูกกรอง/เติม workspace_id อัตโนมัติ ----
+// ---- ชุด (workspace): หลักสูตรแกนกลาง/มาตรฐาน/ตัวชี้วัด ใช้ร่วมกันทุกชุด; แยกเฉพาะข้อมูลโรงเรียน เอกสาร โครงสร้าง แผน ตารางเหล่านี้ถูกกรอง/เติม workspace_id อัตโนมัติ ----
 const WSP = { id: null, list: [] };
-const WSP_TABLES = new Set(["curriculum_structures", "course_structures", "curriculum_books", "reference_docs", "school_structures", "app_settings", "user_standards", "user_indicators"]);
+const WSP_TABLES = new Set(["curriculum_structures", "course_structures", "curriculum_books", "reference_docs", "school_structures", "app_settings"]);
 const wsAdd = (v) => (Array.isArray(v) ? v.map(wsAdd) : v && typeof v === "object" && !("workspace_id" in v) ? { ...v, workspace_id: WSP.id } : v);
 function wsFrom(tbl) {
   const q = sbRaw.from(tbl);
