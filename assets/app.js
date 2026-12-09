@@ -120,6 +120,8 @@ async function loadAll() {
   S.curStructs = must(cs); S.courses = must(co); S.keys = must(ks);
   let sel = {}; try { sel = JSON.parse(localStorage.getItem("lp_sel") || "{}"); } catch {}
   S.cs = S.curStructs.find((x) => x.id === sel.cs) ?? null;
+  try { const sf = Number(localStorage.getItem("lp_subj")); S.subjF = S.subjects.some((x) => x.id === sf) ? sf : null; } catch { S.subjF = null; }
+  if (S.subjF) { T1.subject = S.subjF; BK.subject = S.subjF; }
   S.course = S.courses.find((x) => x.id === sel.course) ?? null;
   if (S.course) { await loadRows(); await loadUnits(sel.unit); }
   go(sel.tab || "t1");
@@ -260,6 +262,35 @@ async function indicatorsFor(cs) {
   const r = await loadInds(cs.curriculum_id, cs.subject_id, cs.grade);
   return (S.indCache[cs.id] = r);
 }
+// ---- subject hub: filter lists by chosen subject (หมวดวิชา) ----
+S.subjF = null;
+const vis = (arr) => (S.subjF ? arr.filter((x) => x.subject_id === S.subjF) : arr);
+const subjShort = (n) => String(n).replace(/^กลุ่มสาระการเรียนรู้/, "").trim();
+function drawSubjBar() {
+  let bar = $("#subjBar");
+  if (!bar) { bar = document.createElement("div"); bar.id = "subjBar"; bar.className = "subjbar"; $("main").prepend(bar); }
+  const cnt = (id) => S.curStructs.filter((c) => c.subject_id === id).length + S.courses.filter((c) => c.subject_id === id).length;
+  bar.innerHTML = `<button type="button" class="schip ${S.subjF ? "" : "on"}" data-act="subj-pick" data-id="">📚 ทุกวิชา</button>` + (S.subjects || []).map((x) => `<button type="button" class="schip ${S.subjF === x.id ? "on" : ""}" data-act="subj-pick" data-id="${x.id}">${esc(subjShort(x.name))}${cnt(x.id) ? ` <b>${cnt(x.id)}</b>` : ""}</button>`).join("");
+}
+async function pickSubject(id) {
+  S.subjF = id; try { localStorage.setItem("lp_subj", id ?? ""); } catch {}
+  if (id) {
+    T1.subject = id; BK.subject = id;
+    if (S.course && S.course.subject_id !== id) {
+      const c = S.courses.find((x) => x.subject_id === id) ?? null;
+      S.course = c; S.cs = c ? csOfCourse(c) : (S.curStructs.find((x) => x.subject_id === id) ?? null);
+      if (c) { await loadRows(); await loadUnits(); } else { S.rows = []; S.units = []; S.unit = null; S.plans = []; S.plan = null; }
+    } else if (!S.course && S.cs && S.cs.subject_id !== id) S.cs = S.curStructs.find((x) => x.subject_id === id) ?? null;
+  }
+  drawSubjBar(); saveSel();
+  go(!id || S.tab === "t7" ? (S.tab === "t7" ? "t7" : "t1") : (S.course || ["t1", "t0", "t9", "t2"].includes(S.tab) ? S.tab : "t1"));
+}
+const hubCard = () => {
+  if (S.subjF) { const sj = S.subjects.find((x) => x.id === S.subjF), nc = S.curStructs.filter((c) => c.subject_id === S.subjF).length, nr = S.courses.filter((c) => c.subject_id === S.subjF).length;
+    return `<div class="card hub"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0">หมวดวิชา: ${esc(sj?.name ?? "")}</h2><div class="muted small">หลักสูตรที่สร้างไว้ ${nc} รายการ · รายวิชา ${nr} รายการ — ด้านล่างเห็นเฉพาะของวิชานี้</div></div><button type="button" class="btn small" data-act="subj-pick" data-id="">← ทุกวิชา</button></div></div>`; }
+  return `<div class="card hub"><h2 style="margin:0 0 8px">ภาพรวมทุกวิชา</h2><div class="hubgrid">${S.subjects.map((x) => { const nc = S.curStructs.filter((c) => c.subject_id === x.id).length, nr = S.courses.filter((c) => c.subject_id === x.id).length;
+    return `<div class="hubitem"><b>${esc(subjShort(x.name))}</b><div class="muted small">หลักสูตร ${nc} · รายวิชา ${nr}</div><button type="button" class="btn small ${nc || nr ? "" : "primary"}" data-act="subj-pick" data-id="${x.id}">${nc || nr ? "เปิดวิชานี้" : "＋ สร้างหลักสูตรวิชานี้"}</button></div>`; }).join("")}</div></div>`;
+};
 const csOfCourse = (c) => S.curStructs.find((x) => x.id === c?.curriculum_structure_id) ?? null;
 async function courseIndicators() {
   const cs = csOfCourse(S.course) ?? (S.course ? { id: "c" + S.course.id, curriculum_id: S.course.curriculum_id, subject_id: S.course.subject_id, grade: S.course.grade } : null);
@@ -273,7 +304,7 @@ function go(tab) {
   $$(".tab").forEach((t) => t.classList.toggle("active", t.id === tab));
   $$(".step").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   const c = S.course ? `${subjName(S.course.subject_id)} ป.${S.course.grade} · ${S.course.curriculum_id}` : S.cs ? `${subjName(S.cs.subject_id)} ป.${S.cs.grade} · ${S.cs.curriculum_id}` : "";
-  $("#crumb").textContent = c;
+  $("#crumb").textContent = c; drawSubjBar();
   ({ t12: render12, t11: render11, t10: render10, t1: render1, t2: render2, t3: render3, t4: render4, t5: render5, t6: render6, t7: render7, t8: render8, t9: render9, t0: render0 })[tab]();
 }
 $("#steps").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); });
@@ -511,7 +542,7 @@ const optList = (arr, val, label) => arr.map((o) => `<option value="${esc(o[val]
 
 function render1() {
   const el = $("#t1");
-  el.innerHTML = `<div id="schBox"></div>
+  el.innerHTML = `${hubCard()}<div id="schBox"></div>
   <div class="card accent">
     <h2>0 · โครงสร้างหลักสูตรวิชา (ตัวชี้วัดและเวลาเรียนของวิชา)</h2>
     <p class="muted">เลือกวิชา ชั้น และหลักสูตร ระบบจะดึงมาตรฐานและตัวชี้วัดจริงจากฐานข้อมูลหลักสูตร (ไม่ให้ AI เดา)</p>
@@ -542,14 +573,14 @@ function render1() {
   <div class="card"><h3>โครงสร้างหลักสูตรที่บันทึกไว้</h3><div id="t1list" class="list"></div></div>`;
   $("#t1s").value = T1.subject; $("#t1c").value = T1.curriculum; $("#t1g").value = T1.grade;
   ["t1s", "t1c", "t1g"].forEach((id) => $("#" + id).addEventListener("change", () => {
-    T1.subject = Number($("#t1s").value); T1.curriculum = $("#t1c").value; T1.grade = Number($("#t1g").value); T1.ind = null; T1.fetched = null; T1.fetchErr = null; $("#t1prev").innerHTML = "";
+    T1.subject = Number($("#t1s").value); if (S.subjF && S.subjF !== T1.subject) { S.subjF = T1.subject; try { localStorage.setItem("lp_subj", S.subjF); } catch {} drawSubjBar(); } T1.curriculum = $("#t1c").value; T1.grade = Number($("#t1g").value); T1.ind = null; T1.fetched = null; T1.fetchErr = null; $("#t1prev").innerHTML = "";
     actions["t1-load"]($("#t1load") ?? document.createElement("button"));
   }));
   renderT1Prev(); renderT1List();
   schLoad().then(renderSchool).catch((e) => toast(e.message, "err"));
 }
 function renderT1List() {
-  $("#t1list").innerHTML = S.curStructs.length ? S.curStructs.map((c) => `
+  $("#t1list").innerHTML = vis(S.curStructs).length ? vis(S.curStructs).map((c) => `
     <div class="item ${S.cs?.id === c.id ? "sel" : ""}">
       <div><div class="t">${esc(c.title)}</div><div class="muted small">${esc(subjName(c.subject_id))} · ป.${c.grade} · ${esc(c.curriculum_id)} · ${c.content?.indicators?.length ?? 0} ตัวชี้วัด · ${c.content?.time?.total_hours ?? "-"} ชม.</div></div>
       <div class="row"><button class="btn small primary" data-act="t1-use" data-id="${c.id}">ใช้ต่อ → แถบ 3</button><button class="btn small danger" data-act="t1-del" data-id="${c.id}">ลบ</button></div>
@@ -659,7 +690,7 @@ function render2() {
     </div>
     <div class="row" style="margin-top:10px"><button class="btn primary" data-act="t2-create">สร้างโครงสร้างรายวิชา</button></div>` : `<p>ต้องสร้างโครงสร้างหลักสูตรในแถบ 0 ก่อน</p><button class="btn" data-act="goto" data-tab="t1">ไปแถบ 0</button>`}
   </div>
-  <div class="card"><h3>รายวิชาที่สร้างไว้</h3><div class="list">${S.courses.map((c) => `
+  <div class="card"><h3>รายวิชาที่สร้างไว้</h3><div class="list">${vis(S.courses).map((c) => `
     <div class="item ${S.course?.id === c.id ? "sel" : ""}"><div><div class="t">${esc(c.course_code ?? "")} ${esc(c.course_name)}</div>
       <div class="muted small">${esc(subjName(c.subject_id))} · ป.${c.grade} · ${c.total_hours} ชม.</div></div>
       <div class="row"><button class="btn small primary" data-act="t2-open" data-id="${c.id}">เปิดแก้ไข</button><button class="btn small danger" data-act="t2-del" data-id="${c.id}">ลบ</button></div></div>`).join("") || '<div class="muted">ยังไม่มี</div>'}</div></div>
@@ -723,13 +754,13 @@ async function renderT2Edit() {
 // =====================================================================
 async function render3() {
   const el = $("#t3");
-  const opts = S.courses.map((c) => `<option value="${c.id}">${esc(c.course_code ?? "")} ${esc(c.course_name)} ป.${c.grade}</option>`).join("");
+  const opts = vis(S.courses).map((c) => `<option value="${c.id}">${esc(c.course_code ?? "")} ${esc(c.course_name)} ป.${c.grade}</option>`).join("");
   el.innerHTML = `<div class="card accent"><h2>4 · หน่วยการเรียนรู้</h2>
     <p class="muted">สร้างจากโครงสร้างรายวิชา กี่หน่วยก็ได้ (แยกหรือเพิ่มหน่วยเองได้) ชั่วโมงรวมต้องไม่เกินชั่วโมงของรายวิชา</p>
-    ${S.courses.length ? `<div class="row"><label style="flex:1">รายวิชา<select id="t3c">${opts}</select></label></div>` : `<p>ต้องสร้างโครงสร้างรายวิชาในแถบ 3 ก่อน</p><button class="btn" data-act="goto" data-tab="t2">ไปแถบ 3</button>`}</div>
+    ${vis(S.courses).length ? `<div class="row"><label style="flex:1">รายวิชา<select id="t3c">${opts}</select></label></div>` : `<p>ต้องสร้างโครงสร้างรายวิชาในแถบ 3 ก่อน</p><button class="btn" data-act="goto" data-tab="t2">ไปแถบ 3</button>`}</div>
     <div id="t3body"></div>`;
   const sel = $("#t3c"); if (!sel) return;
-  if (S.course) sel.value = S.course.id; else { S.course = S.courses[0]; await loadRows(); await loadUnits(); sel.value = S.course.id; }
+  if (S.course && vis(S.courses).includes(S.course)) sel.value = S.course.id; else { S.course = vis(S.courses)[0]; await loadRows(); await loadUnits(); sel.value = S.course.id; }
   sel.addEventListener("change", async () => { S.course = S.courses.find((c) => c.id === sel.value); S.unit = null; await loadRows(); await loadUnits(); saveSel(); renderT3Body(); $("#crumb").textContent = `${subjName(S.course.subject_id)} ป.${S.course.grade} · ${S.course.curriculum_id}`; });
   renderT3Body();
 }
@@ -1456,7 +1487,7 @@ function planTabsInit(box) {
 const T9 = { subject: 5, curriculum: "2551r60", grade: 5 };
 function render9() {
   const el = $("#t9");
-  const cl = S.courses.map((c) => `<div class="item"><div><div class="t">${esc(c.course_code ?? "")} ${esc(c.course_name)}</div><div class="muted small">${esc(subjName(c.subject_id))} · ป.${c.grade} · ${esc(c.curriculum_id)} · ${c.total_hours} ชม.${csOfCourse(c)?.content?.doc?.course_description ? " · มีเนื้อหาหลักสูตรแล้ว" : ""}</div></div>
+  const cl = vis(S.courses).map((c) => `<div class="item"><div><div class="t">${esc(c.course_code ?? "")} ${esc(c.course_name)}</div><div class="muted small">${esc(subjName(c.subject_id))} · ป.${c.grade} · ${esc(c.curriculum_id)} · ${c.total_hours} ชม.${csOfCourse(c)?.content?.doc?.course_description ? " · มีเนื้อหาหลักสูตรแล้ว" : ""}</div></div>
     <div class="row"><button class="btn small primary" data-act="t9-cur" data-id="${c.id}">หลักสูตรสถานศึกษา (Word)</button><button class="btn small accent" data-act="t9-sch" data-id="${c.id}">กำหนดการสอน (Word)</button><button class="btn small accent" data-act="t9-hour" data-id="${c.id}">กำหนดการสอนรายชั่วโมง (Word)</button><button class="btn small" data-act="t9-aidoc" data-id="${c.id}">AI ร่างเนื้อหาหลักสูตร</button></div>
     <div class="muted small" style="margin-top:6px">ดาวน์โหลดแยกส่วน (Word ตาราง):</div><div class="row"><button class="btn small" data-act="t9-sch" data-id="${c.id}">📋 โครงสร้างรายวิชา</button><button class="btn small" data-act="t9-units" data-id="${c.id}">📋 หน่วยการเรียนรู้</button><button class="btn small" data-act="t9-planlist" data-id="${c.id}">📋 รายการแผนการสอน</button><button class="btn small" data-act="t9-schstruct" data-id="${c.id}">📋 โครงสร้างหลักสูตรสถานศึกษา</button></div></div>`).join("") || '<div class="muted">ยังไม่มีรายวิชา ใช้ฟอร์มด้านบนสร้างได้เลย</div>';
   el.innerHTML = `<div class="card accent"><h2>2 · หลักสูตรสถานศึกษา และกำหนดการสอน <span class="muted small">— สร้างตั้งแต่ต้นด้วย AI แล้วโหลดเป็น Word</span></h2>
@@ -1519,7 +1550,7 @@ async function bkLoad() { BK.books = must(await sb.from("curriculum_books").sele
 async function render0() {
   const el = $("#t0");
   if (!BK.books) await bkLoad();
-  const list = BK.books.map((b) => `<div class="item ${BK.book?.id === b.id ? "sel" : ""}"><div><div class="t">${esc(b.title)}</div><div class="muted small">${esc(subjName(b.subject_id))} · ${esc(b.curriculum_id)}</div></div><div class="row"><button class="btn small primary" data-act="bk-open" data-id="${b.id}">เปิด</button><button class="btn small danger" data-act="bk-del" data-id="${b.id}">ลบ</button></div></div>`).join("") || '<div class="muted">ยังไม่มีเล่มหลักสูตร</div>';
+  const list = vis(BK.books).map((b) => `<div class="item ${BK.book?.id === b.id ? "sel" : ""}"><div><div class="t">${esc(b.title)}</div><div class="muted small">${esc(subjName(b.subject_id))} · ${esc(b.curriculum_id)}</div></div><div class="row"><button class="btn small primary" data-act="bk-open" data-id="${b.id}">เปิด</button><button class="btn small danger" data-act="bk-del" data-id="${b.id}">ลบ</button></div></div>`).join("") || '<div class="muted">ยังไม่มีเล่มหลักสูตร</div>';
   el.innerHTML = `<div class="card accent"><h2>1 · เล่มหลักสูตรสถานศึกษา <span class="muted small">— ต้องทำก่อน แล้วค่อยไปรายวิชา หน่วย และแผน</span></h2>
     <p class="muted small">สร้างเล่มเต็ม (ปก คำนำ ความนำ มาตรฐาน คุณภาพผู้เรียน ตัวชี้วัดระหว่างทาง/ปลายทาง สาระแกนกลาง คำอธิบายและโครงสร้างรายวิชา ป.1–6 เวลาเรียน เกณฑ์ประเมิน อภิธานศัพท์) มาตรฐานและตัวชี้วัดดึงจากฐานข้อมูลจริง ส่วนที่ AI เขียนต้องตรวจก่อนใช้</p>
     <div class="grid"><label>กลุ่มสาระ/วิชา<select id="b0s">${optList(S.subjects, "id", "name")}</select></label><label>หลักสูตร<select id="b0c">${S.curricula.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></label></div>
@@ -2141,6 +2172,7 @@ const actions = {
     }).select().single());
     S.curStructs.unshift(row); S.cs = row; saveSel(); toast("บันทึกแล้ว", "ok"); renderT1List(); $("#crumb").textContent = `${subjName(row.subject_id)} ป.${row.grade} · ${row.curriculum_id}`;
   }),
+  "subj-pick": (b) => pickSubject(b.dataset.id ? Number(b.dataset.id) : null),
   "t1-use": (b) => { S.cs = S.curStructs.find((c) => c.id === b.dataset.id); saveSel(); go("t2"); },
   "t1-del": async (b) => {
     if (!confirm("ลบโครงสร้างหลักสูตรนี้? (รายวิชาที่สร้างจากมันจะยังอยู่)")) return;
