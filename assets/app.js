@@ -2324,7 +2324,9 @@ const actions = {
     const inds = await courseIndicators(), c = S.course;
     const inp = await readIn("st"); const out = await callAI(promptStructure({ subject: subjName(c.subject_id), grade: c.grade, curriculum: c.curriculum_id, totalHours: c.total_hours, semesters: c.semester_count, indicators: inds, material: inp.text }), { files: inp.files });
     const valid = new Set(inds.map((i) => i.code));
-    S.rows = (out.rows ?? []).map((r) => ({ id: uid(), kind: r.kind === "exam" ? "exam" : "unit", semester: num(r.semester) || 1, name: String(r.name ?? ""), indicator_codes: (r.indicator_codes ?? []).filter((x) => valid.has(x)), hours: Math.round(num(r.hours)), score_weight: num(r.score_weight) }));
+    const list = Array.isArray(out) ? out : [out?.rows, out?.units, out?.structure, ...Object.values(out ?? {})].find((x) => Array.isArray(x) && x.length && typeof x[0] === "object") ?? [];
+    if (!list.length) throw new Error(`AI ตอบกลับมาแต่ไม่มีรายการหน่วย (ได้: ${Array.isArray(out) ? "รายการว่าง" : Object.keys(out ?? {}).join(", ") || "ข้อมูลว่าง"}) กดร่างอีกครั้ง ถ้ายังเป็นอีกให้แจ้งผม`);
+    S.rows = list.map((r) => ({ id: uid(), kind: r.kind === "exam" || /สอบ/.test(String(r.kind ?? "")) ? "exam" : "unit", semester: num(r.semester) || 1, name: String(r.name ?? ""), indicator_codes: (r.indicator_codes ?? []).filter((x) => valid.has(x)), hours: Math.round(num(r.hours)), score_weight: num(r.score_weight) }));
     toast("AI ร่างแล้ว ตรวจตัวเลขแล้วกดบันทึก", "ok"); renderT2Edit();
   }),
 
