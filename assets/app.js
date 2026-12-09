@@ -366,6 +366,7 @@ function drawQuota() {
   el.innerHTML = `<span class="small">AI ${used}/${lim}</span>${qBar(used, lim, 8)}${pct >= 1 ? '<span class="pill bad">เต็ม</span>' : ""}`;
 }
 async function refreshQuota() { try { S.keys = must(await sb.from("api_keys").select(KEYCOLS).order("priority").order("created_at")); drawQuota(); } catch {} }
+const pickRows = (out) => Array.isArray(out) ? out : [out?.rows, out?.units, out?.structure, ...Object.values(out ?? {})].find((x) => Array.isArray(x) && x.length && typeof x[0] === "object") ?? [];
 function tolerantJson(t) {
   try { return JSON.parse(t); } catch {}
   const a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a < 0) return undefined;
@@ -1587,6 +1588,7 @@ function render9() {
       <label>ชั่วโมงทั้งปี<input id="t9hours" type="number" value="80"></label>
       <label>ภาคเรียน<select id="t9sem"><option>2</option><option>1</option></select></label>
     </div>
+    ${inBox("t9x", "แนบหรือวางโครงสร้างหลักสูตร/กำหนดการของโรงเรียน (ระบุหน่วยการเรียนรู้แต่ละชั้น) AI จะตรวจว่ามีวิชา/ชั้นนี้ไหม ถ้าไม่มีจะแจ้งก่อน ถ้าไม่แนบ AI ร่างหน่วยจากตัวชี้วัดและชั่วโมงอย่างเดียว")}
     <div class="row" style="margin-top:10px"><button class="btn primary" data-act="t9-all">สร้างทั้งชุดด้วย AI</button></div><div class="muted small" id="t9st" style="margin-top:6px"></div></div>
     <div class="card"><h3>รายวิชาของฉัน</h3><div class="list">${cl}</div></div>`;
   $("#t9s").value = T9.subject; $("#t9c").value = T9.curriculum; $("#t9g").value = T9.grade;
@@ -2324,7 +2326,7 @@ const actions = {
     const inds = await courseIndicators(), c = S.course;
     const inp = await readIn("st"); const out = await callAI(promptStructure({ subject: subjName(c.subject_id), grade: c.grade, curriculum: c.curriculum_id, totalHours: c.total_hours, semesters: c.semester_count, indicators: inds, material: inp.text }), { files: inp.files });
     const valid = new Set(inds.map((i) => i.code));
-    const list = Array.isArray(out) ? out : [out?.rows, out?.units, out?.structure, ...Object.values(out ?? {})].find((x) => Array.isArray(x) && x.length && typeof x[0] === "object") ?? [];
+    const list = pickRows(out);
     if (!list.length) throw new Error(`AI ตอบกลับมาแต่ไม่มีรายการหน่วย (ได้: ${Array.isArray(out) ? "รายการว่าง" : Object.keys(out ?? {}).join(", ") || "ข้อมูลว่าง"}) กดร่างอีกครั้ง ถ้ายังเป็นอีกให้แจ้งผม`);
     S.rows = list.map((r) => ({ id: uid(), kind: r.kind === "exam" || /สอบ/.test(String(r.kind ?? "")) ? "exam" : "unit", semester: num(r.semester) || 1, name: String(r.name ?? ""), indicator_codes: (r.indicator_codes ?? []).filter((x) => valid.has(x)), hours: Math.round(num(r.hours)), score_weight: num(r.score_weight) }));
     toast("AI ร่างแล้ว ตรวจตัวเลขแล้วกดบันทึก", "ok"); renderT2Edit();
@@ -3189,6 +3191,16 @@ Object.assign(actions, {
     t9Msg("1/5 ดึงมาตรฐานและตัวชี้วัด...");
     const inds = await loadInds(T9.curriculum, T9.subject, T9.grade), stds = await loadStds(T9.curriculum, T9.subject);
     if (!inds.length) throw new Error("ยังไม่มีตัวชี้วัดของวิชา/ชั้น/หลักสูตรนี้ในระบบ ไปแถบ 0 → 'นำเข้าตัวชี้วัดเอง' ก่อน");
+    const subj0 = subjName(T9.subject), src = await readIn("t9x"); let material = "", srcUnits = 0;
+    if (src.has) {
+      t9Msg("1/5 AI ตรวจโครงสร้างหลักสูตรที่แนบ...");
+      const chk = await callAI(`เอกสารที่แนบคือโครงสร้างหลักสูตรหรือกำหนดการสอนของโรงเรียน ให้ตรวจว่ามีข้อมูลของวิชา "${subj0}" ชั้นประถมศึกษาปีที่ ${T9.grade} หรือไม่ ถ้ามี ให้ถอดรายการหน่วยการเรียนรู้ของวิชานี้ ชั้นนี้เท่านั้น (ไม่รวมชั้นอื่น) ห้ามเดาหรือเพิ่มเอง ถ้าไม่มีให้ found=false และบอกชั้น/วิชาที่พบจริงในไฟล์\nตอบ JSON: {"found":true,"grades_in_file":["ป.1"],"subjects_in_file":["..."],"units":[{"semester":1,"name":"...","hours":0,"topics":"..."}]}${withMaterial(src.text)}`, { files: src.files });
+      const us = Array.isArray(chk?.units) ? chk.units.filter((u) => u?.name) : [];
+      if (!chk?.found || !us.length) {
+        const seen = [(chk?.grades_in_file ?? []).join(", "), (chk?.subjects_in_file ?? []).join(", ")].filter(Boolean).join(" / ");
+        if (!confirm(`ไฟล์ที่แนบ ไม่พบโครงสร้างของ ${subj0} ป.${T9.grade}${seen ? ` (ในไฟล์พบ: ${seen})` : ""}\n\nให้ AI ร่างหน่วยเองจากตัวชี้วัดและชั่วโมงต่อไหม? (กดยกเลิกเพื่อหยุดและเปลี่ยนไฟล์)`)) { t9Msg("ยกเลิก: ไฟล์ที่แนบไม่มีโครงสร้างของวิชา/ชั้นนี้"); return; }
+      } else { srcUnits = us.length; material = `โครงสร้างหน่วยการเรียนรู้ของโรงเรียน (ต้องใช้ตามนี้ ใช้ชื่อหน่วยตามนี้ ห้ามเพิ่มหรือตัดหน่วยเอง):\n${us.map((u, i) => `${i + 1}. ภาค ${u.semester ?? "-"} ${u.name}${u.hours ? ` (${u.hours} ชม.)` : ""}${u.topics ? ` — ${u.topics}` : ""}`).join("\n")}`; }
+    } else toast("ไม่ได้แนบโครงสร้างหลักสูตรของโรงเรียน AI จะร่างหน่วยจากตัวชี้วัดและชั่วโมงอย่างเดียว");
     const school = S.settings?.school_name ?? "";
     const content = { school_name: school, standards: stds.filter((x) => inds.some((i) => i.standard_code === x.standard_code)), indicators: inds, time: { total_hours: total } };
     const cs = must(await sb.from("curriculum_structures").insert({ subject_id: T9.subject, curriculum_id: T9.curriculum, grade: T9.grade, school_name: school, title: `${name} ป.${T9.grade}`, content }).select().single());
@@ -3199,15 +3211,15 @@ Object.assign(actions, {
     t9Msg("2/5 AI ร่างเนื้อหาหลักสูตร...");
     await t9Draft({ cs, subject: subj, grade: T9.grade, curriculumName: curName, school, indicators: inds, standards: content.standards });
     t9Msg("3/5 AI ร่างหน่วยการเรียนรู้ ชั่วโมง คะแนน...");
-    const out = await callAI(promptStructure({ subject: subj, grade: T9.grade, curriculum: T9.curriculum, totalHours: total, semesters: sem, indicators: inds }));
+    const out = await callAI(promptStructure({ subject: subj, grade: T9.grade, curriculum: T9.curriculum, totalHours: total, semesters: sem, indicators: inds, material }));
     const valid = new Set(inds.map((i) => i.code));
-    const rows = (out.rows ?? []).map((r, i) => ({ id: uid(), course_structure_id: course.id, seq: i + 1, kind: r.kind === "exam" ? "exam" : "unit", semester: num(r.semester) || 1, name: String(r.name ?? ""), indicator_codes: r.kind === "exam" ? [] : (r.indicator_codes ?? []).filter((x) => valid.has(x)), hours: Math.round(num(r.hours)), score_weight: num(r.score_weight) }));
-    if (!rows.length) throw new Error("AI ไม่ได้ส่งหน่วยกลับมา ลองกดใหม่");
+    const rows = pickRows(out).map((r, i) => ({ id: uid(), course_structure_id: course.id, seq: i + 1, kind: r.kind === "exam" ? "exam" : "unit", semester: num(r.semester) || 1, name: String(r.name ?? ""), indicator_codes: r.kind === "exam" ? [] : (r.indicator_codes ?? []).filter((x) => valid.has(x)), hours: Math.round(num(r.hours)), score_weight: num(r.score_weight) }));
+    if (!rows.length) { must(await sb.from("course_structures").delete().eq("id", course.id)); must(await sb.from("curriculum_structures").delete().eq("id", cs.id)); S.courses = S.courses.filter((x) => x.id !== course.id); S.curStructs = S.curStructs.filter((x) => x.id !== cs.id); S.course = null; S.cs = null; throw new Error(`AI ไม่ได้ส่งหน่วยกลับมา (ได้: ${Array.isArray(out) ? "รายการว่าง" : Object.keys(out ?? {}).join(", ") || "ข้อมูลว่าง"}) (ล้างรายวิชาที่สร้างค้างไว้แล้ว) ลองกดใหม่`); }
     t9Msg("4/5 บันทึกโครงสร้าง..."); must(await sb.from("course_structure_rows").insert(rows));
     t9Msg("5/5 สร้างหน่วยการเรียนรู้...");
     must(await sb.from("units").insert(rows.filter((r) => r.kind === "unit").map((r, i) => ({ course_structure_id: course.id, source_row_id: r.id, seq: i + 1, semester: r.semester, name: r.name, indicator_codes: r.indicator_codes, hours: Math.max(1, r.hours), score_weight: r.score_weight }))));
     await loadRows(); await loadUnits(); t9Msg("");
-    toast("สร้างเสร็จ โหลดไฟล์ Word ได้ที่รายการด้านล่าง", "ok"); render9();
+    toast(srcUnits ? `สร้างเสร็จ ใช้หน่วยจากไฟล์ที่แนบ ${srcUnits} หน่วย` : src.has ? "สร้างเสร็จ (ไฟล์ที่แนบไม่มีวิชา/ชั้นนี้ AI ร่างหน่วยเอง ตรวจแถบ 3 ก่อนใช้)" : "สร้างเสร็จ (ไม่ได้แนบโครงสร้างโรงเรียน AI ร่างจากตัวชี้วัดอย่างเดียว ตรวจแถบ 3 ก่อนใช้)", "ok"); render9();
   }),
 });
 
