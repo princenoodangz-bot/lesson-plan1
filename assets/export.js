@@ -124,6 +124,16 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     PROCESS_STEPS.forEach((st, i) => {
       out.push(para(st, { bold: true, underline: true, keepNext: true }));
       lines(String(sec.process?.[i] ?? "").replace(/ครูถามว่า\s*([:：])/g, "คำถาม$1")).filter((l, k) => !(k === 0 && /^ขั้นที่\s*[0-9๐-๙]/.test(String(l).trim()))).forEach((l) => out.push(lineKind(l) === "ans" ? body(l, { left: cm(1.4), italics: true, color: "D6336C" }) : lineKind(l) === "qst" ? body(l, { left: cm(1.4), color: "1F5FBF" }) : body(l, { left: cm(0.6) })));
+      (sec.step_imgs?.[i] ?? []).forEach((m) => {
+        const bin = atob(String(m.data).split(",")[1] ?? ""), u8 = Uint8Array.from(bin, (c) => c.charCodeAt(0)), k = Math.min(Math.round(cm(12) / 15) / m.w, Math.round(cm(9) / 15) / m.h, 1.5);
+        out.push(new Paragraph({ alignment: AlignmentType.CENTER, keepNext: !!m.cap, spacing: { before: 100 }, children: [new ImageRun({ type: "jpg", data: u8, transformation: { width: Math.round(m.w * k), height: Math.round(m.h * k) } })] }));
+        if (m.cap) out.push(para(m.cap, { align: AlignmentType.CENTER, bold: true, size: 26 }));
+      });
+      (sec.step_imgs?.[i] ?? []).forEach((m) => {
+        const bin = atob(String(m.data).split(",")[1] ?? ""), u8 = Uint8Array.from(bin, (c) => c.charCodeAt(0)), k = Math.min(Math.round(cm(12) / 15) / m.w, Math.round(cm(9) / 15) / m.h, 1.5);
+        out.push(new Paragraph({ alignment: AlignmentType.CENTER, keepNext: !!m.cap, spacing: { before: 100 }, children: [new ImageRun({ type: "jpg", data: u8, transformation: { width: Math.round(m.w * k), height: Math.round(m.h * k) } })] }));
+        if (m.cap) out.push(para(m.cap, { align: AlignmentType.CENTER, bold: true, size: 26 }));
+      });
       const dg = sec.diagrams?.[i], png = dg && dpng.get(dg);
       if (png) {
         const wpx = Math.round(cm(11) / 15), hpx = Math.round(wpx * DIAG_SIZE.h / DIAG_SIZE.w);

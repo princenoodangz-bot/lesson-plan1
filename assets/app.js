@@ -6,7 +6,7 @@ import { fixRubricNumbers, parseAttachment as parseAtt, ROSTER_PREFIX, promptCen
 import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHERS, EQUIP, EPOS_LABEL } from "./diagram.js";
 import { qrSvg } from "./qr.js";
 import {
-  withMaterial, stripQA, SEC_DEFAULT, setSecTitles, setPlanHeader, planHeader, HEADER_DEFAULT, HEADER_TOKENS, secOrder, secLayout, customBlocks, CUS_KINDS, newBlock, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
+  withMaterial, stripQA, SEC_DEFAULT, setSecTitles, setPlanHeader, planHeader, HEADER_DEFAULT, HEADER_TOKENS, promptBookMap, secOrder, secLayout, customBlocks, CUS_KINDS, newBlock, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
   emptySections, promptCards, CARD_STYLE, WS_KINDS, promptWorksheetKinds, promptWorksheetKind, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptPlanRequest, promptField, promptAttachments,
 } from "./template.js";
 
@@ -1431,7 +1431,7 @@ async function renderPlanEditor() {
     <details class="sec"><summary>6. ${SECTIONS[5].title}${hideBtn(sec, 6)}</summary><div class="body">${ta("competencies.key", "สมรรถนะหลักของผู้เรียน (หนึ่งบรรทัดต่อหนึ่งข้อ ตามหลักสูตรแกนกลาง)", 6)}</div></details>
     <details class="sec"><summary>7. ${SECTIONS[6].title}${hideBtn(sec, 7)}</summary><div class="body">${SUFFICIENCY.map(([k, l]) => ta("sufficiency." + k, l, 2)).join("")}</div></details>
     <details class="sec"><summary>8. ${SECTIONS[7].title}${hideBtn(sec, 8)} <button type="button" class="btn small accent" data-act="t4-chk-sel" data-k="focus">🔍 ตรวจสอบกับแผน</button></summary><div class="body"><b>3Rs</b>${chk("focus.r3", R3)}<b>8Cs</b>${chk("focus.c8", C8)}</div></details>
-    <details class="sec"><summary>9. ${SECTIONS[8].title}${hideBtn(sec, 9)}</summary><div class="body">${PROCESS_STEPS.map((s, i) => ta("process." + i, s, 6) + diagBox(sec, i)).join("")}<div class="row"><button type="button" class="btn small" data-act="t5-diag-all">🖼 ให้ AI วาดรูปประกอบทุกขั้น</button><span class="muted small">เหมาะกับวิชาพลศึกษา/ทักษะ (แถว วงกลม ตำแหน่งครู)</span></div></div></details>
+    <details class="sec"><summary>9. ${SECTIONS[8].title}${hideBtn(sec, 9)}</summary><div class="body">${PROCESS_STEPS.map((s, i) => ta("process." + i, s, 6) + diagBox(sec, i) + stepImgBox(sec, i)).join("")}<div class="row"><button type="button" class="btn small" data-act="t5-diag-all">🖼 ให้ AI วาดรูปประกอบทุกขั้น</button><span class="muted small">เหมาะกับวิชาพลศึกษา/ทักษะ (แถว วงกลม ตำแหน่งครู)</span></div></div></details>
     <details class="sec" ${(sec.videos?.length || S.vidFound?.pid === p.id) ? "open" : ""}><summary>10. ${SECTIONS[9].title}${hideBtn(sec, 10)}</summary><div class="body">${ta("media", "สื่อการเรียนการสอน (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}${vidBox(sec, p)}</div></details>
     <details class="sec"><summary>11. ${SECTIONS[10].title}${hideBtn(sec, 11)}</summary><div class="body">${ta("resources.inside", "แหล่งเรียนรู้ภายในโรงเรียน", 2)}${ta("resources.outside", "แหล่งเรียนรู้ภายนอกห้องเรียน", 2)}${ta("resources.local", "ภูมิปัญญาท้องถิ่น", 2)}</div></details>
     <details class="sec"><summary>12. ${SECTIONS[11].title}</summary><div class="body"><div class="tablewrap"><table><tr><th>รายการประเมิน</th><th>วิธีการวัด</th><th>เครื่องมือวัด</th><th>เกณฑ์การประเมินผล</th><th></th></tr>
@@ -1921,7 +1921,7 @@ async function readCompetencyDoc(file, name, progress) {
   return { competencies: out };
 }
 function refCard() {
-  const refs = S.refs && S.refs.filter((x) => x.kind !== "roster" && x.kind !== "plan_template");
+  const refs = S.refs && S.refs.filter((x) => x.kind !== "roster" && x.kind !== "plan_template" && x.kind !== "textbook");
   return `<div class="card"><h3>📚 คลังเอกสารอ้างอิง (ส่วนตัว)</h3>
     <p class="muted small">อัปโหลดคู่มือประเมินสมรรถนะ (PDF) ให้ AI อ่านครั้งเดียว ระบบเก็บไว้ในบัญชีของคุณเท่านั้น แล้วใช้เป็นฐานเมื่อกด "AI เขียนเกณฑ์" ของแบบประเมินสมรรถนะผู้เรียน (ใช้เวลาประมาณ 1-3 นาที)</p>
     <div class="grid"><label>ชื่อเอกสาร<input id="refTitle" placeholder="เช่น คู่มือประเมินสมรรถนะ ป.6 (สทศ.)"></label><label>ไฟล์ PDF (ไม่เกิน 15MB)<input id="refFile" type="file" accept="application/pdf"></label></div>
@@ -1990,6 +1990,7 @@ const actions = {
     const t = document.querySelector(`[data-p="${b.dataset.path}"]`); const nv = (cur ? cur + "\n" : "") + add; if (t) t.value = nv; setPath(sec, b.dataset.path, nv);
     await savePlan(); toast(`เพิ่มกิจกรรมข้อ ${nextNo} แล้ว`, "ok"); if (t) { t.focus(); t.scrollTop = t.scrollHeight; }
   }),
+  "t5-simg-del": async (b) => { collectPlan(); S.plan.sections.step_imgs?.[Number(b.dataset.i)]?.splice(Number(b.dataset.k), 1); await savePlan(); renderPlanEditor(); },
   "t5-diag-add": async (b) => { collectPlan(); const i = Number(b.dataset.i); (S.plan.sections.diagrams ??= [])[i] = cleanSpec({}); await savePlan(); renderPlanEditor(); },
   "t5-diag-del": async (b) => { collectPlan(); S.plan.sections.diagrams[Number(b.dataset.i)] = null; await savePlan(); renderPlanEditor(); },
   "t5-diag-all": (b) => busy(b, async () => { await drawDiagrams([0, 1, 2, 3, 4]); }),
@@ -2680,7 +2681,7 @@ const actions = {
     const onlyEmpty = $("#plOnly")?.checked ?? true, p = S.plan, c = S.course;
     if (!inp.has && !onlyEmpty) throw new Error("ใส่ข้อมูลจากครูก่อน หรือติ๊กเติมเฉพาะช่องว่าง");
     const all = await courseIndicators(), prev = JSON.parse(JSON.stringify(p.sections ?? {}));
-    const out = await callAI(promptPlanFill({ school: S.settings?.school_name, subject: subjName(c.subject_id), grade: c.grade, courseCode: c.course_code, unit: S.unit, plan: p, indicators: all.filter((i) => p.indicator_codes.includes(i.code)), current: prev, material: inp.text }), { files: inp.files });
+    const out = await callAI(promptPlanFill({ school: S.settings?.school_name, subject: subjName(c.subject_id), grade: c.grade, courseCode: c.course_code, unit: S.unit, plan: p, indicators: all.filter((i) => p.indicator_codes.includes(i.code)), current: prev, material: inp.text, books: bookGuide(c) }), { files: inp.files });
     const fresh = planFromOut(out, prev), merged = JSON.parse(JSON.stringify(prev)); let filled = 0;
     for (const path of PLAN_FIELDS) { const cur = pGet(merged, path), nv = pGet(fresh, path); if (pEmpty(nv)) continue; if (!onlyEmpty || pEmpty(cur)) { pSet(merged, path, /^process/.test(path) || typeof nv !== "string" ? nv : stripQA(nv)); if (pEmpty(cur) || String(cur) !== String(nv)) filled++; } }
     p.sections = { ...emptySections(), ...merged }; await savePlan(); renderPlanEditor();
@@ -2897,6 +2898,10 @@ function setPath(obj, path, val) {
 }
 
 const dsel = (i, k, map, v) => `<select data-dg="${i}" data-k="${k}">${Object.entries(map).map(([a, b]) => `<option value="${a}"${a === v ? " selected" : ""}>${b}</option>`).join("")}</select>`;
+function stepImgBox(sec, i) {
+  const a = sec.step_imgs?.[i] ?? [];
+  return `<div class="row" style="margin:-4px 0 10px;align-items:flex-start">${a.map((m, k) => `<div style="position:relative;max-width:150px"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t5-simg-del" data-i="${i}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button><input data-simgcap="${i}.${k}" value="${esc(m.cap ?? "")}" placeholder="คำบรรยายใต้ภาพ" style="width:100%;font-size:12px"></div>`).join("")}<label class="btn small" style="cursor:pointer">📷 แนบภาพขั้นที่ ${i + 1}<input type="file" accept="image/*" multiple data-stepimg="${i}" style="display:none"></label></div>`;
+}
 function diagBox(sec, i) {
   const d = sec.diagrams?.[i];
   if (!d) return `<div class="row" style="margin:-4px 0 8px"><button type="button" class="btn small" data-act="t5-diag-add" data-i="${i}">🖼 เพิ่มรูปประกอบตอนที่ ${i + 1}</button><button type="button" class="btn small" data-act="t5-diag-ai" data-i="${i}">AI วาดรูปขั้นนี้</button></div>`;
@@ -2982,6 +2987,7 @@ function collectPlan() {
   const p = S.plan; if (!p || !$("#pTitle")) return;
   p.title = $("#pTitle").value.trim() || p.title; p.hours = Math.max(1, num($("#pHours").value)); p.status = $("#pStatus").value;
   $$("#t4edit [data-p]").forEach((el) => setPath(p.sections, el.dataset.p, el.value));
+  $$("#t4edit [data-simgcap]").forEach((el) => { const [i, k] = el.dataset.simgcap.split(".").map(Number), m = p.sections.step_imgs?.[i]?.[k]; if (m) m.cap = el.value; });
   $$("#t4edit [data-dg]").forEach((el) => { const d = p.sections.diagrams?.[Number(el.dataset.dg)]; if (d) d[el.dataset.k] = el.type === "number" ? Number(el.value) : el.value; });
   $$("#t4edit [data-dgeq]").forEach((el) => { const d = p.sections.diagrams?.[Number(el.dataset.dgeq)]; if (!d) return; d.equipment = (d.equipment ?? []).filter((e) => e.type !== el.value); if (el.checked) d.equipment.push({ type: el.value, at: el.value === "line" ? "center" : "front" }); });
   if (p.sections.diagrams) p.sections.diagrams = p.sections.diagrams.map((d) => (d ? cleanSpec(d) : d));
@@ -3032,7 +3038,7 @@ async function aiDraftCompute(plan, keyOffset) {
     school: S.settings?.school_name, subject: subjName(c.subject_id), grade: c.grade, courseCode: c.course_code, unit: S.unit,
     plan, indicators: all.filter((i) => plan.indicator_codes.includes(i.code)),
     siblings: S.plans.filter((x) => x.unit_id === plan.unit_id).map((x) => ({ id: x.id, title: x.title })), brief: plan.sections?.brief ?? "",
-    extra: tplExtra(), renamed: tplRenamed(),
+    extra: tplExtra(), renamed: tplRenamed(), books: bookGuide(c),
   }), { keyOffset });
   const draft = { out, focus: null }, f = plan.sections?.focus;
   // ข้อ 8: ให้ AI เลือก 3Rs 8Cs ให้เอง (เฉพาะเมื่อครูยังไม่ได้ติ๊ก; ถ้าพลาดก็ข้าม)
@@ -3359,6 +3365,8 @@ Object.assign(actions, {
 // =====================================================================
 // แท็บ 13 — แผนตัวอย่าง / แม่แบบหัวข้อแผนของโรงเรียน (เก็บใน reference_docs kind="plan_template" ต่อชุด)
 // =====================================================================
+const BOOKS = { rows: [] };
+const bookGuide = (c) => BOOKS.rows.filter((r) => r.data?.subject_id === c?.subject_id && Number(r.data?.grade) === Number(c?.grade)).map((r) => `[${r.data.short || r.title}]\n` + (r.data.items ?? []).slice(0, 220).map((x) => `- ${x.unit ? x.unit + " · " : ""}${x.topic} (${x.kind || ""} หน้า ${x.from}${x.to && x.to !== x.from ? "–" + x.to : ""})${x.note ? " : " + x.note : ""}`).join("\n")).join("\n\n").slice(0, 9000);
 const TPL = { row: null, items: null, header: null, v: "" };
 const TPL_HID = [3, 4, 5, 6, 7, 8, 9, 10, 11];
 const T13 = { items: null, header: null, src: "" };
@@ -3369,6 +3377,7 @@ async function loadTpl() {
     TPL.row = rows[0] ?? null; TPL.items = TPL.row?.data?.items ?? null; TPL.header = TPL.row?.data?.header ?? null; TPL.v = TPL.row?.data?.ver ?? "";
   } catch { TPL.row = null; TPL.items = null; TPL.header = null; TPL.v = ""; }
   setPlanHeader(TPL.header);
+  try { BOOKS.rows = must(await sb.from("reference_docs").select("id,title,kind,source_name,data,created_at").eq("kind", "textbook")).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))); } catch { BOOKS.rows = []; }
   setSecTitles(Object.fromEntries((TPL.items ?? []).filter((x) => !x.x).map((x) => [x.n, x.label])));
 }
 const tplExtra = () => (TPL.items ?? []).filter((x) => x.x).map((x) => x.label);
@@ -3431,8 +3440,35 @@ function render13() {
     <p class="muted small">หัวข้อ 1, 2 และ 12 (ตัวชี้วัด จุดประสงค์ การวัดผล) ซ่อนไม่ได้ · หัวข้อเพิ่มเป็นช่องข้อความ ไม่มีระบบให้คะแนนเหมือนหัวข้อหลัก AI จะเขียนเนื้อหาให้เมื่อร่างแผน</p>
     <div class="row"><button class="btn small" data-act="t13-add">+ เพิ่มหัวข้อ</button><button class="btn primary" data-act="t13-save">💾 บันทึกแม่แบบ และใช้กับทุกแผนในชุดนี้</button><button class="btn danger" data-act="t13-reset">กลับเป็นแบบมาตรฐาน</button></div>
     <p class="muted small">การใช้กับทุกแผนจะเปลี่ยนลำดับ การซ่อน และเพิ่มหัวข้อ ไม่ลบเนื้อหาที่เขียนไว้ หัวข้อที่ซ่อนเองรายแผนไว้จะถูกตั้งตามแม่แบบ</p></div>`;
+  el.insertAdjacentHTML("beforeend", bookCard());
+}
+function bookCard() {
+  const subs = S.subjects ?? [];
+  const list = BOOKS.rows.map((r) => { const d = r.data ?? {}, its = d.items ?? [];
+    return `<details class="item" style="display:block"><summary style="cursor:pointer"><b>${esc(d.short || r.title)}</b> <span class="muted small">${esc(subjName(d.subject_id))} ป.${esc(d.grade)} · ${its.length} รายการ</span></summary>
+      <label class="small">ชื่อที่ใช้เขียนในแผน<input data-bkshort="${r.id}" value="${esc(d.short || "")}"></label>
+      <div class="tablewrap"><table><tr><th>หน่วย/บท</th><th>เรื่อง</th><th>ประเภท</th><th>หน้า</th></tr>${its.map((x) => `<tr><td>${esc(x.unit ?? "")}</td><td>${esc(x.topic ?? "")}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ""}</td><td>${esc(x.kind ?? "")}</td><td>${esc(x.from ?? "")}${x.to && x.to !== x.from ? "–" + esc(x.to) : ""}</td></tr>`).join("")}</table></div>
+      <div class="row"><button class="btn small danger" data-act="tb-del" data-id="${r.id}">ลบเล่มนี้</button></div></details>`; }).join("");
+  return `<div class="card"><h3>📚 หนังสือเรียน / แบบฝึกหัด <span class="muted small">(ให้ AI อ้างเลขหน้าในแผน — เก็บเฉพาะแผนที่หน้า ไม่คัดลอกเนื้อหา)</span></h3>
+    <div class="list">${list || '<p class="muted small">ยังไม่มีหนังสือในชุดนี้</p>'}</div>
+    <div class="row" style="margin-top:8px"><label class="small">วิชา<select id="bkmS">${subs.map((x) => `<option value="${x.id}" ${S.course?.subject_id === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+      <label class="small">ชั้น ป.<select id="bkmG">${[1, 2, 3, 4, 5, 6].map((g) => `<option ${Number(S.course?.grade) === g ? "selected" : ""}>${g}</option>`).join("")}</select></label></div>
+    ${inBox("bkm", "แนบ PDF หนังสือเรียนหรือแบบฝึกหัดทีละเล่ม (หรือพิมพ์สารบัญ/หน้าที่ต้องการ) แล้วบอกเพิ่มได้ เช่น เล่ม 1 ภาคเรียนที่ 1")}
+    <div class="row"><button class="btn primary" data-act="tb-read">✨ ให้ AI ทำแผนที่หน้าหนังสือ</button></div>
+    <p class="muted small">ตอนร่างแผน ถ้าวิชา/ชั้นตรงกัน AI จะเลือกหน้าที่ตรงเรื่อง ใส่ในขั้นสอน สื่อการเรียนรู้ และการวัดผล ไม่ได้ดึงรูปจากหนังสือ รูปแนบเองได้ที่ข้อ 9 ของแผน</p></div>`;
 }
 Object.assign(actions, {
+  "tb-read": (b) => busy(b, async () => {
+    const sid = Number($("#bkmS").value), g = Number($("#bkmG").value), inp = await readIn("bkm");
+    if (!inp.has) throw new Error("แนบไฟล์หนังสือหรือพิมพ์สารบัญก่อน");
+    const out = await callAI(promptBookMap({ subject: subjName(sid), grade: g, hint: inp.files ? inp.text : "" }) + (inp.files ? "" : `\n\nสารบัญ/ข้อมูลที่ครูให้:\n${inp.text}`), { files: inp.files });
+    const items = (Array.isArray(out.items) ? out.items : []).map((x) => ({ unit: String(x.unit ?? "").trim(), topic: String(x.topic ?? "").trim(), from: Number(x.from) || null, to: Number(x.to) || null, kind: String(x.kind ?? "").trim(), note: String(x.note ?? "").trim() })).filter((x) => x.topic && x.from);
+    if (!items.length) throw new Error("AI ไม่พบหน้าหนังสือในไฟล์นี้ (ลองแนบไฟล์ที่เห็นเลขหน้า หรือพิมพ์สารบัญ)");
+    const short = String(out.short ?? "").trim() || `หนังสือเรียน${subjName(sid)} ป.${g}`, user = S.user ?? (await sb.auth.getUser()).data.user;
+    must(await sb.from("reference_docs").insert({ owner_id: user.id, title: short, kind: "textbook", source_name: inp.files ? "ไฟล์หนังสือ" : "สารบัญ", data: { subject_id: sid, grade: g, short, items } }));
+    await loadTpl(); render13(); toast(`ทำแผนที่หน้าแล้ว ${items.length} รายการ`, "ok");
+  }),
+  "tb-del": (b) => busy(b, async () => { if (!confirm("ลบหนังสือเล่มนี้ออกจากชุด? (แผนที่เขียนไปแล้วไม่เปลี่ยน)")) return; must(await sb.from("reference_docs").delete().eq("id", b.dataset.id)); await loadTpl(); render13(); }),
   "t13-up": (b) => { t13Collect(); const i = Number(b.dataset.i), a = T13.items; if (i > 0) [a[i - 1], a[i]] = [a[i], a[i - 1]]; render13(); },
   "t13-down": (b) => { t13Collect(); const i = Number(b.dataset.i), a = T13.items; if (i < a.length - 1) [a[i + 1], a[i]] = [a[i], a[i + 1]]; render13(); },
   "t13-del": (b) => { t13Collect(); T13.items.splice(Number(b.dataset.i), 1); render13(); },
@@ -3533,6 +3569,10 @@ boot();
 
 // attach images to a worksheet (resized JPEG data URL stored in the plan)
 document.addEventListener("change", async (e) => {
+  const bs = e.target.closest?.("[data-bkshort]");
+  if (bs) { try { const r = BOOKS.rows.find((x) => x.id === bs.dataset.bkshort); if (r) { r.data = { ...r.data, short: bs.value.trim() }; must(await sb.from("reference_docs").update({ data: r.data, title: bs.value.trim() || r.title }).eq("id", r.id)); toast("บันทึกชื่อแล้ว", "ok"); } } catch (err) { toast(err.message ?? String(err), "err"); } return; }
+  const si = e.target.closest?.("[data-stepimg]");
+  if (si && S.plan && si.files.length) { try { collectPlan(); const i = Number(si.dataset.stepimg), arr = ((S.plan.sections.step_imgs ??= [])[i] ??= []); for (const f of [...si.files]) arr.push({ ...(await imgToData(f, 1400)), cap: "" }); await savePlan(); renderPlanEditor(); toast(`แนบภาพขั้นที่ ${i + 1} แล้ว`, "ok"); } catch (err) { toast(err.message ?? String(err), "err"); } return; }
   const inp = e.target.closest?.("[data-mkimg]"); if (!inp || !S.plan || !inp.files.length) return;
   try {
     collectPlan(); const k = S.plan.sections.media_kit[Number(inp.dataset.mkimg)], atts = S.plan.sections.attachments;
