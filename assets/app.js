@@ -3443,6 +3443,28 @@ function render13() {
     <p class="muted small">การใช้กับทุกแผนจะเปลี่ยนลำดับ การซ่อน และเพิ่มหัวข้อ ไม่ลบเนื้อหาที่เขียนไว้ หัวข้อที่ซ่อนเองรายแผนไว้จะถูกตั้งตามแม่แบบ</p></div>`;
   el.insertAdjacentHTML("beforeend", bookCard());
 }
+const BKSPLIT = { parts: [], names: new Set() };
+// ตัด PDF ใหญ่เป็นส่วนๆ (ไม่เกิน ~10MB / 50 หน้า) ในเครื่อง เพื่อให้ AI อ่านทีละส่วน
+async function bookSplit() {
+  BKSPLIT.parts = []; BKSPLIT.names = new Set();
+  const big = [...($("#bkmF")?.files ?? [])].filter((f) => f.type === "application/pdf" && f.size > 12e6);
+  if (!big.length) { renderBkParts(); return 0; }
+  const { PDFDocument } = await import("https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm");
+  for (const f of big) {
+    toast(`กำลังตัดแบ่ง ${f.name} ...`);
+    const src = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true }), n = src.getPageCount();
+    const build = async (a, z) => { const d = await PDFDocument.create(); (await d.copyPages(src, Array.from({ length: z - a + 1 }, (_, i) => a - 1 + i))).forEach((pg) => d.addPage(pg)); return await d.save(); };
+    const put = async (a, z) => { const bytes = await build(a, z); if (bytes.length > 10e6 && z > a) { const m = Math.floor((a + z) / 2); await put(a, m); await put(m + 1, z); return; } BKSPLIT.parts.push({ name: f.name, from: a, to: z, size: bytes.length, file: new File([bytes], `${f.name.replace(/\.pdf$/i, "")}_${a}-${z}.pdf`, { type: "application/pdf" }) }); };
+    const step = Math.max(1, Math.min(50, Math.floor(n * 8e6 / f.size)));
+    for (let a = 1; a <= n; a += step) await put(a, Math.min(n, a + step - 1));
+    BKSPLIT.names.add(f.name);
+  }
+  renderBkParts(); return BKSPLIT.parts.length;
+}
+function renderBkParts() {
+  const el = $("#bkParts"); if (!el) return;
+  el.innerHTML = BKSPLIT.parts.length ? `<div class="small"><b>ตัดแบ่งแล้ว ${BKSPLIT.parts.length} ส่วน</b> (AI จะอ่านทีละส่วนแล้วรวมเป็นแผนที่เล่มเดียว): ${BKSPLIT.parts.map((q) => `หน้า ${q.from}–${q.to} (${(q.size / 1e6).toFixed(1)}MB)`).join(" · ")}</div>` : "";
+}
 function bookCard() {
   const subs = S.subjects ?? [];
   const list = BOOKS.rows.map((r) => { const d = r.data ?? {}, its = d.items ?? [];
@@ -3455,19 +3477,40 @@ function bookCard() {
     <div class="row" style="margin-top:8px"><label class="small">วิชา<select id="bkmS">${subs.map((x) => `<option value="${x.id}" ${S.course?.subject_id === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
       <label class="small">ชั้น ป.<select id="bkmG">${[1, 2, 3, 4, 5, 6].map((g) => `<option ${Number(S.course?.grade) === g ? "selected" : ""}>${g}</option>`).join("")}</select></label></div>
     ${inBox("bkm", "แนบ PDF หนังสือเรียนหรือแบบฝึกหัดทีละเล่ม (หรือพิมพ์สารบัญ/หน้าที่ต้องการ) แล้วบอกเพิ่มได้ เช่น เล่ม 1 ภาคเรียนที่ 1")}
-    <div class="row"><button class="btn primary" data-act="tb-read">✨ ให้ AI ทำแผนที่หน้าหนังสือ</button></div>
+    <div class="row"><button class="btn" data-act="tb-split">✂️ ตัดแบ่ง PDF ใหญ่ (เกิน 12MB)</button><button class="btn primary" data-act="tb-read">✨ ให้ AI ทำแผนที่หน้าหนังสือ</button></div><div id="bkParts"></div>
     <p class="muted small">ตอนร่างแผน ถ้าวิชา/ชั้นตรงกัน AI จะเลือกหน้าที่ตรงเรื่อง ใส่ในขั้นสอน สื่อการเรียนรู้ และการวัดผล ไม่ได้ดึงรูปจากหนังสือ รูปแนบเองได้ที่ข้อ 9 ของแผน</p></div>`;
 }
 Object.assign(actions, {
+  "tb-split": (b) => busy(b, async () => { const n = await bookSplit(); if (!n) toast("ไม่มี PDF ใหญ่ที่ต้องตัดแบ่ง (ไฟล์ไม่เกิน 12MB ส่งให้ AI อ่านได้เลย)", "ok"); else toast(`ตัดแบ่งเป็น ${n} ส่วนแล้ว กด "ให้ AI ทำแผนที่" ได้เลย`, "ok"); }),
   "tb-read": (b) => busy(b, async () => {
-    const sid = Number($("#bkmS").value), g = Number($("#bkmG").value), inp = await readIn("bkm");
-    if (!inp.has) throw new Error("แนบไฟล์หนังสือหรือพิมพ์สารบัญก่อน");
-    const out = await callAI(promptBookMap({ subject: subjName(sid), grade: g, hint: inp.files ? inp.text : "" }) + (inp.files ? "" : `\n\nสารบัญ/ข้อมูลที่ครูให้:\n${inp.text}`), { files: inp.files });
-    const items = (Array.isArray(out.items) ? out.items : []).map((x) => ({ unit: String(x.unit ?? "").trim(), topic: String(x.topic ?? "").trim(), from: Number(x.from) || null, to: Number(x.to) || null, kind: String(x.kind ?? "").trim(), note: String(x.note ?? "").trim() })).filter((x) => x.topic && x.from);
-    if (!items.length) throw new Error("AI ไม่พบหน้าหนังสือในไฟล์นี้ (ลองแนบไฟล์ที่เห็นเลขหน้า หรือพิมพ์สารบัญ)");
-    const short = String(out.short ?? "").trim() || `หนังสือเรียน${subjName(sid)} ป.${g}`, user = S.user ?? (await sb.auth.getUser()).data.user;
-    must(await sb.from("reference_docs").insert({ owner_id: user.id, title: short, kind: "textbook", source_name: inp.files ? "ไฟล์หนังสือ" : "สารบัญ", data: { subject_id: sid, grade: g, short, items } }));
-    await loadTpl(); render13(); toast(`ทำแผนที่หน้าแล้ว ${items.length} รายการ`, "ok");
+    const sid = Number($("#bkmS").value), g = Number($("#bkmG").value), userText = ($("#bkmT")?.value ?? "").trim();
+    if (!BKSPLIT.parts.length) await bookSplit();
+    const units = []; let extra = userText;
+    for (const f of [...($("#bkmF")?.files ?? [])]) {
+      if (BKSPLIT.names.has(f.name)) continue;
+      if (/\.docx$/i.test(f.name)) extra += `\n--- ${f.name} ---\n` + bodyText(await docxBody(f));
+      else if (/\.txt$/i.test(f.name) || f.type === "text/plain") extra += `\n--- ${f.name} ---\n` + (await f.text());
+      else units.push({ file: f, hint: "" });
+    }
+    for (const q of BKSPLIT.parts) units.push({ file: q.file, hint: `ไฟล์นี้เป็นเพียงบางส่วนของหนังสือ คือหน้า ${q.from}–${q.to} ของไฟล์ต้นฉบับ (${q.name}) ให้ทำแผนที่เฉพาะส่วนนี้ ใช้เลขหน้าที่พิมพ์ในหนังสือ ถ้าไม่เห็นเลขหน้าพิมพ์ให้ใช้เลขหน้าตามไฟล์ต้นฉบับ (หน้าแรกของไฟล์นี้ = หน้า ${q.from})`, from: q.from, to: q.to });
+    if (!units.length && !extra.trim()) throw new Error("แนบไฟล์หนังสือหรือพิมพ์สารบัญก่อน");
+    const items = [], failed = []; let short = "";
+    const runs = units.length ? units : [{ text: true }];
+    for (let i = 0; i < runs.length; i++) {
+      const u = runs[i]; if (runs.length > 1) toast(`AI กำลังอ่านส่วนที่ ${i + 1}/${runs.length}${u.from ? ` (หน้า ${u.from}–${u.to})` : ""}...`);
+      try {
+        const files = u.file ? [await fileToPart(u.file)] : undefined, hint = [extra.slice(0, 3000), u.hint].filter(Boolean).join("\n");
+        const out = await callAI(promptBookMap({ subject: subjName(sid), grade: g, hint }) + (files ? "" : `\n\nสารบัญ/ข้อมูลที่ครูให้:\n${extra}`), { files });
+        short ||= String(out.short ?? "").trim();
+        for (const x of Array.isArray(out.items) ? out.items : []) items.push({ unit: String(x.unit ?? "").trim(), topic: String(x.topic ?? "").trim(), from: Number(x.from) || null, to: Number(x.to) || null, kind: String(x.kind ?? "").trim(), note: String(x.note ?? "").trim() });
+      } catch (e) { failed.push(u.from ? `หน้า ${u.from}–${u.to}` : "ไฟล์"); console.warn("book part failed", e); }
+    }
+    const seen = new Set(), all = items.filter((x) => x.topic && x.from && !seen.has(x.unit + "|" + x.topic + "|" + x.from) && seen.add(x.unit + "|" + x.topic + "|" + x.from)).sort((p, q) => p.from - q.from);
+    if (!all.length) throw new Error("AI ไม่พบหน้าหนังสือในไฟล์นี้ (ลองแนบไฟล์ที่เห็นเลขหน้า หรือพิมพ์สารบัญ)");
+    short ||= `หนังสือเรียน${subjName(sid)} ป.${g}`; const user = S.user ?? (await sb.auth.getUser()).data.user;
+    must(await sb.from("reference_docs").insert({ owner_id: user.id, title: short, kind: "textbook", source_name: units.length ? "ไฟล์หนังสือ" : "สารบัญ", data: { subject_id: sid, grade: g, short, items: all } }));
+    BKSPLIT.parts = []; BKSPLIT.names = new Set(); await loadTpl(); render13();
+    toast(`ทำแผนที่หน้าแล้ว ${all.length} รายการ${failed.length ? ` (อ่านไม่สำเร็จ: ${failed.join(", ")} — แนบส่วนนั้นซ้ำได้)` : ""}`, failed.length ? "err" : "ok");
   }),
   "tb-del": (b) => busy(b, async () => { if (!confirm("ลบหนังสือเล่มนี้ออกจากชุด? (แผนที่เขียนไปแล้วไม่เปลี่ยน)")) return; must(await sb.from("reference_docs").delete().eq("id", b.dataset.id)); await loadTpl(); render13(); }),
   "t13-up": (b) => { t13Collect(); const i = Number(b.dataset.i), a = T13.items; if (i > 0) [a[i - 1], a[i]] = [a[i], a[i - 1]]; render13(); },
@@ -3570,6 +3613,7 @@ boot();
 
 // attach images to a worksheet (resized JPEG data URL stored in the plan)
 document.addEventListener("change", async (e) => {
+  if (e.target.id === "bkmF") { BKSPLIT.parts = []; BKSPLIT.names = new Set(); renderBkParts(); return; }
   const bs = e.target.closest?.("[data-bkshort]");
   if (bs) { try { const r = BOOKS.rows.find((x) => x.id === bs.dataset.bkshort); if (r) { r.data = { ...r.data, short: bs.value.trim() }; must(await sb.from("reference_docs").update({ data: r.data, title: bs.value.trim() || r.title }).eq("id", r.id)); toast("บันทึกชื่อแล้ว", "ok"); } } catch (err) { toast(err.message ?? String(err), "err"); } return; }
   const si = e.target.closest?.("[data-stepimg]");
