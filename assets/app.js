@@ -903,7 +903,13 @@ async function splitPlans(ids) {
   const finalList = out.map((x) => ({ ...x, seq: ++seq }));
   for (const x of finalList) if (x.keep) { must(await sb.from("lesson_plans").update({ seq: x.seq }).eq("id", x.src.id)); }
   const rows = finalList.filter((x) => !x.keep).map((x) => ({ ...x.row, seq: x.seq }));
-  if (rows.length) must(await sb.from("lesson_plans").insert(rows));
+  // ตัวป้องกันในฐานข้อมูลนับชั่วโมงรวมไม่ให้เกินหน่วย: ลดชั่วโมงแผนเดิมเป็น 0 ก่อนใส่แผนย่อย (ถ้าพลาดจะคืนค่า)
+  const olds = S.plans.filter((p) => set.has(p.id) && num(p.hours) > 1);
+  for (const p of olds) must(await sb.from("lesson_plans").update({ hours: 0 }).eq("id", p.id));
+  if (rows.length) {
+    const ins = await sb.from("lesson_plans").insert(rows);
+    if (ins.error) { for (const p of olds) await sb.from("lesson_plans").update({ hours: p.hours }).eq("id", p.id); must(ins); }
+  }
   const del = [...set].filter((id) => S.plans.find((p) => p.id === id && num(p.hours) > 1));
   if (del.length) must(await sb.from("lesson_plans").delete().in("id", del));
   S.plan = null; await loadPlans(); render4(); return rows.length;
