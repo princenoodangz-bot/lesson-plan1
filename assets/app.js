@@ -5,8 +5,9 @@ import { knowledgeFor } from "./knowledge.js";
 import { fixRubricNumbers, parseAttachment as parseAtt, ROSTER_PREFIX, promptCentralRubric, promptUnitTest, promptUnitTestTags } from "./template.js";
 import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHERS, EQUIP, EPOS_LABEL } from "./diagram.js";
 import { qrSvg } from "./qr.js";
+import { cleanFigs, figSvg, promptMathFigs } from "./mathfig.js";
 import {
-  withMaterial, stripQA, SEC_DEFAULT, setSecTitles, setPlanHeader, planHeader, HEADER_DEFAULT, HEADER_TOKENS, promptBookMap, secOrder, secLayout, customBlocks, CUS_KINDS, newBlock, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
+  withMaterial, stripQA, deepFixMath, fixMath, SEC_DEFAULT, setSecTitles, setPlanHeader, planHeader, HEADER_DEFAULT, HEADER_TOKENS, promptBookMap, secOrder, secLayout, customBlocks, CUS_KINDS, newBlock, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
   emptySections, promptCards, CARD_STYLE, WS_KINDS, promptWorksheetKinds, promptWorksheetKind, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptPlanRequest, promptField, promptAttachments,
 } from "./template.js";
 
@@ -399,7 +400,7 @@ async function callAI(prompt, { json = true, system = SYSTEM_PROMPT, files, grou
   if (!json) return out.text;
   const clean = out.text.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
   const got = tolerantJson(clean);
-  if (got !== undefined) return got;
+  if (got !== undefined) return deepFixMath(got);
   if (!_retry) return callAI(prompt + "\n\nสำคัญ: ตอบเป็น JSON ที่ถูกต้องสมบูรณ์เท่านั้น ห้ามมีข้อความอื่น ห้ามขึ้นบรรทัดใหม่ดิบในค่าสตริง (ใช้ \\n) และให้สั้นกระชับพอที่จะจบครบ", { json, system, files, grounding, _retry: true, keyOffset });
   throw new Error("AI ตอบไม่เป็น JSON ลองกดอีกครั้ง (คำตอบยาวเกินหรือถูกตัด)");
 }
@@ -1990,6 +1991,13 @@ const actions = {
     const t = document.querySelector(`[data-p="${b.dataset.path}"]`); const nv = (cur ? cur + "\n" : "") + add; if (t) t.value = nv; setPath(sec, b.dataset.path, nv);
     await savePlan(); toast(`เพิ่มกิจกรรมข้อ ${nextNo} แล้ว`, "ok"); if (t) { t.focus(); t.scrollTop = t.scrollHeight; }
   }),
+  "t5-mfig-del": async (b) => { collectPlan(); S.plan.sections.mfigs?.[Number(b.dataset.i)]?.splice(Number(b.dataset.k), 1); await savePlan(); renderPlanEditor(); },
+  "t5-mfig-ai": (b) => busy(b, async () => {
+    collectPlan(); const sec = S.plan.sections, i = Number(b.dataset.i);
+    const out = await callAI(promptMathFigs({ title: S.plan.title, steps: (sec.process ?? []).map((t, k) => (k === i ? t : "")) }));
+    const arr = Array.isArray(out.figures?.[i]) ? out.figures[i] : []; const f = cleanFigs(arr);
+    (sec.mfigs ??= [])[i] = f; await savePlan(); renderPlanEditor(); toast(f.length ? `วาดรูปขั้นที่ ${i + 1} แล้ว ${f.length} รูป` : "ขั้นนี้ AI เห็นว่าไม่ต้องใช้รูป", f.length ? "ok" : undefined);
+  }),
   "t5-simg-del": async (b) => { collectPlan(); S.plan.sections.step_imgs?.[Number(b.dataset.i)]?.splice(Number(b.dataset.k), 1); await savePlan(); renderPlanEditor(); },
   "t5-diag-add": async (b) => { collectPlan(); const i = Number(b.dataset.i); (S.plan.sections.diagrams ??= [])[i] = cleanSpec({}); await savePlan(); renderPlanEditor(); },
   "t5-diag-del": async (b) => { collectPlan(); S.plan.sections.diagrams[Number(b.dataset.i)] = null; await savePlan(); renderPlanEditor(); },
@@ -2900,7 +2908,9 @@ function setPath(obj, path, val) {
 const dsel = (i, k, map, v) => `<select data-dg="${i}" data-k="${k}">${Object.entries(map).map(([a, b]) => `<option value="${a}"${a === v ? " selected" : ""}>${b}</option>`).join("")}</select>`;
 function stepImgBox(sec, i) {
   const a = sec.step_imgs?.[i] ?? [];
-  return `<div class="row" style="margin:-4px 0 10px;align-items:flex-start">${a.map((m, k) => `<div style="position:relative;max-width:150px"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t5-simg-del" data-i="${i}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button><input data-simgcap="${i}.${k}" value="${esc(m.cap ?? "")}" placeholder="คำบรรยายใต้ภาพ" style="width:100%;font-size:12px"></div>`).join("")}<label class="btn small" style="cursor:pointer">📷 แนบภาพขั้นที่ ${i + 1}<input type="file" accept="image/*" multiple data-stepimg="${i}" style="display:none"></label></div>`;
+  const figs = sec.mfigs?.[i] ?? [], isMath = /คณิต/.test(subjName(S.course?.subject_id));
+  const figHtml = figs.length || isMath ? `<div class="row" style="margin:-4px 0 6px;align-items:flex-start">${figs.map((f, k) => `<div style="position:relative;border:1px solid var(--line);border-radius:6px;padding:4px;background:#fff">${figSvg(f).svg.replace("<svg ", '<svg style="max-width:260px;height:auto" ')}<button type="button" class="btn small danger" data-act="t5-mfig-del" data-i="${i}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button></div>`).join("")}${isMath ? `<button type="button" class="btn small" data-act="t5-mfig-ai" data-i="${i}">🔢 ${figs.length ? "ให้ AI วาดรูปคณิตใหม่" : "ให้ AI วาดรูปคณิตขั้นนี้"}</button>` : ""}</div>` : "";
+  return figHtml + `<div class="row" style="margin:-4px 0 10px;align-items:flex-start">${a.map((m, k) => `<div style="position:relative;max-width:150px"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t5-simg-del" data-i="${i}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button><input data-simgcap="${i}.${k}" value="${esc(m.cap ?? "")}" placeholder="คำบรรยายใต้ภาพ" style="width:100%;font-size:12px"></div>`).join("")}<label class="btn small" style="cursor:pointer">📷 แนบภาพขั้นที่ ${i + 1}<input type="file" accept="image/*" multiple data-stepimg="${i}" style="display:none"></label></div>`;
 }
 function diagBox(sec, i) {
   const d = sec.diagrams?.[i];
@@ -3027,6 +3037,7 @@ function planFromOut0(out, prev, base, lines) {
     focus: prev.focus ?? base.focus, order: prev.order, custom: prev.custom ?? [], hide: prev.hide,
     attachments: prev.attachments ?? [], videos: prev.videos ?? [], media_kit: prev.media_kit ?? [], cards: prev.cards, rubric: prev.rubric ?? [],
     process: splitProcess(out.process),
+    mfigs: Array.isArray(out.figures) ? Array.from({ length: 5 }, (_, i) => cleanFigs(Array.isArray(out.figures[i]) ? out.figures[i] : [])) : (prev.mfigs ?? []),
     diagrams: Array.isArray(out.diagrams) ? Array.from({ length: 5 }, (_, i) => cleanSpec(out.diagrams[i])) : (prev.diagrams ?? []),
     content: lines(out.content), media: lines(out.media), traits: (out.traits ?? []).filter((t) => TRAITS.includes(t)),
     assessment: base.assessment.map((a, i) => ({ ...a, ...(out.assessment?.[i] ?? {}), item: a.item })),

@@ -2,7 +2,8 @@
 // A4, margins L3.17 R1.75 T2.30 B1.50 cm, TH SarabunIT๙ 16 pt, 12 numbered sections, 4-column assessment table.
 import { diagramSvg, svgToPng, diagCaption, DIAG_SIZE } from "./diagram.js";
 import { qrPng } from "./qr.js";
-import { planHeader, lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, secLayout, customBlocks, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
+import { figPng } from "./mathfig.js";
+import { fixMath, planHeader, lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, secLayout, customBlocks, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const DOCX_CDN = "https://cdn.jsdelivr.net/npm/docx@9.16.1/+esm";
 const FONT = "TH SarabunIT๙";
@@ -24,7 +25,8 @@ export async function buildDoc(ctx, plans) {
   const th = ctx.thNum;
   const qpng = new Map();
   for (const pl of plans ?? []) for (const v of pl.sections?.videos ?? []) if (v?.url && !qpng.has(v.url)) { try { qpng.set(v.url, await qrPng(v.url)); } catch { /* no canvas */ } }
-  const dpng = new Map();
+  const dpng = new Map(), fpng = new Map();
+  for (const pl of plans ?? []) for (const f of (pl.sections?.mfigs ?? []).flat()) if (f && !fpng.has(f)) { try { fpng.set(f, await figPng(f)); } catch { /* no canvas */ } }
   for (const pl of plans ?? []) for (const sp of pl.sections?.diagrams ?? []) if (sp && !dpng.has(sp)) { try { dpng.set(sp, await svgToPng(diagramSvg(sp))); } catch { /* no canvas: skip picture */ } }
 
   // Thai has no spaces: add zero-width spaces between dictionary words so Word wraps between words (never mid-word) in narrow table cells
@@ -123,11 +125,11 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     out.push(head(9, SECTIONS[8].title));
     PROCESS_STEPS.forEach((st, i) => {
       out.push(para(st, { bold: true, underline: true, keepNext: true }));
-      lines(String(sec.process?.[i] ?? "").replace(/ครูถามว่า\s*([:：])/g, "คำถาม$1")).filter((l, k) => !(k === 0 && /^ขั้นที่\s*[0-9๐-๙]/.test(String(l).trim()))).forEach((l) => out.push(lineKind(l) === "ans" ? body(l, { left: cm(1.4), italics: true, color: "D6336C" }) : lineKind(l) === "qst" ? body(l, { left: cm(1.4), color: "1F5FBF" }) : body(l, { left: cm(0.6) })));
-      (sec.step_imgs?.[i] ?? []).forEach((m) => {
-        const bin = atob(String(m.data).split(",")[1] ?? ""), u8 = Uint8Array.from(bin, (c) => c.charCodeAt(0)), k = Math.min(Math.round(cm(12) / 15) / m.w, Math.round(cm(9) / 15) / m.h, 1.5);
-        out.push(new Paragraph({ alignment: AlignmentType.CENTER, keepNext: !!m.cap, spacing: { before: 100 }, children: [new ImageRun({ type: "jpg", data: u8, transformation: { width: Math.round(m.w * k), height: Math.round(m.h * k) } })] }));
-        if (m.cap) out.push(para(m.cap, { align: AlignmentType.CENTER, bold: true, size: 26 }));
+      lines(fixMath(String(sec.process?.[i] ?? "")).replace(/ครูถามว่า\s*([:：])/g, "คำถาม$1")).filter((l, k) => !(k === 0 && /^ขั้นที่\s*[0-9๐-๙]/.test(String(l).trim()))).forEach((l) => out.push(lineKind(l) === "ans" ? body(l, { left: cm(1.4), italics: true, color: "D6336C" }) : lineKind(l) === "qst" ? body(l, { left: cm(1.4), color: "1F5FBF" }) : body(l, { left: cm(0.6) })));
+      (sec.mfigs?.[i] ?? []).forEach((f) => {
+        const r = fpng.get(f); if (!r) return;
+        const wpx = Math.min(Math.round(cm(12) / 15), Math.round(r.w * 0.9)), hpx = Math.round(wpx * r.h / r.w);
+        out.push(new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 100 }, children: [new ImageRun({ type: "png", data: r.bytes, transformation: { width: wpx, height: hpx } })] }));
       });
       (sec.step_imgs?.[i] ?? []).forEach((m) => {
         const bin = atob(String(m.data).split(",")[1] ?? ""), u8 = Uint8Array.from(bin, (c) => c.charCodeAt(0)), k = Math.min(Math.round(cm(12) / 15) / m.w, Math.round(cm(9) / 15) / m.h, 1.5);
