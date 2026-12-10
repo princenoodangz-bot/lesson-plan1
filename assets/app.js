@@ -1999,6 +1999,7 @@ const actions = {
     if (S.tab === "t6") await render6(); else renderPlanEditor();
     toast(n ? `วาดรูปคณิตแล้ว ${n} รูป` : "AI เห็นว่าแผนนี้ไม่ต้องใช้รูป ลองกดวาดทีละขั้นที่ข้อ 9", n ? "ok" : undefined);
   }),
+  "t5-bookpic": (b) => busy(b, async () => { await openBookPicker(Number(b.dataset.i), Number(b.dataset.pg) || 0); }),
   "t5-mfig-del": async (b) => { collectPlan(); S.plan.sections.mfigs?.[Number(b.dataset.i)]?.splice(Number(b.dataset.k), 1); await savePlan(); renderPlanEditor(); },
   "t5-mfig-ai": (b) => busy(b, async () => {
     collectPlan(); const sec = S.plan.sections, i = Number(b.dataset.i);
@@ -2918,7 +2919,7 @@ function stepImgBox(sec, i) {
   const a = sec.step_imgs?.[i] ?? [];
   const figs = sec.mfigs?.[i] ?? [], isMath = /คณิต/.test(subjName(S.course?.subject_id));
   const figHtml = figs.length || isMath ? `<div class="row" style="margin:-4px 0 6px;align-items:flex-start">${figs.map((f, k) => `<div style="position:relative;border:1px solid var(--line);border-radius:6px;padding:4px;background:#fff">${figSvg(f).svg.replace("<svg ", '<svg style="max-width:260px;height:auto" ')}<button type="button" class="btn small danger" data-act="t5-mfig-del" data-i="${i}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button></div>`).join("")}${isMath ? `<button type="button" class="btn small" data-act="t5-mfig-ai" data-i="${i}">🔢 ${figs.length ? "ให้ AI วาดรูปคณิตใหม่" : "ให้ AI วาดรูปคณิตขั้นนี้"}</button>` : ""}</div>` : "";
-  return figHtml + `<div class="row" style="margin:-4px 0 10px;align-items:flex-start">${a.map((m, k) => `<div style="position:relative;max-width:150px"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t5-simg-del" data-i="${i}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button><input data-simgcap="${i}.${k}" value="${esc(m.cap ?? "")}" placeholder="คำบรรยายใต้ภาพ" style="width:100%;font-size:12px"></div>`).join("")}<label class="btn small" style="cursor:pointer">📷 แนบภาพขั้นที่ ${i + 1}<input type="file" accept="image/*" multiple data-stepimg="${i}" style="display:none"></label></div>`;
+  return figHtml + `<div class="row" style="margin:-4px 0 10px;align-items:flex-start">${a.map((m, k) => `<div style="position:relative;max-width:150px"><img src="${m.data}" alt="" style="height:90px;border:1px solid var(--line);border-radius:6px"><button type="button" class="btn small danger" data-act="t5-simg-del" data-i="${i}" data-k="${k}" style="position:absolute;top:2px;right:2px;padding:0 6px">×</button><input data-simgcap="${i}.${k}" value="${esc(m.cap ?? "")}" placeholder="คำบรรยายใต้ภาพ" style="width:100%;font-size:12px"></div>`).join("")}<label class="btn small" style="cursor:pointer">📷 แนบภาพขั้นที่ ${i + 1}<input type="file" accept="image/*" multiple data-stepimg="${i}" style="display:none"></label>${stepBooks().length ? `<button type="button" class="btn small" data-act="t5-bookpic" data-i="${i}">📖 แนบภาพจากหนังสือ</button>${stepPages(sec.process?.[i]).map((n) => `<button type="button" class="btn small ghost" data-act="t5-bookpic" data-i="${i}" data-pg="${n}">หน้า ${n}</button>`).join("")}` : ""}</div>`;
 }
 function diagBox(sec, i) {
   const d = sec.diagrams?.[i];
@@ -3462,13 +3463,14 @@ function render13() {
     <p class="muted small">การใช้กับทุกแผนจะเปลี่ยนลำดับ การซ่อน และเพิ่มหัวข้อ ไม่ลบเนื้อหาที่เขียนไว้ หัวข้อที่ซ่อนเองรายแผนไว้จะถูกตั้งตามแม่แบบ</p></div>`;
   el.insertAdjacentHTML("beforeend", bookCard());
 }
-const BKSPLIT = { parts: [], names: new Set() };
+const BKSPLIT = { parts: [], names: new Set(), totals: {} };
+const loadPdfLib = async () => (await import("https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm")).PDFDocument;
 // ตัด PDF ใหญ่เป็นส่วนๆ (ไม่เกิน ~10MB / 50 หน้า) ในเครื่อง เพื่อให้ AI อ่านทีละส่วน
 async function bookSplit() {
-  BKSPLIT.parts = []; BKSPLIT.names = new Set();
+  BKSPLIT.parts = []; BKSPLIT.names = new Set(); BKSPLIT.totals = {};
   const big = [...($("#bkmF")?.files ?? [])].filter((f) => f.type === "application/pdf" && f.size > 12e6);
   if (!big.length) { renderBkParts(); return 0; }
-  const { PDFDocument } = await import("https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm");
+  const PDFDocument = await loadPdfLib();
   for (const f of big) {
     toast(`กำลังตัดแบ่ง ${f.name} ...`);
     const src = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true }), n = src.getPageCount();
@@ -3476,7 +3478,7 @@ async function bookSplit() {
     const put = async (a, z) => { const bytes = await build(a, z); if (bytes.length > 10e6 && z > a) { const m = Math.floor((a + z) / 2); await put(a, m); await put(m + 1, z); return; } BKSPLIT.parts.push({ name: f.name, from: a, to: z, size: bytes.length, file: new File([bytes], `${f.name.replace(/\.pdf$/i, "")}_${a}-${z}.pdf`, { type: "application/pdf" }) }); };
     const step = Math.max(1, Math.min(50, Math.floor(n * 8e6 / f.size)));
     for (let a = 1; a <= n; a += step) await put(a, Math.min(n, a + step - 1));
-    BKSPLIT.names.add(f.name);
+    BKSPLIT.names.add(f.name); BKSPLIT.totals[f.name] = n;
   }
   renderBkParts(); return BKSPLIT.parts.length;
 }
@@ -3484,11 +3486,91 @@ function renderBkParts() {
   const el = $("#bkParts"); if (!el) return;
   el.innerHTML = BKSPLIT.parts.length ? `<div class="small"><b>ตัดแบ่งแล้ว ${BKSPLIT.parts.length} ส่วน</b> (AI จะอ่านทีละส่วนแล้วรวมเป็นแผนที่เล่มเดียว): ${BKSPLIT.parts.map((q) => `หน้า ${q.from}–${q.to} (${(q.size / 1e6).toFixed(1)}MB)`).join(" · ")}</div>` : "";
 }
+// ---------- เก็บไฟล์หนังสือใน Storage + ดึงภาพหน้ามาแนบขั้นสอน ----------
+const BKMEM = new Map(), BKDOC = new Map();
+async function bkFilePut(path, file) { if (DEMO || !sbRaw.storage) { BKMEM.set(path, file); return; } const r = await sbRaw.storage.from("books").upload(path, file, { contentType: "application/pdf", upsert: true }); if (r.error) throw new Error(r.error.message); }
+async function bkFileGet(path) { if (BKMEM.has(path)) return await BKMEM.get(path).arrayBuffer(); const r = await sbRaw.storage.from("books").download(path); if (r.error) throw new Error(r.error.message); return await r.data.arrayBuffer(); }
+async function bkFileRm(paths) { try { paths.forEach((x) => BKMEM.delete(x)); if (!DEMO && sbRaw.storage && paths.length) await sbRaw.storage.from("books").remove(paths); } catch { /* best effort */ } }
+// อัปโหลดไฟล์ PDF ของเล่ม (ตัดชิ้นแล้วถ้าใหญ่) -> [{path, from, to}] เลขหน้าต่อเนื่องตามลำดับไฟล์
+async function bookStoreFilesBig(files) {
+  const big = files.filter((f) => f.type === "application/pdf" && f.size > 12e6); if (big.length) { const PDFDocument = await loadPdfLib(); for (const f of big) { toast(`กำลังตัดแบ่ง ${f.name} ...`); const src = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true }), n = src.getPageCount(), step = Math.max(1, Math.min(50, Math.floor(n * 8e6 / f.size))); const put = async (a, z) => { const d = await PDFDocument.create(); (await d.copyPages(src, Array.from({ length: z - a + 1 }, (_, i) => a - 1 + i))).forEach((pg) => d.addPage(pg)); const bytes = await d.save(); if (bytes.length > 10e6 && z > a) { const m = Math.floor((a + z) / 2); await put(a, m); await put(m + 1, z); return; } BKSPLIT.parts.push({ name: f.name, from: a, to: z, size: bytes.length, file: new File([bytes], "p.pdf", { type: "application/pdf" }) }); }; for (let a = 1; a <= n; a += step) await put(a, Math.min(n, a + step - 1)); BKSPLIT.totals[f.name] = n; } }
+  return await bookStoreFiles(files);
+}
+async function bookStoreFiles(files) {
+  const user = S.user ?? (await sb.auth.getUser()).data.user, base = `${user.id}/${WSP.id ?? "w"}/${Date.now()}`, out = []; let off = 0, k = 0;
+  const PDFDocument = await loadPdfLib();
+  for (const f of files.filter((x) => x.type === "application/pdf")) {
+    const parts = BKSPLIT.parts.filter((q) => q.name === f.name);
+    if (parts.length) { for (const q of parts) { const path = `${base}_${++k}.pdf`; await bkFilePut(path, q.file); out.push({ path, from: off + q.from, to: off + q.to }); } off += BKSPLIT.totals[f.name] ?? parts.at(-1).to; continue; }
+    const n = (await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true })).getPageCount(), path = `${base}_${++k}.pdf`;
+    await bkFilePut(path, f); out.push({ path, from: off + 1, to: off + n }); off += n;
+  }
+  return out;
+}
+let PDFJS = null;
+async function loadPdfJs() {
+  if (PDFJS) return PDFJS;
+  const V = "3.11.174", B = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${V}/build/`;
+  await new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = B + "pdf.min.js"; sc.onload = ok; sc.onerror = () => no(new Error("โหลดตัวอ่าน PDF ไม่ได้ (ต้องออนไลน์)")); document.head.appendChild(sc); });
+  const wb = await (await fetch(B + "pdf.worker.min.js")).blob();
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(wb); PDFJS = window.pdfjsLib; return PDFJS;
+}
+const thaiDigits = (t) => String(t).replace(/[๐-๙]/g, (d) => "๐๑๒๓๔๕๖๗๘๙".indexOf(d));
+const stepBooks = () => BOOKS.rows.filter((r) => r.data?.subject_id === S.course?.subject_id && Number(r.data?.grade) === Number(S.course?.grade) && (r.data?.files ?? []).length);
+const stepPages = (txt) => [...new Set([...thaiDigits(txt ?? "").matchAll(/หน้า\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?/g)].flatMap((m) => (m[2] ? [Number(m[1]), Number(m[2])] : [Number(m[1])])))].slice(0, 6);
+async function openBookPicker(stepIdx, page0) {
+  const books = stepBooks(); if (!books.length) return toast("ยังไม่มีไฟล์หนังสือเก็บไว้ ไปที่แท็บ 📄 แผนตัวอย่าง > หนังสือเรียน แล้วแนบไฟล์", "err");
+  const st = { book: books[0], page: page0 || (books[0].data.items?.[0]?.from ?? 1), doc: null, canvas: null, sel: null };
+  const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
+  ov.innerHTML = `<div style="background:#fffdf8;border-radius:12px;max-width:980px;width:100%;max-height:96vh;overflow:auto;padding:12px">
+    <div class="row" style="align-items:center"><b>📖 เลือกภาพจากหนังสือ</b><span class="muted small" id="bpMsg" style="flex:1"></span><button class="btn small" id="bpClose">ปิด</button></div>
+    <div class="row small" style="align-items:flex-end">${books.length > 1 ? `<label>เล่ม<select id="bpBook">${books.map((b, i) => `<option value="${i}">${esc(b.data.short || b.title)}</option>`).join("")}</select></label>` : `<b>${esc(books[0].data.short || books[0].title)}</b>`}
+      <button class="btn small" id="bpPrev">◀</button><label>หน้า (เลขที่พิมพ์)<input id="bpPage" type="number" min="1" style="width:80px" value="${st.page}"></label><button class="btn small" id="bpNext">▶</button>
+      <button class="btn small" id="bpOff" style="display:none"></button></div>
+    <div id="bpBox" style="position:relative;display:inline-block;margin-top:8px;touch-action:none;max-width:100%"><canvas id="bpCv" style="max-width:100%;height:auto;border:1px solid var(--line);display:block"></canvas><div id="bpSel" style="position:absolute;border:2px dashed #e8590c;background:rgba(232,89,12,.12);display:none;pointer-events:none"></div></div>
+    <div class="muted small">ลากนิ้วเป็นกรอบบนภาพเพื่อเลือกเฉพาะรูปที่ต้องการ หรือใช้ทั้งหน้า</div>
+    <div class="row" style="margin-top:6px"><button class="btn primary" id="bpCrop" disabled>✂️ แนบเฉพาะกรอบที่ลาก</button><button class="btn" id="bpFull">แนบทั้งหน้า</button></div></div>`;
+  document.body.appendChild(ov);
+  const $o = (q) => ov.querySelector(q), msg = (t) => ($o("#bpMsg").textContent = t);
+  const close = () => ov.remove(); $o("#bpClose").onclick = close;
+  const filePage = () => st.page + Number(st.book.data.offset ?? 0);
+  async function show() {
+    try {
+      msg("กำลังโหลดหน้า..."); const fp = filePage(), part = st.book.data.files.find((f) => fp >= f.from && fp <= f.to);
+      if (!part) return msg(`หน้า ${st.page} (หน้าไฟล์ ${fp}) อยู่นอกไฟล์ที่เก็บไว้ (หน้า ${st.book.data.files[0].from}–${st.book.data.files.at(-1).to})`);
+      const lib = await loadPdfJs(); let doc = BKDOC.get(part.path); if (!doc) { doc = await lib.getDocument({ data: new Uint8Array(await bkFileGet(part.path)) }).promise; BKDOC.set(part.path, doc); }
+      const pg = await doc.getPage(fp - part.from + 1), v0 = pg.getViewport({ scale: 1 }), sc = Math.min(2.2, 1100 / v0.width), v = pg.getViewport({ scale: sc }), cv = $o("#bpCv");
+      cv.width = Math.round(v.width); cv.height = Math.round(v.height); const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+      await pg.render({ canvasContext: g, viewport: v }).promise; st.canvas = cv; st.sel = null; $o("#bpSel").style.display = "none"; $o("#bpCrop").disabled = true;
+      msg(`หน้า ${st.page} (หน้าไฟล์ ${fp})`);
+      const sug = st.suggest; const ob = $o("#bpOff"); if (sug && sug !== st.page) { ob.style.display = ""; ob.textContent = `เลขหน้าตรงกับหนังสือ? ตั้งชดเชย ${fp - sug >= 0 ? "+" : ""}${fp - sug}`; ob.onclick = async () => { st.book.data.offset = fp - sug; must(await sb.from("reference_docs").update({ data: st.book.data }).eq("id", st.book.id)); st.page = sug; st.suggest = null; ob.style.display = "none"; $o("#bpPage").value = sug; toast("บันทึกชดเชยเลขหน้าของเล่มนี้แล้ว", "ok"); show(); }; } else ob.style.display = "none";
+    } catch (e) { msg("ผิดพลาด: " + (e.message ?? e)); }
+  }
+  st.suggest = st.page; const go2 = (n) => { st.page = Math.max(1, n); $o("#bpPage").value = st.page; show(); };
+  $o("#bpPrev").onclick = () => go2(st.page - 1); $o("#bpNext").onclick = () => go2(st.page + 1); $o("#bpPage").onchange = (e) => go2(Number(e.target.value) || 1);
+  if ($o("#bpBook")) $o("#bpBook").onchange = (e) => { st.book = books[Number(e.target.value)]; show(); };
+  const box = $o("#bpBox"); let drag = null;
+  const pt = (e) => { const r = $o("#bpCv").getBoundingClientRect(); return { x: Math.min(r.width, Math.max(0, e.clientX - r.left)), y: Math.min(r.height, Math.max(0, e.clientY - r.top)), r }; };
+  box.addEventListener("pointerdown", (e) => { drag = pt(e); box.setPointerCapture(e.pointerId); });
+  box.addEventListener("pointermove", (e) => { if (!drag) return; const q = pt(e), x = Math.min(drag.x, q.x), y = Math.min(drag.y, q.y), w = Math.abs(q.x - drag.x), h = Math.abs(q.y - drag.y), el = $o("#bpSel"); el.style.display = ""; Object.assign(el.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" }); st.sel = { x, y, w, h, k: $o("#bpCv").width / q.r.width }; });
+  box.addEventListener("pointerup", () => { drag = null; $o("#bpCrop").disabled = !(st.sel && st.sel.w > 12 && st.sel.h > 12); });
+  async function attach(crop) {
+    const src = st.canvas; let c = src;
+    if (crop) { const q = st.sel; c = document.createElement("canvas"); c.width = Math.round(q.w * q.k); c.height = Math.round(q.h * q.k); c.getContext("2d").drawImage(src, Math.round(q.x * q.k), Math.round(q.y * q.k), c.width, c.height, 0, 0, c.width, c.height); }
+    const k = Math.min(1, 1400 / Math.max(c.width, c.height)), o = document.createElement("canvas"); o.width = Math.round(c.width * k); o.height = Math.round(c.height * k); o.getContext("2d").drawImage(c, 0, 0, o.width, o.height);
+    collectPlan(); const arr = ((S.plan.sections.step_imgs ??= [])[stepIdx] ??= []);
+    arr.push({ name: `หน้า${st.page}.jpg`, data: o.toDataURL("image/jpeg", 0.85), w: o.width, h: o.height, cap: `ภาพจาก${st.book.data.short || st.book.title} หน้า ${st.page}` });
+    await savePlan(); close(); renderPlanEditor(); toast(`แนบภาพหน้า ${st.page} ที่ขั้นที่ ${stepIdx + 1} แล้ว`, "ok");
+  }
+  $o("#bpCrop").onclick = () => attach(true); $o("#bpFull").onclick = () => attach(false);
+  show();
+}
 function bookCard() {
   const subs = S.subjects ?? [];
   const list = BOOKS.rows.map((r) => { const d = r.data ?? {}, its = d.items ?? [];
     return `<details class="item" style="display:block"><summary style="cursor:pointer"><b>${esc(d.short || r.title)}</b> <span class="muted small">${esc(subjName(d.subject_id))} ป.${esc(d.grade)} · ${its.length} รายการ</span></summary>
       <label class="small">ชื่อที่ใช้เขียนในแผน<input data-bkshort="${r.id}" value="${esc(d.short || "")}"></label>
+      <div class="row small" style="align-items:flex-end">${(d.files ?? []).length ? `<span class="pill ok">📎 เก็บไฟล์ไว้แล้ว ดึงภาพได้ (หน้า ${d.files[0].from}–${d.files.at(-1).to})</span><label>เลขหน้าไฟล์ = เลขหน้าพิมพ์ + <input type="number" data-bkoff="${r.id}" value="${Number(d.offset ?? 0)}" style="width:70px"></label>` : `<span class="muted">ยังไม่ได้เก็บไฟล์ (ดึงภาพจากหนังสือไม่ได้)</span>`}<label>${(d.files ?? []).length ? "เปลี่ยนไฟล์" : "แนบไฟล์เล่มนี้"}<input type="file" accept="application/pdf" multiple id="bkfile_${r.id}"></label><button class="btn small" data-act="tb-files" data-id="${r.id}">เก็บไฟล์</button></div>
       <div class="tablewrap"><table><tr><th>หน่วย/บท</th><th>เรื่อง</th><th>ประเภท</th><th>หน้า</th></tr>${its.map((x) => `<tr><td>${esc(x.unit ?? "")}</td><td>${esc(x.topic ?? "")}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ""}</td><td>${esc(x.kind ?? "")}</td><td>${esc(x.from ?? "")}${x.to && x.to !== x.from ? "–" + esc(x.to) : ""}</td></tr>`).join("")}</table></div>
       <div class="row"><button class="btn small danger" data-act="tb-del" data-id="${r.id}">ลบเล่มนี้</button></div></details>`; }).join("");
   return `<div class="card"><h3>📚 หนังสือเรียน / แบบฝึกหัด <span class="muted small">(ให้ AI อ้างเลขหน้าในแผน — เก็บเฉพาะแผนที่หน้า ไม่คัดลอกเนื้อหา)</span></h3>
@@ -3527,11 +3609,18 @@ Object.assign(actions, {
     const seen = new Set(), all = items.filter((x) => x.topic && x.from && !seen.has(x.unit + "|" + x.topic + "|" + x.from) && seen.add(x.unit + "|" + x.topic + "|" + x.from)).sort((p, q) => p.from - q.from);
     if (!all.length) throw new Error("AI ไม่พบหน้าหนังสือในไฟล์นี้ (ลองแนบไฟล์ที่เห็นเลขหน้า หรือพิมพ์สารบัญ)");
     short ||= `หนังสือเรียน${subjName(sid)} ป.${g}`; const user = S.user ?? (await sb.auth.getUser()).data.user;
-    must(await sb.from("reference_docs").insert({ owner_id: user.id, title: short, kind: "textbook", source_name: units.length ? "ไฟล์หนังสือ" : "สารบัญ", data: { subject_id: sid, grade: g, short, items: all } }));
-    BKSPLIT.parts = []; BKSPLIT.names = new Set(); await loadTpl(); render13();
+    let stored = []; try { toast("กำลังเก็บไฟล์หนังสือไว้ดึงภาพ..."); stored = await bookStoreFiles([...($("#bkmF")?.files ?? [])]); } catch (e) { console.warn("book store failed", e); toast("เก็บไฟล์หนังสือไม่สำเร็จ (ยังใช้แผนที่หน้าได้ แต่ดึงภาพไม่ได้)", "err"); }
+    must(await sb.from("reference_docs").insert({ owner_id: user.id, title: short, kind: "textbook", source_name: units.length ? "ไฟล์หนังสือ" : "สารบัญ", data: { subject_id: sid, grade: g, short, items: all, files: stored, offset: 0 } }));
+    BKSPLIT.parts = []; BKSPLIT.names = new Set(); BKSPLIT.totals = {}; await loadTpl(); render13();
     toast(`ทำแผนที่หน้าแล้ว ${all.length} รายการ${failed.length ? ` (อ่านไม่สำเร็จ: ${failed.join(", ")} — แนบส่วนนั้นซ้ำได้)` : ""}`, failed.length ? "err" : "ok");
   }),
-  "tb-del": (b) => busy(b, async () => { if (!confirm("ลบหนังสือเล่มนี้ออกจากชุด? (แผนที่เขียนไปแล้วไม่เปลี่ยน)")) return; must(await sb.from("reference_docs").delete().eq("id", b.dataset.id)); await loadTpl(); render13(); }),
+  "tb-files": (b) => busy(b, async () => {
+    const r = BOOKS.rows.find((x) => x.id === b.dataset.id), fl = [...($("#bkfile_" + b.dataset.id)?.files ?? [])]; if (!r || !fl.length) throw new Error("เลือกไฟล์ PDF ก่อน");
+    BKSPLIT.parts = []; BKSPLIT.names = new Set(); BKSPLIT.totals = {};
+    const files = await bookStoreFilesBig(fl); await bkFileRm((r.data.files ?? []).map((f) => f.path)); r.data = { ...r.data, files, offset: r.data.offset ?? 0 };
+    must(await sb.from("reference_docs").update({ data: r.data }).eq("id", r.id)); render13(); toast("เก็บไฟล์หนังสือแล้ว ดึงภาพในขั้นสอนได้", "ok");
+  }),
+  "tb-del": (b) => busy(b, async () => { if (!confirm("ลบหนังสือเล่มนี้ออกจากชุด? (แผนที่เขียนไปแล้วไม่เปลี่ยน)")) return; const r = BOOKS.rows.find((x) => x.id === b.dataset.id); await bkFileRm((r?.data?.files ?? []).map((f) => f.path)); must(await sb.from("reference_docs").delete().eq("id", b.dataset.id)); await loadTpl(); render13(); }),
   "t13-up": (b) => { t13Collect(); const i = Number(b.dataset.i), a = T13.items; if (i > 0) [a[i - 1], a[i]] = [a[i], a[i - 1]]; render13(); },
   "t13-down": (b) => { t13Collect(); const i = Number(b.dataset.i), a = T13.items; if (i < a.length - 1) [a[i + 1], a[i]] = [a[i], a[i + 1]]; render13(); },
   "t13-del": (b) => { t13Collect(); T13.items.splice(Number(b.dataset.i), 1); render13(); },
@@ -3633,6 +3722,8 @@ boot();
 // attach images to a worksheet (resized JPEG data URL stored in the plan)
 document.addEventListener("change", async (e) => {
   if (e.target.id === "bkmF") { BKSPLIT.parts = []; BKSPLIT.names = new Set(); renderBkParts(); return; }
+  const bo = e.target.closest?.("[data-bkoff]");
+  if (bo) { try { const r = BOOKS.rows.find((x) => x.id === bo.dataset.bkoff); if (r) { r.data = { ...r.data, offset: Number(bo.value) || 0 }; must(await sb.from("reference_docs").update({ data: r.data }).eq("id", r.id)); toast("บันทึกชดเชยเลขหน้าแล้ว", "ok"); } } catch (err) { toast(err.message ?? String(err), "err"); } return; }
   const bs = e.target.closest?.("[data-bkshort]");
   if (bs) { try { const r = BOOKS.rows.find((x) => x.id === bs.dataset.bkshort); if (r) { r.data = { ...r.data, short: bs.value.trim() }; must(await sb.from("reference_docs").update({ data: r.data, title: bs.value.trim() || r.title }).eq("id", r.id)); toast("บันทึกชื่อแล้ว", "ok"); } } catch (err) { toast(err.message ?? String(err), "err"); } return; }
   const si = e.target.closest?.("[data-stepimg]");
