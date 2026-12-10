@@ -3386,6 +3386,9 @@ Object.assign(actions, {
 // แท็บ 13 — แผนตัวอย่าง / แม่แบบหัวข้อแผนของโรงเรียน (เก็บใน reference_docs kind="plan_template" ต่อชุด)
 // =====================================================================
 const BOOKS = { rows: [] };
+// หนังสือกลาง (ตาราง textbooks ใช้ร่วมทุกชุด แยกตามวิชา+ชั้น หลายเล่มต่อวิชาได้)
+const bookRow = (t) => ({ id: t.id, title: t.short, data: { subject_id: t.subject_id, grade: t.grade, short: t.short, items: t.items ?? [], files: t.files ?? [], offset: t.page_offset ?? 0 } });
+const bookUpdate = async (r) => must(await sb.from("textbooks").update({ short: r.data.short || r.title, items: r.data.items ?? [], files: r.data.files ?? [], page_offset: Number(r.data.offset) || 0, updated_at: new Date().toISOString() }).eq("id", r.id));
 const bookGuide = (c) => { const bs = BOOKS.rows.filter((r) => r.data?.subject_id === c?.subject_id && Number(r.data?.grade) === Number(c?.grade)); if (!bs.length) return ""; const per = Math.floor(9000 / bs.length);
   return bs.map((r) => { let t = `[${r.data.short || r.title}]`; for (const x of r.data.items ?? []) { const ln = `\n- ${x.unit ? x.unit + " · " : ""}${x.topic} (${x.kind || ""} หน้า ${x.from}${x.to && x.to !== x.from ? "–" + x.to : ""})${x.note ? " : " + x.note : ""}`; if (t.length + ln.length > per) break; t += ln; } return t; }).join("\n\n"); };
 const TPL = { row: null, items: null, header: null, v: "" };
@@ -3398,7 +3401,7 @@ async function loadTpl() {
     TPL.row = rows[0] ?? null; TPL.items = TPL.row?.data?.items ?? null; TPL.header = TPL.row?.data?.header ?? null; TPL.v = TPL.row?.data?.ver ?? "";
   } catch { TPL.row = null; TPL.items = null; TPL.header = null; TPL.v = ""; }
   setPlanHeader(TPL.header);
-  try { BOOKS.rows = must(await sb.from("reference_docs").select("id,title,kind,source_name,data,created_at").eq("kind", "textbook")).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))); } catch { BOOKS.rows = []; }
+  try { BOOKS.rows = must(await sb.from("textbooks").select("*")).sort((a, b) => a.subject_id - b.subject_id || a.grade - b.grade || String(a.created_at).localeCompare(String(b.created_at))).map(bookRow); } catch { BOOKS.rows = []; }
   setSecTitles(Object.fromEntries((TPL.items ?? []).filter((x) => !x.x).map((x) => [x.n, x.label])));
 }
 const tplExtra = () => (TPL.items ?? []).filter((x) => x.x).map((x) => x.label);
@@ -3497,7 +3500,7 @@ async function bookStoreFilesBig(files) {
   return await bookStoreFiles(files);
 }
 async function bookStoreFiles(files) {
-  const user = S.user ?? (await sb.auth.getUser()).data.user, base = `${user.id}/${WSP.id ?? "w"}/${Date.now()}`, out = []; let off = 0, k = 0;
+  const user = S.user ?? (await sb.auth.getUser()).data.user, base = `${user.id}/shared/${Date.now()}`, out = []; let off = 0, k = 0;
   const PDFDocument = await loadPdfLib();
   for (const f of files.filter((x) => x.type === "application/pdf")) {
     const parts = BKSPLIT.parts.filter((q) => q.name === f.name);
@@ -3544,7 +3547,7 @@ async function openBookPicker(stepIdx, page0) {
       cv.width = Math.round(v.width); cv.height = Math.round(v.height); const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
       await pg.render({ canvasContext: g, viewport: v }).promise; st.canvas = cv; st.sel = null; $o("#bpSel").style.display = "none"; $o("#bpCrop").disabled = true;
       msg(`หน้า ${st.page} (หน้าไฟล์ ${fp})`);
-      const sug = st.suggest; const ob = $o("#bpOff"); if (sug && sug !== st.page) { ob.style.display = ""; ob.textContent = `เลขหน้าตรงกับหนังสือ? ตั้งชดเชย ${fp - sug >= 0 ? "+" : ""}${fp - sug}`; ob.onclick = async () => { st.book.data.offset = fp - sug; must(await sb.from("reference_docs").update({ data: st.book.data }).eq("id", st.book.id)); st.page = sug; st.suggest = null; ob.style.display = "none"; $o("#bpPage").value = sug; toast("บันทึกชดเชยเลขหน้าของเล่มนี้แล้ว", "ok"); show(); }; } else ob.style.display = "none";
+      const sug = st.suggest; const ob = $o("#bpOff"); if (sug && sug !== st.page) { ob.style.display = ""; ob.textContent = `เลขหน้าตรงกับหนังสือ? ตั้งชดเชย ${fp - sug >= 0 ? "+" : ""}${fp - sug}`; ob.onclick = async () => { st.book.data.offset = fp - sug; await bookUpdate(st.book); st.page = sug; st.suggest = null; ob.style.display = "none"; $o("#bpPage").value = sug; toast("บันทึกชดเชยเลขหน้าของเล่มนี้แล้ว", "ok"); show(); }; } else ob.style.display = "none";
     } catch (e) { msg("ผิดพลาด: " + (e.message ?? e)); }
   }
   st.suggest = st.page; const go2 = (n) => { st.page = Math.max(1, n); $o("#bpPage").value = st.page; show(); };
@@ -3574,8 +3577,8 @@ function bookCard() {
       <div class="row small" style="align-items:flex-end">${(d.files ?? []).length ? `<span class="pill ok">📎 เก็บไฟล์ไว้แล้ว ดึงภาพได้ (หน้า ${d.files[0].from}–${d.files.at(-1).to})</span><label>เลขหน้าไฟล์ = เลขหน้าพิมพ์ + <input type="number" data-bkoff="${r.id}" value="${Number(d.offset ?? 0)}" style="width:70px"></label>` : `<span class="muted">ยังไม่ได้เก็บไฟล์ (ดึงภาพจากหนังสือไม่ได้)</span>`}<label>${(d.files ?? []).length ? "เปลี่ยนไฟล์" : "แนบไฟล์เล่มนี้"}<input type="file" accept="application/pdf" multiple id="bkfile_${r.id}"></label><button class="btn small" data-act="tb-files" data-id="${r.id}">เก็บไฟล์</button></div>
       <div class="tablewrap"><table><tr><th>หน่วย/บท</th><th>เรื่อง</th><th>ประเภท</th><th>หน้า</th></tr>${its.map((x) => `<tr><td>${esc(x.unit ?? "")}</td><td>${esc(x.topic ?? "")}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ""}</td><td>${esc(x.kind ?? "")}</td><td>${esc(x.from ?? "")}${x.to && x.to !== x.from ? "–" + esc(x.to) : ""}</td></tr>`).join("")}</table></div>
       <div class="row"><button class="btn small danger" data-act="tb-del" data-id="${r.id}">ลบเล่มนี้</button></div></details>`; }).join("");
-  return `<div class="card"><h3>📚 หนังสือเรียน / แบบฝึกหัด <span class="muted small">(ให้ AI อ้างเลขหน้าในแผน — เก็บเฉพาะแผนที่หน้า ไม่คัดลอกเนื้อหา)</span></h3>
-    <div class="list">${list || '<p class="muted small">ยังไม่มีหนังสือในชุดนี้</p>'}</div>
+  return `<div class="card"><h3>📚 หนังสือกลาง (ใช้ร่วมกันทุกชุด) <span class="muted small">แยกตามวิชา/ชั้น มีหลายเล่มต่อวิชาได้ — AI อ้างเลขหน้าในแผน เก็บเฉพาะแผนที่หน้า</span></h3>
+    <div class="list">${list || '<p class="muted small">ยังไม่มีหนังสือ</p>'}</div>
     <div class="row" style="margin-top:8px"><label class="small">วิชา<select id="bkmS">${subs.map((x) => `<option value="${x.id}" ${S.course?.subject_id === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
       <label class="small">ชั้น ป.<select id="bkmG">${[1, 2, 3, 4, 5, 6].map((g) => `<option ${Number(S.course?.grade) === g ? "selected" : ""}>${g}</option>`).join("")}</select></label></div>
     ${inBox("bkm", "แนบ PDF หนังสือเรียนหรือแบบฝึกหัดทีละเล่ม (หรือพิมพ์สารบัญ/หน้าที่ต้องการ) แล้วบอกเพิ่มได้ เช่น เล่ม 1 ภาคเรียนที่ 1")}
@@ -3611,7 +3614,7 @@ Object.assign(actions, {
     if (!all.length) throw new Error("AI ไม่พบหน้าหนังสือในไฟล์นี้ (ลองแนบไฟล์ที่เห็นเลขหน้า หรือพิมพ์สารบัญ)");
     short ||= `หนังสือเรียน${subjName(sid)} ป.${g}`; const user = S.user ?? (await sb.auth.getUser()).data.user;
     let stored = []; try { toast("กำลังเก็บไฟล์หนังสือไว้ดึงภาพ..."); stored = await bookStoreFiles([...($("#bkmF")?.files ?? [])]); } catch (e) { console.warn("book store failed", e); toast("เก็บไฟล์หนังสือไม่สำเร็จ (ยังใช้แผนที่หน้าได้ แต่ดึงภาพไม่ได้)", "err"); }
-    must(await sb.from("reference_docs").insert({ owner_id: user.id, title: short, kind: "textbook", source_name: units.length ? "ไฟล์หนังสือ" : "สารบัญ", data: { subject_id: sid, grade: g, short, items: all, files: stored, offset: 0 } }));
+    must(await sb.from("textbooks").insert({ owner_id: user.id, subject_id: sid, grade: g, short, items: all, files: stored, page_offset: 0 }));
     BKSPLIT.parts = []; BKSPLIT.names = new Set(); BKSPLIT.totals = {}; await loadTpl(); render13();
     toast(`ทำแผนที่หน้าแล้ว ${all.length} รายการ${failed.length ? ` (อ่านไม่สำเร็จ: ${failed.join(", ")} — แนบส่วนนั้นซ้ำได้)` : ""}`, failed.length ? "err" : "ok");
   }),
@@ -3619,9 +3622,9 @@ Object.assign(actions, {
     const r = BOOKS.rows.find((x) => x.id === b.dataset.id), fl = [...($("#bkfile_" + b.dataset.id)?.files ?? [])]; if (!r || !fl.length) throw new Error("เลือกไฟล์ PDF ก่อน");
     BKSPLIT.parts = []; BKSPLIT.names = new Set(); BKSPLIT.totals = {};
     const files = await bookStoreFilesBig(fl); await bkFileRm((r.data.files ?? []).map((f) => f.path)); r.data = { ...r.data, files, offset: r.data.offset ?? 0 };
-    must(await sb.from("reference_docs").update({ data: r.data }).eq("id", r.id)); render13(); toast("เก็บไฟล์หนังสือแล้ว ดึงภาพในขั้นสอนได้", "ok");
+    await bookUpdate(r); render13(); toast("เก็บไฟล์หนังสือแล้ว ดึงภาพในขั้นสอนได้", "ok");
   }),
-  "tb-del": (b) => busy(b, async () => { if (!confirm("ลบหนังสือเล่มนี้ออกจากชุด? (แผนที่เขียนไปแล้วไม่เปลี่ยน)")) return; const r = BOOKS.rows.find((x) => x.id === b.dataset.id); await bkFileRm((r?.data?.files ?? []).map((f) => f.path)); must(await sb.from("reference_docs").delete().eq("id", b.dataset.id)); await loadTpl(); render13(); }),
+  "tb-del": (b) => busy(b, async () => { if (!confirm("ลบหนังสือเล่มนี้? (ทุกชุดจะไม่เห็นอีก แผนที่เขียนไปแล้วไม่เปลี่ยน)")) return; const r = BOOKS.rows.find((x) => x.id === b.dataset.id); await bkFileRm((r?.data?.files ?? []).map((f) => f.path)); must(await sb.from("textbooks").delete().eq("id", b.dataset.id)); await loadTpl(); render13(); }),
   "t13-up": (b) => { t13Collect(); const i = Number(b.dataset.i), a = T13.items; if (i > 0) [a[i - 1], a[i]] = [a[i], a[i - 1]]; render13(); },
   "t13-down": (b) => { t13Collect(); const i = Number(b.dataset.i), a = T13.items; if (i < a.length - 1) [a[i + 1], a[i]] = [a[i], a[i + 1]]; render13(); },
   "t13-del": (b) => { t13Collect(); T13.items.splice(Number(b.dataset.i), 1); render13(); },
@@ -3724,9 +3727,9 @@ boot();
 document.addEventListener("change", async (e) => {
   if (e.target.id === "bkmF") { BKSPLIT.parts = []; BKSPLIT.names = new Set(); renderBkParts(); return; }
   const bo = e.target.closest?.("[data-bkoff]");
-  if (bo) { try { const r = BOOKS.rows.find((x) => x.id === bo.dataset.bkoff); if (r) { r.data = { ...r.data, offset: Number(bo.value) || 0 }; must(await sb.from("reference_docs").update({ data: r.data }).eq("id", r.id)); toast("บันทึกชดเชยเลขหน้าแล้ว", "ok"); } } catch (err) { toast(err.message ?? String(err), "err"); } return; }
+  if (bo) { try { const r = BOOKS.rows.find((x) => x.id === bo.dataset.bkoff); if (r) { r.data = { ...r.data, offset: Number(bo.value) || 0 }; await bookUpdate(r); toast("บันทึกชดเชยเลขหน้าแล้ว", "ok"); } } catch (err) { toast(err.message ?? String(err), "err"); } return; }
   const bs = e.target.closest?.("[data-bkshort]");
-  if (bs) { try { const r = BOOKS.rows.find((x) => x.id === bs.dataset.bkshort); if (r) { r.data = { ...r.data, short: bs.value.trim() }; must(await sb.from("reference_docs").update({ data: r.data, title: bs.value.trim() || r.title }).eq("id", r.id)); toast("บันทึกชื่อแล้ว", "ok"); } } catch (err) { toast(err.message ?? String(err), "err"); } return; }
+  if (bs) { try { const r = BOOKS.rows.find((x) => x.id === bs.dataset.bkshort); if (r) { r.data = { ...r.data, short: bs.value.trim() }; await bookUpdate(r); toast("บันทึกชื่อแล้ว", "ok"); } } catch (err) { toast(err.message ?? String(err), "err"); } return; }
   const si = e.target.closest?.("[data-stepimg]");
   if (si && S.plan && si.files.length) { try { collectPlan(); const i = Number(si.dataset.stepimg), arr = ((S.plan.sections.step_imgs ??= [])[i] ??= []); for (const f of [...si.files]) arr.push({ ...(await imgToData(f, 1400)), cap: "" }); await savePlan(); renderPlanEditor(); toast(`แนบภาพขั้นที่ ${i + 1} แล้ว`, "ok"); } catch (err) { toast(err.message ?? String(err), "err"); } return; }
   const inp = e.target.closest?.("[data-mkimg]"); if (!inp || !S.plan || !inp.files.length) return;
