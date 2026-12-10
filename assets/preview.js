@@ -2,7 +2,7 @@
 import { diagramSvg, diagCaption } from "./diagram.js";
 import { hiddenSecs } from "./export.js";
 import { qrSvg } from "./qr.js";
-import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, secLayout, customBlocks, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
+import { planHeader, lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, secLayout, customBlocks, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const lines = (v) => (Array.isArray(v) ? v : String(v ?? "").split(/\r?\n/)).map((l) => String(l).trim()).filter(Boolean);
@@ -22,12 +22,10 @@ export function planPreviewHtml(ctx, plan) {
   const out = [], hid = ctx.pnOnly ? new Set() : hiddenSecs(plan.sections);
   const ord = ctx.pnOnly ? [] : secOrder(sec).filter((x) => !(typeof x === "number" ? hid.has(x) : (sec.custom ?? []).some((c) => "c" + c.id === x && c.off))), nCus = ord.filter((x) => typeof x === "string").length;
   dn = (n) => (n >= 13 || ctx.pnOnly) ? n - [...hid].filter((h) => h < n).length + nCus : ord.indexOf(n) + 1;
-  out.push(`<h3 class="c"><u>แผนการจัดการเรียนรู้</u></h3>`);
-  const row3 = (l, m, r) => `<div class="hd3"><span>${esc(l)}</span><span class="mid">${esc(m)}</span><span class="r">${esc(r)}</span></div>`;
-  out.push(row3(`รายวิชา${ctx.subject}`, `รหัสวิชา ${c.course_code ?? ""}`, `ชั้นประถมศึกษาปีที่ ${c.grade}`, "40%"));
-  out.push(row3(`หน่วยการเรียนรู้ที่ ${u.seq}`, `เรื่อง ${u.name}`, `เวลา ${u.hours} ชั่วโมง`, "22%"));
-  out.push(row3("เรื่อง", plan.title, `เวลา ${plan.hours} ชั่วโมง`, "8%"));
-  out.push(`<div class="dots"></div>`);
+  const hd = planHeader(ctx, plan);
+  out.push(`<h3 class="c"><u>${esc(hd.title || "แผนการจัดการเรียนรู้")}</u></h3>`);
+  hd.lines.forEach((x) => out.push(`<div class="hd3"><span class="mid">${esc(x.l)}</span><span class="r">${esc(x.r)}</span></div>`));
+  if (hd.dots) out.push(`<div class="dots"></div>`);
 
   out.push(H(1, SECTIONS[0].title));
   stdCodes.forEach((sc) => out.push(P(`มาตรฐาน ${th(sc)}  ${stdOf(sc)?.description ?? ""}`, "ind1")));

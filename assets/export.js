@@ -2,7 +2,7 @@
 // A4, margins L3.17 R1.75 T2.30 B1.50 cm, TH SarabunIT๙ 16 pt, 12 numbered sections, 4-column assessment table.
 import { diagramSvg, svgToPng, diagCaption, DIAG_SIZE } from "./diagram.js";
 import { qrPng } from "./qr.js";
-import { lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, secLayout, customBlocks, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
+import { planHeader, lineKind, parseAttachment, attachmentSheets, orderAtts, compNames, secOrder, secLayout, customBlocks, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8 } from "./template.js";
 
 const DOCX_CDN = "https://cdn.jsdelivr.net/npm/docx@9.16.1/+esm";
 const FONT = "TH SarabunIT๙";
@@ -69,13 +69,12 @@ const noColon = (t) => { t = String(t ?? ""); return /https?:/.test(t) ? t : t.r
     const stdCodes = [...new Set(inds.map((i) => i.standard_code))];
     const stdOf = (sc) => ctx.standards.find((s) => s.standard_code === sc);
 
-    out.push(para("แผนการจัดการเรียนรู้", { bold: true, underline: true, align: AlignmentType.CENTER, heading: ctx.multi ? HeadingLevel.HEADING_1 : undefined, pageBreakBefore: ctx.multi && idx > 0, line: 240 }));
+    out.push(para(planHeader(ctx, plan).title || "แผนการจัดการเรียนรู้", { bold: true, underline: true, align: AlignmentType.CENTER, heading: ctx.multi ? HeadingLevel.HEADING_1 : undefined, pageBreakBefore: ctx.multi && idx > 0, line: 240 }));
     // หัวแผน: ข้อความชิดซ้าย + เวลา/ชั้น ชิดขวาสุดด้วยแท็บขวา (ตามแบบของครู)
     const hrow = (l, r) => new Paragraph({ children: [run(l), run("\t"), run(r)], indent: { left: cm(0.4), hanging: cm(0.4) }, tabStops: [{ type: TabStopType.RIGHT, position: cm(17.5) }], spacing: { line: 250, lineRule: LineRuleType.AUTO, before: 0, after: 0 } });
-    out.push(hrow(`รายวิชา${ctx.subject}    รหัสวิชา ${c.course_code ?? ""}`, `ชั้นประถมศึกษาปีที่ ${c.grade}`));
-    out.push(hrow(`หน่วยการเรียนรู้ที่ ${u.seq}    เรื่อง ${u.name}`, `เวลา ${u.hours} ชั่วโมง`));
-    out.push(hrow(`เรื่อง ${plan.title}`, `เวลา ${plan.hours} ชั่วโมง`));
-    out.push(new Paragraph({ children: [run("\t")], tabStops: [{ type: TabStopType.RIGHT, position: cm(17.5), leader: LeaderType.DOT }], spacing: { line: 250, lineRule: LineRuleType.AUTO } }));
+    const hd = planHeader(ctx, plan);
+    hd.lines.forEach((x) => out.push(hrow(x.l, x.r)));
+    if (hd.dots) out.push(new Paragraph({ children: [run("\t")], tabStops: [{ type: TabStopType.RIGHT, position: cm(17.5), leader: LeaderType.DOT }], spacing: { line: 250, lineRule: LineRuleType.AUTO } }));
 
     // 1
     out.push(head(1, SECTIONS[0].title));

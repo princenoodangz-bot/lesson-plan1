@@ -50,6 +50,21 @@ export const SECTIONS = [
   { n: 12, title: "การวัดและประเมินผลการเรียนรู้" },
 ];
 export const SEC_DEFAULT = SECTIONS.map((x) => x.title);
+// ---- หัวแผน (บรรทัดบนสุดก่อนเส้นประ) ปรับได้ต่อโรงเรียน: ข้อความซ้าย/ขวา ใส่ {ตัวแปร} ได้ ----
+export const HEADER_TOKENS = ["วิชา", "รหัส", "ชั้น", "หน่วยที่", "ชื่อหน่วย", "เวลาหน่วย", "ชื่อแผน", "เวลาแผน", "คาบที่", "ภาคเรียน", "โรงเรียน"];
+export const HEADER_DEFAULT = { title: "แผนการจัดการเรียนรู้", dots: true, lines: [
+  { l: "รายวิชา{วิชา}    รหัสวิชา {รหัส}", r: "ชั้นประถมศึกษาปีที่ {ชั้น}" },
+  { l: "หน่วยการเรียนรู้ที่ {หน่วยที่}    เรื่อง {ชื่อหน่วย}", r: "เวลา {เวลาหน่วย} ชั่วโมง" },
+  { l: "เรื่อง {ชื่อแผน}", r: "เวลา {เวลาแผน} ชั่วโมง" },
+] };
+let HDR = null;
+export const setPlanHeader = (h) => { HDR = h && Array.isArray(h.lines) && h.lines.length ? h : null; };
+export const headerText = (tpl, v) => String(tpl ?? "").replace(/\{([^}]+)\}/g, (m, k) => (k in v ? v[k] : m));
+export function planHeader(ctx, plan, h = HDR ?? HEADER_DEFAULT) {
+  const c = ctx.course ?? {}, u = ctx.unit ?? {};
+  const v = { "วิชา": ctx.subject ?? "", "รหัส": c.course_code ?? "", "ชั้น": c.grade ?? "", "หน่วยที่": u.seq ?? "", "ชื่อหน่วย": u.name ?? "", "เวลาหน่วย": u.hours ?? "", "ชื่อแผน": plan?.title ?? "", "เวลาแผน": plan?.hours ?? "", "คาบที่": plan?.seq ?? "", "ภาคเรียน": u.semester ?? "", "โรงเรียน": ctx.school ?? "" };
+  return { title: h.title ?? "", dots: h.dots !== false, lines: h.lines.map((x) => ({ l: headerText(x.l, v), r: headerText(x.r, v) })) };
+}
 // แม่แบบแผนของโรงเรียน: เปลี่ยนชื่อหัวข้อ 1–12 ทั้งระบบ (หน้าเขียนแผน พรีวิว Word) ส่ง {} เพื่อกลับเป็นชื่อมาตรฐาน
 export const setSecTitles = (labels = {}) => SECTIONS.forEach((x, i) => { x.title = labels[x.n] || SEC_DEFAULT[i]; });
 

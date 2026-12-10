@@ -6,7 +6,7 @@ import { fixRubricNumbers, parseAttachment as parseAtt, ROSTER_PREFIX, promptCen
 import { diagramSvg, cleanSpec, promptDiagrams, diagCaption, FORMATIONS, TEACHERS, EQUIP, EPOS_LABEL } from "./diagram.js";
 import { qrSvg } from "./qr.js";
 import {
-  withMaterial, stripQA, SEC_DEFAULT, setSecTitles, secOrder, secLayout, customBlocks, CUS_KINDS, newBlock, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
+  withMaterial, stripQA, SEC_DEFAULT, setSecTitles, setPlanHeader, planHeader, HEADER_DEFAULT, HEADER_TOKENS, secOrder, secLayout, customBlocks, CUS_KINDS, newBlock, SECTIONS, PROCESS_STEPS, SUFFICIENCY, R3, C8, TRAITS, SYSTEM_PROMPT,
   emptySections, promptCards, CARD_STYLE, WS_KINDS, promptWorksheetKinds, promptWorksheetKind, PN_DEFAULT, PN_CRITERIA, promptPostNote, BOOK_TEXTS, promptBookText, promptCore, promptGradeDesc, promptExtraDesc, promptReadStructure, promptFillMissing, promptPlanFill, promptWorksheet, promptWorksheetImage, promptWorksheetFromText, promptMediaKit, promptRubric, promptActivity, promptCurriculumDoc, promptStructure, promptKeyIdea, promptPlan, promptPlanTitles, promptPlanRequest, promptField, promptAttachments,
 } from "./template.js";
 
@@ -302,7 +302,7 @@ async function switchWs(id) {
   if (id === WSP.id) return;
   WSP.id = id; try { localStorage.setItem("lp_ws", id); } catch {}
   Object.assign(S, { cs: null, course: null, rows: [], units: [], unit: null, plans: [], plan: null, refs: null, indCache: {}, subjF: null });
-  BK.books = null; BK.book = null; SCH.cur = null; SCH.data = null;
+  BK.books = null; BK.book = null; SCH.cur = null; SCH.data = null; T13.items = null; T13.header = null;
   toast("เปลี่ยนชุดแล้ว กำลังโหลด...", "ok"); await loadAll();
 }
 // ---- subject hub: filter lists by chosen subject (หมวดวิชา) ----
@@ -2261,7 +2261,8 @@ const actions = {
     S.curStructs.unshift(row); S.cs = row; saveSel(); toast("บันทึกแล้ว", "ok"); renderT1List(); $("#crumb").textContent = `${subjName(row.subject_id)} ป.${row.grade} · ${row.curriculum_id}`;
   }),
   "ws-new": async () => { const name = (prompt("ชื่อชุดใหม่ (เช่น ชื่อโรงเรียน)") ?? "").trim(); if (!name) return;
-    const r = must(await sbRaw.from("workspaces").insert({ name }).select().single()); WSP.list.push(r); WSP.id = null; await switchWs(r.id); },
+    const r = must(await sbRaw.from("workspaces").insert({ name }).select().single()); WSP.list.push(r); WSP.id = null; await switchWs(r.id);
+    if (confirm("สร้างชุดแล้ว ตั้งหัวแผนและหัวข้อแผนของโรงเรียนนี้เลยไหม? (แนบแผนตัวอย่าง ตั้งเอง หรือคัดลอกจากชุดอื่น)")) { T13.items = null; T13.header = null; go("t13"); } },
   "ws-ren": async () => { const w = WSP.list.find((x) => x.id === WSP.id), name = (prompt("ชื่อใหม่ของชุด", w?.name ?? "") ?? "").trim(); if (!name || !w) return;
     must(await sbRaw.from("workspaces").update({ name }).eq("id", w.id)); w.name = name; drawWsBar(); toast("เปลี่ยนชื่อแล้ว", "ok"); },
   "ws-del": async () => { const w = WSP.list.find((x) => x.id === WSP.id); if (!w) return; if (WSP.list.length < 2) return toast("ต้องมีอย่างน้อย 1 ชุด", "err");
@@ -3352,15 +3353,16 @@ Object.assign(actions, {
 // =====================================================================
 // แท็บ 13 — แผนตัวอย่าง / แม่แบบหัวข้อแผนของโรงเรียน (เก็บใน reference_docs kind="plan_template" ต่อชุด)
 // =====================================================================
-const TPL = { row: null, items: null, v: "" };
+const TPL = { row: null, items: null, header: null, v: "" };
 const TPL_HID = [3, 4, 5, 6, 7, 8, 9, 10, 11];
-const T13 = { items: null, src: "" };
+const T13 = { items: null, header: null, src: "" };
 const tplDefault = () => SEC_DEFAULT.map((label, i) => ({ n: i + 1, label }));
 async function loadTpl() {
   try {
     const rows = must(await sb.from("reference_docs").select("id,title,kind,source_name,data,created_at").eq("kind", "plan_template")).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-    TPL.row = rows[0] ?? null; TPL.items = TPL.row?.data?.items ?? null; TPL.v = TPL.row?.data?.ver ?? "";
-  } catch { TPL.row = null; TPL.items = null; TPL.v = ""; }
+    TPL.row = rows[0] ?? null; TPL.items = TPL.row?.data?.items ?? null; TPL.header = TPL.row?.data?.header ?? null; TPL.v = TPL.row?.data?.ver ?? "";
+  } catch { TPL.row = null; TPL.items = null; TPL.header = null; TPL.v = ""; }
+  setPlanHeader(TPL.header);
   setSecTitles(Object.fromEntries((TPL.items ?? []).filter((x) => !x.x).map((x) => [x.n, x.label])));
 }
 const tplExtra = () => (TPL.items ?? []).filter((x) => x.x).map((x) => x.label);
@@ -3393,12 +3395,16 @@ async function tplBulk(items, ver) {
   return n;
 }
 function t13Collect() {
+  if (T13.header && $("#t13ht")) { T13.header.title = $("#t13ht").value.trim(); T13.header.dots = $("#t13hd").checked; $$("[data-hl]").forEach((el) => { const x = T13.header.lines[Number(el.dataset.hl)]; if (x) x.l = el.value; }); $$("[data-hr]").forEach((el) => { const x = T13.header.lines[Number(el.dataset.hr)]; if (x) x.r = el.value; }); }
   if (!T13.items) return;
   $$("[data-ti]").forEach((el) => { const it = T13.items[Number(el.dataset.ti)]; if (it) it.label = el.value.trim() || (it.n ? SEC_DEFAULT[it.n - 1] : it.label); });
   $$("[data-th]").forEach((el) => { const it = T13.items[Number(el.dataset.th)]; if (it) it.hide = el.checked; });
 }
 function render13() {
-  const el = $("#t13"); T13.items ??= JSON.parse(JSON.stringify(TPL.items ?? tplDefault()));
+  const el = $("#t13"); T13.items ??= JSON.parse(JSON.stringify(TPL.items ?? tplDefault())); T13.header ??= JSON.parse(JSON.stringify(TPL.header ?? HEADER_DEFAULT));
+  const sample = planHeader({ subject: "สุขศึกษาและพลศึกษา", course: { course_code: "พ15101", grade: 5 }, unit: { seq: 7, name: "ปลอดภัยจากสารเสพติด", hours: 7, semester: 1 }, school: "โรงเรียนตัวอย่าง" }, { title: "การรู้เท่าทันสื่อ", hours: 1, seq: 3 }, T13.header);
+  const others = WSP.list.filter((w) => w.id !== WSP.id);
+  const hdRows = T13.header.lines.map((x, i) => `<tr><td>${i + 1}</td><td><input data-hl="${i}" value="${esc(x.l)}" style="min-width:300px"></td><td><input data-hr="${i}" value="${esc(x.r)}" style="min-width:200px"></td><td style="white-space:nowrap"><button class="btn small" data-act="t13h-up" data-i="${i}" ${i === 0 ? "disabled" : ""}>↑</button> <button class="btn small" data-act="t13h-down" data-i="${i}" ${i === T13.header.lines.length - 1 ? "disabled" : ""}>↓</button> <button class="btn small danger" data-act="t13h-del" data-i="${i}">ลบ</button></td></tr>`).join("");
   const rows = T13.items.map((it, i) => `<tr><td>${i + 1}</td><td class="small">${it.x ? "หัวข้อเพิ่ม (ไม่มีในมาตรฐาน)" : `${it.n}. ${esc(SEC_DEFAULT[it.n - 1])}`}</td>
     <td><input data-ti="${i}" value="${esc(it.label)}" style="min-width:260px"></td>
     <td style="text-align:center"><input type="checkbox" data-th="${i}" ${it.hide ? "checked" : ""} ${it.x || !TPL_HID.includes(it.n) ? "disabled" : ""}></td>
@@ -3407,6 +3413,13 @@ function render13() {
     <p class="muted small">ใช้เฉพาะชุดนี้ (${esc(WSP.list.find((w) => w.id === WSP.id)?.name ?? "ชุดหลัก")}) ชุดอื่นไม่เปลี่ยน · ${TPL.items ? `ตอนนี้ใช้แม่แบบ: ${esc(TPL.row?.source_name || "ที่บันทึกไว้")}` : "ตอนนี้ใช้รูปแบบมาตรฐาน 12 หัวข้อ"}</p>
     <label>ไฟล์แผนตัวอย่าง (PDF / รูป / Word / ข้อความ)<input type="file" id="tplF" accept="image/*,application/pdf,.docx,.txt"></label>
     <div class="row" style="margin-top:8px"><button class="btn accent" data-act="t13-read">✨ ให้ AI ถอดหัวข้อจากตัวอย่าง</button></div></div>
+  <div class="card"><h3>หัวแผน <span class="muted small">(บรรทัดบนสุดก่อนเส้นประ — ตั้งเองหรือให้ AI ถอดจากตัวอย่าง)</span></h3>
+    <label>ชื่อแผน (หัวกระดาษ)<input id="t13ht" value="${esc(T13.header.title)}"></label>
+    <div class="tablewrap"><table><tr><th>#</th><th>ข้อความชิดซ้าย</th><th>ข้อความชิดขวา</th><th></th></tr>${hdRows}</table></div>
+    <div class="row"><button class="btn small" data-act="t13h-add">+ เพิ่มบรรทัด</button><label class="small"><input type="checkbox" id="t13hd" ${T13.header.dots !== false ? "checked" : ""}> มีเส้นประใต้หัวแผน</label></div>
+    <p class="muted small">ตัวแปรที่ใส่ได้: ${HEADER_TOKENS.map((t) => `{${t}}`).join(" ")} ระบบแทนค่าให้เอง</p>
+    <div class="paper" style="padding:10px 14px;margin-top:6px"><div style="text-align:center"><b><u>${esc(sample.title)}</u></b></div>${sample.lines.map((x) => `<div class="hd3"><span class="mid">${esc(x.l)}</span><span class="r">${esc(x.r)}</span></div>`).join("")}${sample.dots ? '<div class="dots"></div>' : ""}<div class="muted small">ตัวอย่างที่ใช้ค่าสมมติ</div></div>
+    ${others.length ? `<div class="row" style="margin-top:8px"><select id="t13cp">${others.map((w) => `<option value="${w.id}">${esc(w.name)}</option>`).join("")}</select><button class="btn small" data-act="t13-copy">คัดลอกแม่แบบ (หัวแผน+หัวข้อ) จากชุดนี้มาแก้</button></div>` : ""}</div>
   <div class="card"><h3>หัวข้อแผนของโรงเรียนนี้ <span class="muted small">(ตรวจและแก้ได้ก่อนกดใช้)</span></h3>
     <div class="tablewrap"><table><tr><th>#</th><th>จับคู่กับหัวข้อมาตรฐาน</th><th>ชื่อที่โรงเรียนใช้</th><th>ซ่อน</th><th></th></tr>${rows}</table></div>
     <p class="muted small">หัวข้อ 1, 2 และ 12 (ตัวชี้วัด จุดประสงค์ การวัดผล) ซ่อนไม่ได้ · หัวข้อเพิ่มเป็นช่องข้อความ ไม่มีระบบให้คะแนนเหมือนหัวข้อหลัก AI จะเขียนเนื้อหาให้เมื่อร่างแผน</p>
@@ -3417,17 +3430,29 @@ Object.assign(actions, {
   "t13-up": (b) => { t13Collect(); const i = Number(b.dataset.i), a = T13.items; if (i > 0) [a[i - 1], a[i]] = [a[i], a[i - 1]]; render13(); },
   "t13-down": (b) => { t13Collect(); const i = Number(b.dataset.i), a = T13.items; if (i < a.length - 1) [a[i + 1], a[i]] = [a[i], a[i + 1]]; render13(); },
   "t13-del": (b) => { t13Collect(); T13.items.splice(Number(b.dataset.i), 1); render13(); },
+  "t13h-up": (b) => { t13Collect(); const i = Number(b.dataset.i), a = T13.header.lines; if (i > 0) [a[i - 1], a[i]] = [a[i], a[i - 1]]; render13(); },
+  "t13h-down": (b) => { t13Collect(); const i = Number(b.dataset.i), a = T13.header.lines; if (i < a.length - 1) [a[i + 1], a[i]] = [a[i], a[i + 1]]; render13(); },
+  "t13h-del": (b) => { t13Collect(); T13.header.lines.splice(Number(b.dataset.i), 1); render13(); },
+  "t13h-add": () => { t13Collect(); T13.header.lines.push({ l: "", r: "" }); render13(); },
+  "t13-copy": (b) => busy(b, async () => {
+    const id = $("#t13cp")?.value; if (!id) return;
+    const rows = must(await sbRaw.from("reference_docs").select("data,created_at").eq("kind", "plan_template").eq("workspace_id", id)).sort((a, c) => String(c.created_at).localeCompare(String(a.created_at)));
+    if (!rows[0]) throw new Error("ชุดนั้นยังไม่ได้ตั้งแม่แบบแผน");
+    T13.items = JSON.parse(JSON.stringify(rows[0].data.items ?? tplDefault())); T13.header = JSON.parse(JSON.stringify(rows[0].data.header ?? HEADER_DEFAULT)); T13.src = "คัดลอกจากชุดอื่น";
+    toast("คัดลอกมาแล้ว ตรวจ/แก้ แล้วกดบันทึก", "ok"); render13();
+  }),
   "t13-add": () => { t13Collect(); const t = prompt("ชื่อหัวข้อที่เพิ่ม"); if (t?.trim()) { T13.items.push({ x: true, label: t.trim() }); render13(); } },
   "t13-read": (b) => busy(b, async () => {
     const f = $("#tplF")?.files?.[0]; if (!f) throw new Error("เลือกไฟล์แผนตัวอย่างก่อน");
     let text = "", files;
     if (/\.docx$/i.test(f.name)) text = bodyText(await docxBody(f)); else if (/\.txt$/i.test(f.name)) text = await f.text(); else files = [await fileToPart(f)];
     toast("กำลังให้ AI อ่านแผนตัวอย่าง อาจใช้เวลา 20–60 วินาที");
-    const out = await callAI(`เอกสารที่แนบคือ "แผนการจัดการเรียนรู้ตัวอย่าง" ของโรงเรียน ให้ถอดรายการหัวข้อใหญ่ของแผน ตามลำดับที่ปรากฏในเอกสารจริง (ไม่รวมหัวข้อย่อยภายใน เช่น ขั้นนำ ขั้นสอน ไม่รวมชื่อโรงเรียนหรือหัวกระดาษ)\nระบบมีหัวข้อมาตรฐาน 12 หัวข้อ:\n${SEC_DEFAULT.map((t, i) => `${i + 1}. ${t}`).join("\n")}\nจับคู่หัวข้อของโรงเรียนแต่ละข้อกับหัวข้อมาตรฐานที่ความหมายตรงกัน (match = เลข 1-12) ถ้าไม่มีข้อไหนตรงจริงให้ match = null ห้ามเดา หัวข้อมาตรฐานแต่ละข้อจับคู่ได้ครั้งเดียว\n${text ? `ข้อความจากไฟล์:\n${text.slice(0, 30000)}\n` : ""}ตอบ JSON: {"items":[{"label":"ชื่อหัวข้อตามเอกสาร","match":3}]}`, { files });
+    const out = await callAI(`เอกสารที่แนบคือ "แผนการจัดการเรียนรู้ตัวอย่าง" ของโรงเรียน ให้ถอดรายการหัวข้อใหญ่ของแผน ตามลำดับที่ปรากฏในเอกสารจริง (ไม่รวมหัวข้อย่อยภายใน เช่น ขั้นนำ ขั้นสอน ไม่รวมชื่อโรงเรียนหรือหัวกระดาษ)\nระบบมีหัวข้อมาตรฐาน 12 หัวข้อ:\n${SEC_DEFAULT.map((t, i) => `${i + 1}. ${t}`).join("\n")}\nจับคู่หัวข้อของโรงเรียนแต่ละข้อกับหัวข้อมาตรฐานที่ความหมายตรงกัน (match = เลข 1-12) ถ้าไม่มีข้อไหนตรงจริงให้ match = null ห้ามเดา หัวข้อมาตรฐานแต่ละข้อจับคู่ได้ครั้งเดียว\n${text ? `ข้อความจากไฟล์:\n${text.slice(0, 30000)}\n` : ""}\nนอกจากนี้ ให้ถอด "หัวแผน" คือบรรทัดบนสุดก่อนหัวข้อที่ 1 (ชื่อแผนที่กึ่งกลาง และบรรทัดข้อมูล เช่น รายวิชา รหัสวิชา ชั้น หน่วยการเรียนรู้ เรื่อง เวลา) แต่ละบรรทัดแยกเป็นข้อความชิดซ้าย (l) และชิดขวา (r) โดยแทนค่าจริงด้วยตัวแปร ${HEADER_TOKENS.map((t) => `{${t}}`).join(" ")} ให้เหมาะกับความหมาย (เช่น ชื่อวิชา→{วิชา} รหัส→{รหัส} ชั้น→{ชั้น} เลขหน่วย→{หน่วยที่} ชื่อหน่วย→{ชื่อหน่วย} ชื่อเรื่องของแผน→{ชื่อแผน} เวลา/ชั่วโมงของหน่วย→{เวลาหน่วย} ของแผน→{เวลาแผน}) ข้อความป้ายกำกับคงไว้ตามเอกสารจริง ห้ามคัดลอกเนื้อหาแผนส่วนอื่น\nตอบ JSON: {"items":[{"label":"ชื่อหัวข้อตามเอกสาร","match":3}],"header":{"title":"ชื่อแผนตรงกลาง","dots":true,"lines":[{"l":"...","r":"..."}]}}`, { files });
     const used = new Set(), items = [];
     for (const x of out.items ?? []) { const label = String(x.label ?? "").trim(); if (!label) continue; const m = Number(x.match); if (m >= 1 && m <= 12 && !used.has(m)) { used.add(m); items.push({ n: m, label }); } else items.push({ x: true, label }); }
     if (!items.length) throw new Error("AI อ่านไม่พบหัวข้อของแผน ลองไฟล์ที่ชัดขึ้น");
     SEC_DEFAULT.forEach((label, i) => { const n = i + 1; if (!used.has(n)) items.push({ n, label, hide: TPL_HID.includes(n) }); });
+    if (out.header?.lines?.length) T13.header = { title: String(out.header.title ?? "").trim() || "แผนการจัดการเรียนรู้", dots: out.header.dots !== false, lines: out.header.lines.filter((x) => x && (x.l || x.r)).map((x) => ({ l: String(x.l ?? ""), r: String(x.r ?? "") })) };
     T13.items = items; T13.src = f.name; toast(`พบ ${items.filter((x) => !x.hide).length} หัวข้อ ตรวจตารางจับคู่แล้วกดบันทึก (หัวข้อมาตรฐานที่ไม่พบในตัวอย่างถูกตั้งเป็นซ่อน)`, "ok"); render13();
   }),
   "t13-save": (b) => busy(b, async () => {
@@ -3435,17 +3460,17 @@ Object.assign(actions, {
     const labels = items.filter((x) => !x.x).map((x) => x.label.trim()).concat(items.filter((x) => x.x).map((x) => x.label.trim()));
     if (new Set(labels).size !== labels.length) throw new Error("มีชื่อหัวข้อซ้ำกัน แก้ให้ต่างกันก่อน");
     if (!confirm("บันทึกแม่แบบและใช้กับทุกแผนในชุดนี้? (เปลี่ยนลำดับ/การซ่อน/หัวข้อเพิ่ม ไม่ลบเนื้อหาที่เขียนไว้)")) return;
-    const ver = String(Date.now()), data = { items, ver }, user = S.user ?? (await sb.auth.getUser()).data.user;
+    const hd = T13.header?.lines?.length ? { ...T13.header, lines: T13.header.lines.filter((x) => x.l.trim() || x.r.trim()) } : null, ver = String(Date.now()), data = { items, header: hd, ver }, user = S.user ?? (await sb.auth.getUser()).data.user;
     if (TPL.row) must(await sb.from("reference_docs").update({ data, source_name: T13.src || TPL.row.source_name }).eq("id", TPL.row.id));
     else must(await sb.from("reference_docs").insert({ owner_id: user.id, title: "แม่แบบแผนของโรงเรียน", kind: "plan_template", source_name: T13.src || "แม่แบบที่ปรับเอง", data }));
     await loadTpl(); const n = await tplBulk(items, ver); S.plans = []; if (S.unit) await loadPlans(); S.plan = S.plans.find((p) => p.id === S.plan?.id) ?? S.plans[0] ?? null;
     toast(`บันทึกแล้ว ใช้กับ ${n} แผน`, "ok"); render13();
   }),
   "t13-reset": (b) => busy(b, async () => {
-    if (!TPL.row) { T13.items = tplDefault(); return render13(); }
+    if (!TPL.row) { T13.items = tplDefault(); T13.header = JSON.parse(JSON.stringify(HEADER_DEFAULT)); return render13(); }
     if (!confirm("กลับเป็นรูปแบบมาตรฐาน 12 หัวข้อ? (ลำดับและการซ่อนทุกแผนในชุดนี้กลับเป็นมาตรฐาน หัวข้อเพิ่มที่เขียนไว้ยังอยู่)")) return;
     const ver = String(Date.now()), def = tplDefault(); const n = await tplBulk(def, ver);
-    must(await sb.from("reference_docs").delete().eq("id", TPL.row.id)); await loadTpl(); T13.items = null; S.plans = []; if (S.unit) await loadPlans(); S.plan = S.plans[0] ?? null; toast(`กลับเป็นแบบมาตรฐานแล้ว (${n} แผน)`, "ok"); render13();
+    must(await sb.from("reference_docs").delete().eq("id", TPL.row.id)); await loadTpl(); T13.items = null; T13.header = null; S.plans = []; if (S.unit) await loadPlans(); S.plan = S.plans[0] ?? null; toast(`กลับเป็นแบบมาตรฐานแล้ว (${n} แผน)`, "ok"); render13();
   }),
 });
 
