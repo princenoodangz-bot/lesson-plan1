@@ -3366,7 +3366,8 @@ Object.assign(actions, {
 // แท็บ 13 — แผนตัวอย่าง / แม่แบบหัวข้อแผนของโรงเรียน (เก็บใน reference_docs kind="plan_template" ต่อชุด)
 // =====================================================================
 const BOOKS = { rows: [] };
-const bookGuide = (c) => BOOKS.rows.filter((r) => r.data?.subject_id === c?.subject_id && Number(r.data?.grade) === Number(c?.grade)).map((r) => `[${r.data.short || r.title}]\n` + (r.data.items ?? []).slice(0, 220).map((x) => `- ${x.unit ? x.unit + " · " : ""}${x.topic} (${x.kind || ""} หน้า ${x.from}${x.to && x.to !== x.from ? "–" + x.to : ""})${x.note ? " : " + x.note : ""}`).join("\n")).join("\n\n").slice(0, 9000);
+const bookGuide = (c) => { const bs = BOOKS.rows.filter((r) => r.data?.subject_id === c?.subject_id && Number(r.data?.grade) === Number(c?.grade)); if (!bs.length) return ""; const per = Math.floor(9000 / bs.length);
+  return bs.map((r) => { let t = `[${r.data.short || r.title}]`; for (const x of r.data.items ?? []) { const ln = `\n- ${x.unit ? x.unit + " · " : ""}${x.topic} (${x.kind || ""} หน้า ${x.from}${x.to && x.to !== x.from ? "–" + x.to : ""})${x.note ? " : " + x.note : ""}`; if (t.length + ln.length > per) break; t += ln; } return t; }).join("\n\n"); };
 const TPL = { row: null, items: null, header: null, v: "" };
 const TPL_HID = [3, 4, 5, 6, 7, 8, 9, 10, 11];
 const T13 = { items: null, header: null, src: "" };
