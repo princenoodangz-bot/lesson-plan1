@@ -3522,14 +3522,15 @@ async function openBookPicker(stepIdx, page0) {
   const books = stepBooks(); if (!books.length) return toast("ยังไม่มีไฟล์หนังสือเก็บไว้ ไปที่แท็บ 📄 แผนตัวอย่าง > หนังสือเรียน แล้วแนบไฟล์", "err");
   const st = { book: books[0], page: page0 || (books[0].data.items?.[0]?.from ?? 1), doc: null, canvas: null, sel: null };
   const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
-  ov.innerHTML = `<div style="background:#fffdf8;border-radius:12px;max-width:980px;width:100%;max-height:96vh;overflow:auto;padding:12px">
+  ov.innerHTML = `<div style="background:#fffdf8;border-radius:12px;max-width:980px;width:100%;max-height:96vh;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:6px">
     <div class="row" style="align-items:center"><b>📖 เลือกภาพจากหนังสือ</b><span class="muted small" id="bpMsg" style="flex:1"></span><button class="btn small" id="bpClose">ปิด</button></div>
     <div class="row small" style="align-items:flex-end">${books.length > 1 ? `<label>เล่ม<select id="bpBook">${books.map((b, i) => `<option value="${i}">${esc(b.data.short || b.title)}</option>`).join("")}</select></label>` : `<b>${esc(books[0].data.short || books[0].title)}</b>`}
       <button class="btn small" id="bpPrev">◀</button><label>หน้า (เลขที่พิมพ์)<input id="bpPage" type="number" min="1" style="width:80px" value="${st.page}"></label><button class="btn small" id="bpNext">▶</button>
       <button class="btn small" id="bpOff" style="display:none"></button></div>
-    <div id="bpBox" style="position:relative;display:inline-block;margin-top:8px;touch-action:none;max-width:100%"><canvas id="bpCv" style="max-width:100%;height:auto;border:1px solid var(--line);display:block"></canvas><div id="bpSel" style="position:absolute;border:2px dashed #e8590c;background:rgba(232,89,12,.12);display:none;pointer-events:none"></div></div>
     <div class="muted small">ลากนิ้วเป็นกรอบบนภาพเพื่อเลือกเฉพาะรูปที่ต้องการ หรือใช้ทั้งหน้า</div>
-    <div class="row" style="margin-top:6px"><button class="btn primary" id="bpCrop" disabled>✂️ แนบเฉพาะกรอบที่ลาก</button><button class="btn" id="bpFull">แนบทั้งหน้า</button></div></div>`;
+    <div class="row"><button class="btn primary" id="bpCrop" disabled>✂️ แนบเฉพาะกรอบที่ลาก</button><button class="btn" id="bpFull">แนบทั้งหน้า</button></div>
+    <div id="bpBox" style="position:relative;display:inline-block;align-self:center;touch-action:none;max-width:100%"><canvas id="bpCv" style="width:auto;height:auto;max-width:100%;max-height:calc(96vh - 230px);border:1px solid var(--line);display:block"></canvas><div id="bpSel" style="position:absolute;border:2px dashed #e8590c;background:rgba(232,89,12,.12);display:none;pointer-events:none"></div></div>
+</div>`;
   document.body.appendChild(ov);
   const $o = (q) => ov.querySelector(q), msg = (t) => ($o("#bpMsg").textContent = t);
   const close = () => ov.remove(); $o("#bpClose").onclick = close;
