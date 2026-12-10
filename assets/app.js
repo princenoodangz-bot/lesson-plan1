@@ -952,7 +952,7 @@ async function render6() {
     <div class="row">${t6Units}</div>
     <div class="small" style="margin:4px 0"><b>หน่วยที่ ${S.unit?.seq ?? ""} ${esc(S.unit?.name ?? "")}</b> <span class="muted">· ${S.unit?.hours ?? "-"} ชม. · ${S.plans.length} แผน · ตัวชี้วัดของหน่วย: ${esc((S.unit?.indicator_codes ?? []).join(", ") || "-")}</span></div>
     <div class="row"><label style="flex:1">แผน<select id="t6p">${S.plans.map((p) => `<option value="${p.id}">แผนที่ ${p.seq} ${planDone(p) ? "✓ " : ""}${esc(p.title)}</option>`).join("")}</select></label></div>
-    <div class="row" style="margin-top:10px"><button class="btn small" data-act="t6-prev" ${idx <= 0 ? "disabled" : ""}>← ก่อนหน้า</button><button class="btn small" data-act="t6-next" ${idx >= S.plans.length - 1 ? "disabled" : ""}>ถัดไป →</button><button class="btn small primary" data-act="t6-edit">แก้ไขแผนนี้</button><button class="btn small accent" data-act="t4-export">ส่งออก Word</button></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn small" data-act="t6-prev" ${idx <= 0 ? "disabled" : ""}>← ก่อนหน้า</button><button class="btn small" data-act="t6-next" ${idx >= S.plans.length - 1 ? "disabled" : ""}>ถัดไป →</button>${/คณิต/.test(subjName(S.course?.subject_id)) ? `<button class="btn small" data-act="mfig-all">🔢 วาดรูปคณิตให้แผนนี้</button>` : ""}<button class="btn small primary" data-act="t6-edit">แก้ไขแผนนี้</button><button class="btn small accent" data-act="t4-export">ส่งออก Word</button></div></div>
     ${planPreviewHtml(ctx, S.plan)}`;
   $("#t6p").value = S.plan.id;
   $("#t6p").addEventListener("change", (e) => { S.plan = S.plans.find((p) => p.id === e.target.value); render6(); });
@@ -1432,7 +1432,7 @@ async function renderPlanEditor() {
     <details class="sec"><summary>6. ${SECTIONS[5].title}${hideBtn(sec, 6)}</summary><div class="body">${ta("competencies.key", "สมรรถนะหลักของผู้เรียน (หนึ่งบรรทัดต่อหนึ่งข้อ ตามหลักสูตรแกนกลาง)", 6)}</div></details>
     <details class="sec"><summary>7. ${SECTIONS[6].title}${hideBtn(sec, 7)}</summary><div class="body">${SUFFICIENCY.map(([k, l]) => ta("sufficiency." + k, l, 2)).join("")}</div></details>
     <details class="sec"><summary>8. ${SECTIONS[7].title}${hideBtn(sec, 8)} <button type="button" class="btn small accent" data-act="t4-chk-sel" data-k="focus">🔍 ตรวจสอบกับแผน</button></summary><div class="body"><b>3Rs</b>${chk("focus.r3", R3)}<b>8Cs</b>${chk("focus.c8", C8)}</div></details>
-    <details class="sec"><summary>9. ${SECTIONS[8].title}${hideBtn(sec, 9)}</summary><div class="body">${PROCESS_STEPS.map((s, i) => ta("process." + i, s, 6) + diagBox(sec, i) + stepImgBox(sec, i)).join("")}<div class="row"><button type="button" class="btn small" data-act="t5-diag-all">🖼 ให้ AI วาดรูปประกอบทุกขั้น</button><span class="muted small">เหมาะกับวิชาพลศึกษา/ทักษะ (แถว วงกลม ตำแหน่งครู)</span></div></div></details>
+    <details class="sec"><summary>9. ${SECTIONS[8].title}${hideBtn(sec, 9)}</summary><div class="body">${PROCESS_STEPS.map((s, i) => ta("process." + i, s, 6) + diagBox(sec, i) + stepImgBox(sec, i)).join("")}<div class="row"><button type="button" class="btn small" data-act="t5-diag-all">🖼 ให้ AI วาดรูปประกอบทุกขั้น</button>${/คณิต/.test(subjName(S.course?.subject_id)) ? `<button type="button" class="btn small" data-act="mfig-all">🔢 วาดรูปคณิตทุกขั้น</button>` : ""}<span class="muted small">รูปแบบแถว/วงกลมเหมาะกับวิชาพลศึกษา/ทักษะ · รูปคณิตใช้กับวิชาคณิตศาสตร์</span></div></div></details>
     <details class="sec" ${(sec.videos?.length || S.vidFound?.pid === p.id) ? "open" : ""}><summary>10. ${SECTIONS[9].title}${hideBtn(sec, 10)}</summary><div class="body">${ta("media", "สื่อการเรียนการสอน (หนึ่งบรรทัดต่อหนึ่งข้อ)", 3)}${vidBox(sec, p)}</div></details>
     <details class="sec"><summary>11. ${SECTIONS[10].title}${hideBtn(sec, 11)}</summary><div class="body">${ta("resources.inside", "แหล่งเรียนรู้ภายในโรงเรียน", 2)}${ta("resources.outside", "แหล่งเรียนรู้ภายนอกห้องเรียน", 2)}${ta("resources.local", "ภูมิปัญญาท้องถิ่น", 2)}</div></details>
     <details class="sec"><summary>12. ${SECTIONS[11].title}</summary><div class="body"><div class="tablewrap"><table><tr><th>รายการประเมิน</th><th>วิธีการวัด</th><th>เครื่องมือวัด</th><th>เกณฑ์การประเมินผล</th><th></th></tr>
@@ -1990,6 +1990,14 @@ const actions = {
     const add = (Array.isArray(out.text) ? out.text.join("\n") : String(out.text ?? "")).trim(); if (!add) throw new Error("AI ตอบไม่ครบ ลองใหม่");
     const t = document.querySelector(`[data-p="${b.dataset.path}"]`); const nv = (cur ? cur + "\n" : "") + add; if (t) t.value = nv; setPath(sec, b.dataset.path, nv);
     await savePlan(); toast(`เพิ่มกิจกรรมข้อ ${nextNo} แล้ว`, "ok"); if (t) { t.focus(); t.scrollTop = t.scrollHeight; }
+  }),
+  "mfig-all": (b) => busy(b, async () => {
+    if ($("#pTitle")) collectPlan(); const sec = S.plan.sections;
+    const out = await callAI(promptMathFigs({ title: S.plan.title, steps: sec.process ?? [] }));
+    const arr = Array.isArray(out.figures) ? out.figures : []; sec.mfigs = Array.from({ length: 5 }, (_, i) => cleanFigs(Array.isArray(arr[i]) ? arr[i] : []));
+    const n = sec.mfigs.flat().length; await savePlan();
+    if (S.tab === "t6") await render6(); else renderPlanEditor();
+    toast(n ? `วาดรูปคณิตแล้ว ${n} รูป` : "AI เห็นว่าแผนนี้ไม่ต้องใช้รูป ลองกดวาดทีละขั้นที่ข้อ 9", n ? "ok" : undefined);
   }),
   "t5-mfig-del": async (b) => { collectPlan(); S.plan.sections.mfigs?.[Number(b.dataset.i)]?.splice(Number(b.dataset.k), 1); await savePlan(); renderPlanEditor(); },
   "t5-mfig-ai": (b) => busy(b, async () => {
